@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+
+    <application 
+        android:usesCleartextTraffic="true" 
+        tools:targetApi="28" 
+        tools:ignore="GoogleAppIndexingWarning" 
+        tools:replace="android:usesCleartextTraffic">
+        
+        <!-- Disable expo-updates in debug builds to use Metro bundler -->
+        <meta-data 
+            android:name="expo.modules.updates.ENABLED" 
+            android:value="false" 
+            tools:replace="android:value"/>
+        
+        <!-- Disable expo-dev-launcher in debug builds -->
+        <meta-data 
+            android:name="expo.modules.devlauncher.ENABLED" 
+            android:value="false" 
+            tools:replace="android:value"/>
+    </application>
+</manifest>

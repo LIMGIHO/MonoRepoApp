@@ -1,0 +1,354 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import * as AuthSession from 'expo-auth-session';
+import * as Google from 'expo-auth-session/providers/google';
+import Constants from 'expo-constants';
+
+import type {
+  GoogleAuthConfig,
+  GoogleAuthConfigInput,
+  GoogleAuthError,
+  GoogleAuthErrorCode,
+  GoogleAuthResult,
+  GoogleAuthTokens,
+  GoogleAuthUser,
+  UseGoogleOAuthOptions,
+  UseGoogleOAuthResult,
+} from '../../domain/auth/types';
+import { fetchGoogleUserInfo } from '../../infrastructure/auth';
+
+WebBrowser.maybeCompleteAuthSession();
+
+const DEFAULT_SCOPES = ['openid', 'profile', 'email'] as const;
+
+const DEFAULT_ERROR_MESSAGES: Record<GoogleAuthErrorCode, string> = {
+  not_configured: 'Google OAuth client IDs are not configured.',
+  request_unavailable: 'Google OAuth request is not ready yet.',
+  refresh_failed: 'Failed to refresh Google credentials.',
+  prompt_failed: 'Google sign-in flow was not completed.',
+  user_info_failed: 'Unable to load Google user profile.',
+  unknown: 'Unexpected Google OAuth error.',
+};
+
+const sanitizeClientId = (value?: string | null): string | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+};
+
+const sanitizeConfig = (config: GoogleAuthConfigInput): GoogleAuthConfig => ({
+  expoClientId: sanitizeClientId(config?.expoClientId),
+  iosClientId: sanitizeClientId(config?.iosClientId),
+  androidClientId: sanitizeClientId(config?.androidClientId),
+  webClientId: sanitizeClientId(config?.webClientId),
+});
+
+const computeExpiresAt = (issuedAt?: number | null, expiresIn?: number | null): number | null => {
+  if (!expiresIn) {
+    return null;
+  }
+  const baseMs = (issuedAt ?? Math.floor(Date.now() / 1000)) * 1000;
+  return baseMs + expiresIn * 1000;
+};
+
+const buildNativeRedirectUri = (clientId?: string): string | undefined => {
+  if (!clientId) {
+    return undefined;
+  }
+  const normalized = clientId.replace(/\.apps\.googleusercontent\.com$/, '');
+  return `com.googleusercontent.apps.${normalized}:/oauthredirect`;
+};
+
+const createError = (code: GoogleAuthErrorCode, cause?: unknown): GoogleAuthError => ({
+  code,
+  message: DEFAULT_ERROR_MESSAGES[code],
+  cause,
+});
+
+const buildUser = (payload: { sub: string; email: string; name: string; picture?: string | null }): GoogleAuthUser => ({
+  id: payload.sub,
+  email: payload.email,
+  name: payload.name,
+  avatar: payload.picture ?? null,
+});
+
+const buildTokens = (
+  response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'>,
+  fallbackRefreshToken?: string | null
+): GoogleAuthTokens => ({
+  accessToken: response.accessToken,
+  refreshToken: response.refreshToken ?? fallbackRefreshToken ?? null,
+  accessTokenExpiresAt: computeExpiresAt(response.issuedAt, response.expiresIn),
+});
+
+export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthResult {
+  const {
+    config,
+    rememberedEmail,
+    storedRefreshToken,
+    analytics = null,
+    scopes: inputScopes,
+    userInfoEndpoint,
+  } = options;
+
+  const scopes = useMemo(
+    () => (inputScopes && inputScopes.length > 0 ? inputScopes : [...DEFAULT_SCOPES]),
+    [inputScopes]
+  );
+
+  const sanitizedConfig = useMemo(() => sanitizeConfig(config), [config]);
+
+  const isConfigured = useMemo(
+    () =>
+      Boolean(
+        sanitizedConfig.expoClientId ||
+          sanitizedConfig.iosClientId ||
+          sanitizedConfig.androidClientId ||
+          sanitizedConfig.webClientId
+      ),
+    [sanitizedConfig]
+  );
+
+  const nativeRedirectUri = useMemo(() => {
+    if (Platform.OS === 'ios') {
+      return buildNativeRedirectUri(sanitizedConfig.iosClientId);
+    }
+    if (Platform.OS === 'android') {
+      return buildNativeRedirectUri(sanitizedConfig.androidClientId);
+    }
+    return undefined;
+  }, [sanitizedConfig.androidClientId, sanitizedConfig.iosClientId]);
+
+  const redirectOptions = useMemo<AuthSession.AuthSessionRedirectUriOptions>(() => {
+    const options: AuthSession.AuthSessionRedirectUriOptions = {
+      path: 'oauthredirect',
+    };
+
+    if (nativeRedirectUri) {
+      options.native = nativeRedirectUri;
+    }
+
+    const scheme = Constants?.expoConfig?.scheme;
+    if (scheme && typeof scheme === 'string') {
+      options.scheme = scheme;
+    }
+
+    return options;
+  }, [nativeRedirectUri]);
+
+  const loginHint = useMemo(() => {
+    if (!rememberedEmail) {
+      return undefined;
+    }
+    const trimmed = rememberedEmail.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }, [rememberedEmail]);
+
+  const hasStoredRefreshToken = Boolean(storedRefreshToken);
+  const isExpoGo = Constants.appOwnership === 'expo';
+
+  const googleRequestConfig = useMemo<Google.GoogleAuthRequestConfig>(
+    () => ({
+      clientId: isExpoGo ? sanitizedConfig.expoClientId ?? sanitizedConfig.webClientId : undefined,
+      iosClientId: sanitizedConfig.iosClientId,
+      androidClientId: sanitizedConfig.androidClientId,
+      webClientId: sanitizedConfig.webClientId,
+      scopes,
+      loginHint,
+      extraParams: {
+        access_type: 'offline',
+        ...(hasStoredRefreshToken ? {} : { prompt: 'consent' }),
+      },
+    }),
+    [
+      hasStoredRefreshToken,
+      isExpoGo,
+      loginHint,
+      sanitizedConfig.androidClientId,
+      sanitizedConfig.expoClientId,
+      sanitizedConfig.iosClientId,
+      sanitizedConfig.webClientId,
+      scopes,
+    ]
+  );
+
+  const [request, _response, promptAsync] = Google.useAuthRequest(googleRequestConfig, redirectOptions);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<GoogleAuthError | null>(null);
+
+  const resolveUserInfo = useCallback(
+    (accessToken: string) => fetchGoogleUserInfo(accessToken, userInfoEndpoint),
+    [userInfoEndpoint]
+  );
+
+  const buildResult = useCallback(
+    async (
+      response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'>,
+      refreshTokenFallback?: string | null
+    ): Promise<GoogleAuthResult> => {
+      const userInfo = await resolveUserInfo(response.accessToken);
+      return {
+        user: buildUser(userInfo),
+        tokens: buildTokens(response, refreshTokenFallback),
+      };
+    },
+    [resolveUserInfo]
+  );
+
+  const signInSilently = useCallback(async (): Promise<GoogleAuthResult | null> => {
+    if (!storedRefreshToken) {
+      return null;
+    }
+
+    const clientIdForRefresh =
+      Platform.OS === 'android'
+        ? sanitizedConfig.androidClientId
+        : Platform.OS === 'ios'
+          ? sanitizedConfig.iosClientId
+          : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
+
+    if (!clientIdForRefresh) {
+      return null;
+    }
+
+    try {
+      const tokenResult = await AuthSession.refreshAsync(
+        {
+          clientId: clientIdForRefresh,
+          refreshToken: storedRefreshToken,
+          scopes,
+        },
+        Google.discovery
+      );
+
+      if (!tokenResult?.accessToken) {
+        return null;
+      }
+
+      const result = await buildResult(tokenResult, storedRefreshToken);
+
+      analytics?.track('auth_login', {
+        provider: 'google',
+        userId: result.user.id,
+        method: 'refresh',
+      });
+
+      return result;
+    } catch (refreshError) {
+      analytics?.track('auth_login_error', {
+        provider: 'google',
+        message: 'refresh_failed',
+      });
+      return null;
+    }
+  }, [
+    analytics,
+    buildResult,
+    sanitizedConfig.androidClientId,
+    sanitizedConfig.expoClientId,
+    sanitizedConfig.iosClientId,
+    sanitizedConfig.webClientId,
+    scopes,
+    storedRefreshToken,
+  ]);
+
+  const signIn = useCallback(async (): Promise<GoogleAuthResult | null> => {
+    setError(null);
+
+    if (!isConfigured) {
+      const err = createError('not_configured');
+      setError(err);
+      return null;
+    }
+
+    if (!request) {
+      const err = createError('request_unavailable');
+      setError(err);
+      return null;
+    }
+
+    setLoading(true);
+
+    try {
+      const silentResult = await signInSilently();
+      if (silentResult) {
+        setLoading(false);
+        return silentResult;
+      }
+
+      const interaction = await promptAsync();
+
+      if (!interaction || interaction.type === 'dismiss' || interaction.type === 'cancel') {
+        setLoading(false);
+        return null;
+      }
+
+      if (interaction.type === 'error') {
+        const err = createError('prompt_failed');
+        setError(err);
+        analytics?.track('auth_login_error', {
+          provider: 'google',
+          message: 'response_error',
+        });
+        setLoading(false);
+        return null;
+      }
+
+      const auth = interaction.authentication;
+
+      if (!auth || !auth.accessToken) {
+        const err = createError('prompt_failed');
+        setError(err);
+        setLoading(false);
+        return null;
+      }
+
+      try {
+        const result = await buildResult(auth, auth.refreshToken ?? storedRefreshToken ?? null);
+
+        analytics?.track('auth_login', {
+          provider: 'google',
+          userId: result.user.id,
+          method: 'prompt',
+        });
+
+        setLoading(false);
+        return result;
+      } catch (userInfoError) {
+        const err = createError('user_info_failed', userInfoError);
+        setError(err);
+        analytics?.track('auth_login_error', {
+          provider: 'google',
+          message: 'user_info_failed',
+        });
+        setLoading(false);
+        return null;
+      }
+    } catch (promptError) {
+      const err = createError('unknown', promptError);
+      setError(err);
+      analytics?.track('auth_login_error', {
+        provider: 'google',
+        message: promptError instanceof Error ? promptError.message : 'unknown',
+      });
+      setLoading(false);
+      throw promptError;
+    }
+  }, [analytics, buildResult, isConfigured, promptAsync, request, signInSilently, storedRefreshToken]);
+
+  const resetError = useCallback(() => setError(null), []);
+
+  return {
+    loading,
+    error,
+    isConfigured,
+    requestReady: Boolean(request),
+    signIn,
+    signInSilently,
+    resetError,
+  };
+}

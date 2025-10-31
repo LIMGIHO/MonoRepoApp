@@ -1,0 +1,134 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+**/dist/
+build/
+**/build/
+out/
+**/out/
+
+# Expo
+.expo/
+**/.expo/
+.expo-shared/
+**/.expo-shared/
+
+# Android
+**/android/build
+**/android/app/build
+**/android/app/debug
+**/android/app/release
+**/android/.gradle
+**/android/local.properties
+**/android/captures/
+**/android/.externalNativeBuild
+**/android/.cxx
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+# Android reports
+**/android/build/reports/
+
+# iOS
+**/ios/build
+**/ios/Pods
+**/ios/*.xcworkspace/xcuserdata
+**/ios/*.xcodeproj/xcuserdata
+**/ios/*.xcodeproj/project.xcworkspace/xcuserdata
+**/ios/**/*.xcuserstate
+**/ios/Podfile.lock
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Keystores (보안)
+# 루트 keystores
+/keystores/
+keystore/
+# Android keystores
+**/android/app/keystores/
+**/android/app/debug.keystore
+**/android/app/*.keystore
+# 모든 keystore 관련 파일
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.certSigningRequest
+*.key
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+.env.production
+*.pem
+secrets.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Testing
+coverage/
+.nyc_output/
+*.lcov
+
+# Cache
+.cache/
+.parcel-cache/
+.npm/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+
+# Metro bundler
+.metro-health-check*
+metro-cache/
+
+# React Native
+*.jsbundle
+# Bundle files (except for release builds manually uploaded)
+**/android/app/src/main/assets/*.bundle
+**/ios/**/*.jsbundle
+
+# Package manager
+.pnpm-store/
+.yarn/
+.yarnrc.yml
+# npm (pnpm 사용시 불필요)
+package-lock.json
+**/package-lock.json
+
+# OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini
