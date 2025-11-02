@@ -17,6 +17,15 @@ out/
 **/.expo/
 .expo-shared/
 **/.expo-shared/
+# Expo config (contains client IDs, secrets)
+app.json
+**/app.json
+
+# Expo prebuild native projects
+android/
+ios/
+apps/**/android/
+apps/**/ios/
 
 # Android
 **/android/build
