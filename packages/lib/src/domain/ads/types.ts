@@ -1,5 +1,13 @@
 export type AdProvider = 'admob' | 'kakao';
 
+export type BannerAdProvider = 'google' | 'kakao' | 'mock';
+
+export type BannerAdConfig = {
+  provider: BannerAdProvider;
+  unitId?: string;
+  placeholderText: string;
+};
+
 export type InterstitialOptions = {
   unitId: string;
   requestNonPersonalizedAdsOnly?: boolean;

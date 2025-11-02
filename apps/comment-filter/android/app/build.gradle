@@ -92,8 +92,8 @@ android {
         applicationId 'com.giholim.commentfilter'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.1.0"
+        versionCode 6
+        versionName "1.1.1"
     }
     signingConfigs {
         debug {
@@ -110,7 +110,7 @@ android {
                 keyPassword MYAPP_UPLOAD_KEY_PASSWORD
             }
         }
-    }
+    }ㄷ
     buildTypes {
         debug {
             signingConfig signingConfigs.debug

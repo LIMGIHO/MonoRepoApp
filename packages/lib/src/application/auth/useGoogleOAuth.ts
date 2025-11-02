@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
@@ -101,16 +101,32 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
   const sanitizedConfig = useMemo(() => sanitizeConfig(config), [config]);
 
-  const isConfigured = useMemo(
-    () =>
-      Boolean(
-        sanitizedConfig.expoClientId ||
-          sanitizedConfig.iosClientId ||
-          sanitizedConfig.androidClientId ||
-          sanitizedConfig.webClientId
-      ),
-    [sanitizedConfig]
+  const isExpoGo = Constants.appOwnership === 'expo';
+
+  const expoClientIdForProxy = useMemo(
+    () => sanitizedConfig.expoClientId ?? sanitizedConfig.webClientId ?? undefined,
+    [sanitizedConfig.expoClientId, sanitizedConfig.webClientId]
   );
+
+  const isConfigured = useMemo(() => {
+    if (isExpoGo) {
+      return Boolean(expoClientIdForProxy);
+    }
+
+    return Boolean(
+      sanitizedConfig.expoClientId ||
+        sanitizedConfig.iosClientId ||
+        sanitizedConfig.androidClientId ||
+        sanitizedConfig.webClientId
+    );
+  }, [
+    expoClientIdForProxy,
+    isExpoGo,
+    sanitizedConfig.androidClientId,
+    sanitizedConfig.expoClientId,
+    sanitizedConfig.iosClientId,
+    sanitizedConfig.webClientId,
+  ]);
 
   const nativeRedirectUri = useMemo(() => {
     if (Platform.OS === 'ios') {
@@ -148,22 +164,29 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
   }, [rememberedEmail]);
 
   const hasStoredRefreshToken = Boolean(storedRefreshToken);
-  const isExpoGo = Constants.appOwnership === 'expo';
 
   const googleRequestConfig = useMemo<Google.GoogleAuthRequestConfig>(
-    () => ({
-      clientId: isExpoGo ? sanitizedConfig.expoClientId ?? sanitizedConfig.webClientId : undefined,
-      iosClientId: sanitizedConfig.iosClientId,
-      androidClientId: sanitizedConfig.androidClientId,
-      webClientId: sanitizedConfig.webClientId,
-      scopes,
-      loginHint,
-      extraParams: {
-        access_type: 'offline',
-        ...(hasStoredRefreshToken ? {} : { prompt: 'consent' }),
-      },
-    }),
+    () => {
+      const baseConfig: Partial<Google.GoogleAuthRequestConfig> = {
+        iosClientId: sanitizedConfig.iosClientId,
+        androidClientId: sanitizedConfig.androidClientId,
+        webClientId: sanitizedConfig.webClientId,
+        scopes,
+        loginHint,
+        extraParams: {
+          access_type: 'offline',
+          ...(hasStoredRefreshToken ? {} : { prompt: 'consent' }),
+        },
+      };
+
+      if (isExpoGo && expoClientIdForProxy) {
+        baseConfig.clientId = expoClientIdForProxy;
+      }
+
+      return baseConfig as Google.GoogleAuthRequestConfig;
+    },
     [
+      expoClientIdForProxy,
       hasStoredRefreshToken,
       isExpoGo,
       loginHint,
@@ -179,6 +202,18 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<GoogleAuthError | null>(null);
+
+  // Debug: Log request details when it changes
+  useEffect(() => {
+    if (request) {
+      console.warn('[useGoogleOAuth] request ready', {
+        hasCodeVerifier: !!request.codeVerifier,
+        hasRedirectUri: !!request.redirectUri,
+        redirectUri: request.redirectUri,
+        url: request.url?.substring(0, 100) + '...',
+      });
+    }
+  }, [request]);
 
   const resolveUserInfo = useCallback(
     (accessToken: string) => fetchGoogleUserInfo(accessToken, userInfoEndpoint),
@@ -282,7 +317,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
       const interaction = await promptAsync();
 
-      if (!interaction || interaction.type === 'dismiss' || interaction.type === 'cancel') {
+      if (!interaction || interaction.type === 'dismiss' || interaction.type === 'cancel' || interaction.type === 'opened' || interaction.type === 'locked') {
         setLoading(false);
         return null;
       }
@@ -298,17 +333,91 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         return null;
       }
 
-      const auth = interaction.authentication;
-
-      if (!auth || !auth.accessToken) {
-        const err = createError('prompt_failed');
-        setError(err);
+      if (interaction.type !== 'success') {
         setLoading(false);
         return null;
       }
 
       try {
-        const result = await buildResult(auth, auth.refreshToken ?? storedRefreshToken ?? null);
+        let auth = interaction.authentication;
+        let refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
+
+        console.warn('[useGoogleOAuth] interaction', {
+          type: interaction.type,
+          hasAuth: !!auth,
+          hasAccessToken: !!auth?.accessToken,
+          hasCode: !!interaction.params?.code,
+        });
+
+        if ((!auth || !auth.accessToken) && interaction.params?.code) {
+          const codeVerifier = request?.codeVerifier;
+          const redirectUri = request?.redirectUri;
+          const clientIdForExchange =
+            Platform.OS === 'android'
+              ? sanitizedConfig.androidClientId
+              : Platform.OS === 'ios'
+                ? sanitizedConfig.iosClientId
+                : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
+
+          console.warn('[useGoogleOAuth] code exchange attempt', {
+            hasClientId: !!clientIdForExchange,
+            clientId: clientIdForExchange?.substring(0, 20) + '...',
+            hasCodeVerifier: !!codeVerifier,
+            hasRedirectUri: !!redirectUri,
+            redirectUri,
+            platform: Platform.OS,
+          });
+
+          if (clientIdForExchange && codeVerifier && redirectUri) {
+            try {
+              console.warn('[useGoogleOAuth] exchanging code...');
+              const exchanged = await AuthSession.exchangeCodeAsync(
+                {
+                  clientId: clientIdForExchange,
+                  code: interaction.params.code,
+                  redirectUri,
+                  extraParams: { code_verifier: codeVerifier },
+                },
+                Google.discovery
+              );
+              console.warn('[useGoogleOAuth] code exchange success', {
+                hasAccessToken: !!exchanged.accessToken,
+                hasRefreshToken: !!exchanged.refreshToken,
+              });
+              auth = exchanged;
+              refreshTokenFallback = exchanged.refreshToken ?? refreshTokenFallback;
+            } catch (exchangeError) {
+              console.error('[useGoogleOAuth] code exchange failed', exchangeError);
+              const err = createError('prompt_failed', exchangeError);
+              setError(err);
+              analytics?.track('auth_login_error', {
+                provider: 'google',
+                message: 'code_exchange_failed',
+              });
+              setLoading(false);
+              return null;
+            }
+          } else {
+            console.error('[useGoogleOAuth] code exchange unavailable', {
+              hasClientId: !!clientIdForExchange,
+              hasCodeVerifier: !!codeVerifier,
+              hasRedirectUri: !!redirectUri,
+            });
+            const err = createError('prompt_failed', { reason: 'code_exchange_unavailable' });
+            setError(err);
+            setLoading(false);
+            return null;
+          }
+        }
+
+        if (!auth || !auth.accessToken) {
+          const err = createError('prompt_failed');
+          setError(err);
+          setLoading(false);
+          return null;
+        }
+
+        const result = await buildResult(auth, refreshTokenFallback);
 
         analytics?.track('auth_login', {
           provider: 'google',

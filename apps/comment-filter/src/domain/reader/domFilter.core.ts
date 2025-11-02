@@ -246,31 +246,53 @@ export const DOM_FILTER_IIFE_FILTERS = `
         const isFavoriteAuthor = !!authorLower && favoritePatterns.some(f => authorLower.includes(f));
         const inFavoriteThread = favoriteThreads.has(el);
 
-        const keepByOwner =
-          !!RULES.ownerOnly && (owner || inOwnerThread);
+        // 1) 주인장 규칙 체크 (OR 조건으로 사용)
+        const keepByOwnerRule = !!RULES.ownerOnly && (owner || inOwnerThread);
 
-        const passesFavorite =
-          !RULES.enableFavoriteFilter ||
-          !favoritePatterns.length ||
-          (isFavoriteAuthor || inFavoriteThread);
+        // 2) 다른 필터 중 하나라도 활성화되어 있는지 확인
+        const hasOtherFilters = 
+          (RULES.enableFavoriteFilter && favoritePatterns.length > 0) ||
+          (RULES.enableSearchFilter && searchTokens.length > 0) ||
+          RULES.enableLikeFilter;
 
-        const passesSearch =
-          !searchTokens.length ||
-          searchTokens.some(token => {
-            return (authorLower && authorLower.includes(token)) || commentLower.includes(token);
-          });
+        // 3) 다른 필터들 체크 (AND 조건으로 중첩)
+        let passesOtherFilters = true;
 
-        let keep = false;
-        if (keepByOwner) {
-          keep = true;
-        } else {
-          keep = passesFavorite && passesSearch;
-          if (keep && RULES.enableLikeFilter) {
-            keep = likes >= (RULES.minLikes | 0);
-          }
+        // 선호 작성자 필터 (활성화되어 있으면 선호 작성자만)
+        if (RULES.enableFavoriteFilter && favoritePatterns.length > 0) {
+          passesOtherFilters = passesOtherFilters && (isFavoriteAuthor || inFavoriteThread);
         }
 
-        // 사용자 차단(단, 주인장과 선호 작성자는 차단 대상에서 제외)
+        // 검색 필터 (활성화되어 있으면 키워드 포함만)
+        if (RULES.enableSearchFilter && searchTokens.length > 0) {
+          const matchesSearch = searchTokens.some(token => {
+            return (authorLower && authorLower.includes(token)) || commentLower.includes(token);
+          });
+          passesOtherFilters = passesOtherFilters && matchesSearch;
+        }
+
+        // 좋아요 필터 (활성화되어 있으면 좋아요 수 충족만)
+        if (RULES.enableLikeFilter) {
+          passesOtherFilters = passesOtherFilters && (likes >= (RULES.minLikes | 0));
+        }
+
+        // 4) 최종 판단
+        let keep = false;
+        if (RULES.ownerOnly && hasOtherFilters) {
+          // 주인장 + 다른 필터: OR 조건
+          keep = keepByOwnerRule || passesOtherFilters;
+        } else if (RULES.ownerOnly) {
+          // 주인장만: 주인장 스레드만 표시
+          keep = keepByOwnerRule;
+        } else if (hasOtherFilters) {
+          // 다른 필터만: AND 조건으로 적용
+          keep = passesOtherFilters;
+        } else {
+          // 아무 필터도 없음: 모두 표시
+          keep = true;
+        }
+
+        // 4) 사용자 차단 (단, 주인장과 선호 작성자는 차단 대상에서 제외)
         if (keep && RULES.enableUserFilter && authorLower && !owner && !isFavoriteAuthor){
           if (blockedPatterns.some(u => authorLower.includes(u))) keep = false;
         }

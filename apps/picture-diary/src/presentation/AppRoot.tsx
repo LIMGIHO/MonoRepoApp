@@ -5,7 +5,7 @@ import AppNavigator from './navigation/AppNavigator';
 import AppProvider from './providers/AppProvider';
 import AuthProvider from './providers/AuthProvider';
 import SubscriptionProvider from './providers/SubscriptionProvider';
-import BannerAd from './components/BannerAd';
+import { BannerAd } from '@packages/lib/ads/banner';
 
 const BANNER_HEIGHT = 80;
 

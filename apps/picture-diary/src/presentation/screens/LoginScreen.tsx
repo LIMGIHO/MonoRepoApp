@@ -1,19 +1,16 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
-import {
-  GoogleAuthConfigInput,
-  GoogleAuthErrorCode,
-  useGoogleOAuth,
-} from '@comment-filter/lib/auth';
+import { useGoogleOAuth } from '@packages/lib/auth';
+import type { GoogleAuthError, GoogleAuthResult } from '@packages/lib/auth';
 import useAuth from '../hooks/useAuth';
 import useAppContext from '../hooks/useAppContext';
 
-const ERROR_MESSAGES: Record<GoogleAuthErrorCode, string> = {
-  not_configured: 'iOS/Android 클라이언트 ID가 설정되지 않았습니다.',
-  request_unavailable: 'Google OAuth 요청을 초기화하는 중입니다. 잠시 후 다시 시도하세요.',
-  refresh_failed: 'Google 세션을 갱신하지 못했습니다. 다시 시도해주세요.',
-  prompt_failed: 'Google 로그인 창을 열지 못했습니다. 설정을 다시 확인해주세요.',
+const ERROR_MESSAGES: Partial<Record<GoogleAuthError['code'], string>> = {
+  not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
+  request_unavailable: 'Google 로그인 요청을 초기화하지 못했습니다.',
+  refresh_failed: '저장된 인증 정보를 갱신하지 못했습니다. 다시 로그인해주세요.',
+  prompt_failed: '로그인 창을 완료하지 못했습니다. 다시 시도해주세요.',
   user_info_failed: 'Google 사용자 정보를 불러오지 못했습니다.',
   unknown: 'Google 로그인 중 알 수 없는 오류가 발생했습니다.',
 };
@@ -21,29 +18,42 @@ const ERROR_MESSAGES: Record<GoogleAuthErrorCode, string> = {
 const LoginScreen: React.FC = () => {
   const { login, refreshToken: storedRefreshToken, rememberedUser } = useAuth();
   const { services } = useAppContext();
-  const analytics = services?.analytics;
+  const analytics = services.analytics;
 
-  const googleAuthConfig = useMemo(
-    () => (Constants?.expoConfig?.extra?.googleAuth as GoogleAuthConfigInput | undefined) ?? null,
-    []
-  );
+  const googleAuthConfig = useMemo(() => Constants?.expoConfig?.extra?.googleAuth ?? null, []);
 
-  const { loading, error, isConfigured, requestReady, signIn, resetError } = useGoogleOAuth({
+  const { loading, error, isConfigured, requestReady, signIn, signInSilently, resetError } = useGoogleOAuth({
     config: googleAuthConfig,
-    rememberedEmail: rememberedUser?.email,
-    storedRefreshToken,
+    rememberedEmail: rememberedUser?.email ?? null,
+    storedRefreshToken: storedRefreshToken ?? null,
     analytics,
   });
 
-  const errorMessage = error ? ERROR_MESSAGES[error.code] ?? ERROR_MESSAGES.unknown : null;
+  const errorMessage = useMemo(() => {
+    if (!error) {
+      return null;
+    }
+    return ERROR_MESSAGES[error.code] ?? error.message;
+  }, [error]);
 
-  const handleLogin = useCallback(async () => {
-    resetError();
-
+  const errorDetails = useMemo(() => {
+    if (!error?.cause) {
+      return null;
+    }
+    if (typeof error.cause === 'string') {
+      return error.cause;
+    }
     try {
-      const result = await signIn();
+      return JSON.stringify(error.cause);
+    } catch {
+      return String(error.cause);
+    }
+  }, [error]);
+
+  const applyResult = useCallback(
+    (result: GoogleAuthResult | null) => {
       if (!result) {
-        return;
+        return false;
       }
 
       login({
@@ -53,15 +63,50 @@ const LoginScreen: React.FC = () => {
           name: result.user.name,
           avatar: result.user.avatar,
         },
-        accessToken: result.tokens.accessToken,
-        refreshToken: result.tokens.refreshToken ?? undefined,
+        accessToken: result.tokens.accessToken ?? null,
+        refreshToken: result.tokens.refreshToken ?? null,
         accessTokenExpiresAt: result.tokens.accessTokenExpiresAt ?? undefined,
         isMock: false,
       });
-    } catch (err) {
-      console.error('Google login failed', err);
+
+      return true;
+    },
+    [login]
+  );
+
+  useEffect(() => {
+    if (!isConfigured) {
+      return;
     }
-  }, [login, resetError, signIn]);
+
+    let isActive = true;
+
+    (async () => {
+      try {
+        const result = await signInSilently();
+        if (isActive) {
+          applyResult(result);
+        }
+      } catch (silentError) {
+        console.warn('[LoginScreen] Silent Google login failed', silentError);
+      }
+    })();
+
+    return () => {
+      isActive = false;
+    };
+  }, [applyResult, isConfigured, signInSilently]);
+
+  const handleLogin = useCallback(async () => {
+    resetError();
+
+    try {
+      const result = await signIn();
+      applyResult(result);
+    } catch (signInError) {
+      console.warn('[LoginScreen] Google login failed', signInError);
+    }
+  }, [applyResult, resetError, signIn]);
 
   const handleMockLogin = useCallback(() => {
     login({
@@ -78,27 +123,28 @@ const LoginScreen: React.FC = () => {
     analytics?.track('auth_login_mock', {});
   }, [analytics, login]);
 
-  const isGoogleAuthConfigured = isConfigured;
-
   return (
     <View style={styles.container}>
       <Text style={styles.title}>PictureDiary</Text>
       <Text style={styles.description}>사진으로 하루를 기록하려면 Google 계정으로 로그인하세요.</Text>
 
       {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+      {errorDetails ? <Text style={styles.errorDetail}>{errorDetails}</Text> : null}
 
       <TouchableOpacity
-        style={[styles.button, !isGoogleAuthConfigured && styles.buttonDisabled]}
+        style={[styles.button, !isConfigured && styles.buttonDisabled]}
         onPress={handleLogin}
-        disabled={!requestReady || !isGoogleAuthConfigured || loading}
+        disabled={!isConfigured || !requestReady || loading}
       >
         {loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>Google로 계속</Text>}
       </TouchableOpacity>
 
-      {!isGoogleAuthConfigured ? (
+      {!isConfigured ? (
         <View style={styles.instructions}>
           <Text style={styles.instructionsTitle}>Google OAuth 설정 필요</Text>
-          <Text style={styles.instructionsText}>app.json 파일의 extra.googleAuth에 클라이언트 ID를 입력한 후 다시 시도하세요.</Text>
+          <Text style={styles.instructionsText}>
+            app/app.json 파일의 extra.googleAuth에 클라이언트 ID를 입력한 후 다시 시도하세요.
+          </Text>
         </View>
       ) : null}
 
@@ -159,6 +205,12 @@ const styles = StyleSheet.create({
   errorText: {
     color: '#f87171',
     marginBottom: 16,
+  },
+  errorDetail: {
+    color: '#fca5a5',
+    marginBottom: 16,
+    fontSize: 12,
+    textAlign: 'center',
   },
   instructions: {
     backgroundColor: 'rgba(255,255,255,0.08)',

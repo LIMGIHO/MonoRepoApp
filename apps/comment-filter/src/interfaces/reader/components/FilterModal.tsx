@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -51,6 +52,7 @@ export default function FilterModal({
   );
   const [favoriteInput, setFavoriteInput] = useState('');
   const [showScrollHint, setShowScrollHint] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const layoutHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
@@ -60,6 +62,20 @@ export default function FilterModal({
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
   const layoutMetrics = useMemo(() => {
     const paddingTop = 20 + insets.top;
     const paddingBottom = 20 + insets.bottom;
@@ -67,7 +83,8 @@ export default function FilterModal({
     const paddingRight = 20 + insets.right;
 
     const availableWidth = Math.max(0, screenWidth - (paddingLeft + paddingRight));
-    const availableHeight = Math.max(0, screenHeight - (paddingTop + paddingBottom));
+    // 키보드가 올라오면 사용 가능한 높이에서 키보드 높이만큼 뺌
+    const availableHeight = Math.max(0, screenHeight - (paddingTop + paddingBottom) - keyboardHeight);
 
     const modalMaxWidth = availableWidth > 0 ? Math.min(440, availableWidth) : 440;
     const modalMaxHeight = availableHeight > 0 ? Math.min(640, availableHeight) : 640;
@@ -92,7 +109,7 @@ export default function FilterModal({
       modalMaxHeight,
       scrollMaxHeight,
     };
-  }, [insets.bottom, insets.left, insets.right, insets.top, screenHeight, screenWidth]);
+  }, [insets.bottom, insets.left, insets.right, insets.top, keyboardHeight, screenHeight, screenWidth]);
 
   useEffect(() => {
     const normalized = normalizeFilterSettings(currentSettings);
@@ -207,9 +224,7 @@ export default function FilterModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View
-        style={layoutMetrics.overlayStyle}
-      >
+      <View style={layoutMetrics.overlayStyle}>
         <View
           style={{
             backgroundColor: '#fff',

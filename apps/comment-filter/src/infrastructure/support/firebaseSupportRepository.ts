@@ -1,4 +1,4 @@
-import { saveSupportTicket as saveSupportTicketFromLib } from '@comment-filter/lib/support';
+import { saveSupportTicket as saveSupportTicketFromLib } from '@packages/lib/support';
 
 import type {
   SupportTicketPayload,

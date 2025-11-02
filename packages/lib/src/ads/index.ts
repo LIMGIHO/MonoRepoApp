@@ -1,5 +1,7 @@
 export type {
   AdProvider,
+  BannerAdConfig,
+  BannerAdProvider,
   InterstitialHandle,
   InterstitialOptions,
   RewardedHandle,
@@ -17,6 +19,9 @@ export {
   useAdmobRewarded,
   useKakaoInterstitial,
   useKakaoRewarded,
+  getBannerAdConfig,
 } from '../infrastructure/ads';
 
 export * from '../application/ads/config';
+
+export { BannerAd } from '../interfaces/ads/BannerAd';

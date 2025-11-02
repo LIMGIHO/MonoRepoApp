@@ -1,6 +1,7 @@
 # MonoRepoApp Architecture Notes
 
 이 문서는 모노레포 전체에 공통으로 적용되는 설계 원칙과 프로젝트 구조를 요약합니다.
+대답은 항상 한글로 합니다.
 
 ## 공통 원칙
 - **SOLID**: 각 모듈과 클래스는 단일 책임을 가지며, 결합도를 줄이고 확장 가능한 인터페이스를 사용합니다.
@@ -14,7 +15,7 @@
 - **경로 정책**: `packages/`와 `apps/` 간 순환 의존성은 금지합니다. 앱은 라이브러리를 사용할 수 있지만, 라이브러리가 앱을 참조해서는 안 됩니다.
 
 ## 공유 라이브러리 운영
-- **범용성 유지**: 공용 라이브러리(`packages/lib` 등)는 특정 애플리케이션의 인프라 세부 사항을 포함하지 않고, 재사용 가능한 도메인 규칙과 유틸리티만 모듈 단위(예: `ads`, `banner`, `auth`)로 노출합니다. 예: `@comment-filter/lib/ads`, `@comment-filter/lib/banner`.
+- **범용성 유지**: 공용 라이브러리(`packages/lib` 등)는 특정 애플리케이션의 인프라 세부 사항을 포함하지 않고, 재사용 가능한 도메인 규칙과 유틸리티만 모듈 단위(예: `ads`, `banner`, `auth`)로 노출합니다. 예: `@packages/lib/ads`, `@packages/lib/banner`.
 - **안정적인 API**: 하위 패키지가 의존하는 API 변경 시에는 RFC 또는 간단한 변경 로그를 남기고, 호환성 깨짐 여부를 명확히 합니다.
 - **의존성 방향**: 라이브러리 → 앱 방향으로만 의존하도록 하고, 앱이 다시 라이브러리에 의존하는 순환 구조를 피합니다.
 - **문서화**: 새 라이브러리를 추가할 때 README와 사용 예제를 제공해 팀이 빠르게 적용할 수 있도록 합니다.
@@ -35,17 +36,16 @@ packages/<name>/
   tsconfig.build.json
 ```
 
-- 앱 `apps/comment-filter`: Expo 기반 댓글 필터 앱으로, `@comment-filter/lib/ads` 등 공용 라이브러리를 의존합니다.
-- 앱 `apps/picture-diary`: 사진 일기 앱으로, 배너 광고와 Google OAuth 기능을 공용 모듈(`@comment-filter/lib/banner`, `@comment-filter/lib/auth`)에서 가져와 사용합니다.
-- 라이브러리 `@comment-filter/lib`: `ads`, `banner`, `auth` 등 다중 기능 모듈을 한 패키지에서 관리하며, 광고 공급자 설정과 OAuth 헬퍼를 제공합니다.
-- 라이브러리 `@mono-repo/advertising`: 광고 캠페인 도메인과 유스케이스를 다룹니다.
-- 라이브러리 `@mono-repo/oauth`: OAuth 클라이언트 등록 및 관리 기능을 제공합니다.
+- 앱 `apps/comment-filter`: Expo 기반 댓글 필터 앱으로, `@packages/lib/ads` 등 공용 라이브러리를 의존합니다.
+- 라이브러리 `@packages/lib`: `ads`, `banner`, `auth` 등 다중 기능 모듈을 한 패키지에서 관리하며, 광고 공급자 설정과 OAuth 헬퍼를 제공합니다.
 
 ## 추가 고려 사항
 - **의존성 관리**: 패키지 간 의존성 그래프를 정기적으로 점검하고, 교차 계층 의존성이나 순환 참조가 생기지 않도록 합니다.
+- **버전 정책**: Expo 기반 앱의 종속성 기준은 `apps/comment-filter`에 맞추고, 다른 앱(`apps/picture-diary` 등)이 동일한 버전 범위를 따르도록 유지합니다. comment-filter의 버전이 올라가면 다른 앱과 공용 패키지의 버전도 함께 갱신합니다.
 - **코드 품질 자동화**: 린트, 테스트, 타입 검사 등 필수 CI 파이프라인을 구성해 공통 규칙을 강제합니다.
 - **릴리스 전략**: 모노레포 내 공용 라이브러리는 변경 사항별 버전 태깅과 배포 노트를 남겨 추적 가능성을 높입니다.
 - **지식 공유**: 주요 설계 결정은 ADR(Architecture Decision Record) 형태로 기록해 히스토리를 남깁니다.
+- **안드로이드 서명 정책**: 모든 앱은 루트 `keystores/` 디렉터리의 자격 증명을 사용하도록 `android/gradle.properties` 및 `android/app/build.gradle`을 구성합니다.
 
 ## 빌드 & 검사
 - `pnpm install`로 의존성을 설치합니다.

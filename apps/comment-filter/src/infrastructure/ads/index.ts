@@ -17,9 +17,9 @@ export {
   useAdmobRewarded,
   useKakaoInterstitial,
   useKakaoRewarded,
-} from '@comment-filter/lib/ads';
+} from '@packages/lib/ads';
 
 export {
   useAppInterstitial,
   useAppRewarded,
-} from '@comment-filter/lib/ads';
+} from '@packages/lib/ads';

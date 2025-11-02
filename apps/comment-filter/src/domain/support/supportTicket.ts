@@ -1,4 +1,4 @@
-import type { SupportTicketPayload } from '@comment-filter/lib/support';
+import type { SupportTicketPayload } from '@packages/lib/support';
 
 export type { SupportTicketPayload };
 
