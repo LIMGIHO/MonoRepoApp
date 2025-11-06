@@ -16,13 +16,33 @@ class SQLiteDiaryEntryDataSource {
 
   private initialize(): void {
     this.db.execSync(createDiaryEntryTableSQL);
+    this.ensureAdditionalColumns();
+  }
+
+  private ensureAdditionalColumns(): void {
+    const addColumn = (sql: string) => {
+      try {
+        this.db.execSync(sql);
+      } catch (error) {
+        if (error instanceof Error && /duplicate column name/i.test(error.message)) {
+          return;
+        }
+        throw error;
+      }
+    };
+
+    addColumn(`ALTER TABLE ${diaryEntryTable} ADD COLUMN ${diaryEntryColumns.careMetrics} TEXT`);
+    addColumn(`ALTER TABLE ${diaryEntryTable} ADD COLUMN ${diaryEntryColumns.careQuickNotes} TEXT`);
+    addColumn(`ALTER TABLE ${diaryEntryTable} ADD COLUMN ${diaryEntryColumns.careSummary} TEXT`);
+    addColumn(`ALTER TABLE ${diaryEntryTable} ADD COLUMN ${diaryEntryColumns.careStats} TEXT`);
+    addColumn(`ALTER TABLE ${diaryEntryTable} ADD COLUMN ${diaryEntryColumns.careScore} REAL`);
   }
 
   async save(record: DiaryEntryRecord): Promise<DiaryEntryRecord> {
     await this.db.runAsync(
       `INSERT OR REPLACE INTO ${diaryEntryTable} 
-      (${diaryEntryColumns.id}, ${diaryEntryColumns.userId}, ${diaryEntryColumns.title}, ${diaryEntryColumns.content}, ${diaryEntryColumns.photoUri}, ${diaryEntryColumns.createdAt}, ${diaryEntryColumns.location})
-      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (${diaryEntryColumns.id}, ${diaryEntryColumns.userId}, ${diaryEntryColumns.title}, ${diaryEntryColumns.content}, ${diaryEntryColumns.photoUri}, ${diaryEntryColumns.createdAt}, ${diaryEntryColumns.location}, ${diaryEntryColumns.careMetrics}, ${diaryEntryColumns.careQuickNotes}, ${diaryEntryColumns.careSummary}, ${diaryEntryColumns.careStats}, ${diaryEntryColumns.careScore})
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         record[diaryEntryColumns.id],
         record[diaryEntryColumns.userId],
@@ -31,6 +51,11 @@ class SQLiteDiaryEntryDataSource {
         record[diaryEntryColumns.photoUri],
         record[diaryEntryColumns.createdAt],
         record[diaryEntryColumns.location],
+        record[diaryEntryColumns.careMetrics],
+        record[diaryEntryColumns.careQuickNotes],
+        record[diaryEntryColumns.careSummary],
+        record[diaryEntryColumns.careStats],
+        record[diaryEntryColumns.careScore],
       ]
     );
     return record;

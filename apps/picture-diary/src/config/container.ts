@@ -5,6 +5,7 @@ import CreateDiaryEntry from '../domain/usecases/CreateDiaryEntry';
 import ListDiaryEntries from '../domain/usecases/ListDiaryEntries';
 import GetDiaryEntry from '../domain/usecases/GetDiaryEntry';
 import DeleteDiaryEntry from '../domain/usecases/DeleteDiaryEntry';
+import UpdateDiaryEntry from '../domain/usecases/UpdateDiaryEntry';
 import CloudSyncStub from '../data/sync/CloudSyncStub';
 import AnalyticsStub from '../analytics/AnalyticsStub';
 
@@ -14,6 +15,7 @@ export type AppContainer = {
     listDiaryEntries: ListDiaryEntries;
     getDiaryEntry: GetDiaryEntry;
     deleteDiaryEntry: DeleteDiaryEntry;
+    updateDiaryEntry: UpdateDiaryEntry;
   };
   repositories: {
     diaryEntryRepository: DiaryEntryRepositoryImpl;
@@ -61,6 +63,9 @@ const createDefaultContainer = (): AppContainer => {
     analytics,
     cloudSyncService,
   });
+  const updateDiaryEntry = new UpdateDiaryEntry({
+    diaryEntryRepository,
+  });
 
   return {
     useCases: {
@@ -68,6 +73,7 @@ const createDefaultContainer = (): AppContainer => {
       listDiaryEntries,
       getDiaryEntry,
       deleteDiaryEntry,
+      updateDiaryEntry,
     },
     repositories: {
       diaryEntryRepository,

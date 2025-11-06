@@ -1,0 +1,128 @@
+import type { PresetExercise } from '../entities/program';
+
+export const EXERCISE_PRESETS: PresetExercise[] = [
+  {
+    id: 'squat',
+    name: '바벨 스쿼트',
+    primaryMuscle: '하체',
+    equipment: 'barbell',
+    description: '하체 전반과 코어를 강화하는 복합 운동',
+  },
+  {
+    id: 'front-squat',
+    name: '프론트 스쿼트',
+    primaryMuscle: '하체',
+    equipment: 'barbell',
+  },
+  {
+    id: 'bench-press',
+    name: '벤치 프레스',
+    primaryMuscle: '가슴',
+    equipment: 'barbell',
+    description: '대흉근과 삼두, 어깨 전면을 중심으로 하는 상체 복합 운동',
+  },
+  {
+    id: 'incline-bench',
+    name: '인클라인 벤치 프레스',
+    primaryMuscle: '가슴',
+    equipment: 'barbell',
+  },
+  {
+    id: 'deadlift',
+    name: '데드리프트',
+    primaryMuscle: '전신',
+    equipment: 'barbell',
+    description: '대둔근, 햄스트링, 등 전체를 사용하는 고강도 복합 운동',
+  },
+  {
+    id: 'overhead-press',
+    name: '오버헤드 프레스',
+    primaryMuscle: '어깨',
+    equipment: 'barbell',
+  },
+  {
+    id: 'pull-up',
+    name: '풀업',
+    primaryMuscle: '등',
+    equipment: 'bodyweight',
+    description: '광배근과 상완근을 강화하는 체중 운동',
+  },
+  {
+    id: 'barbell-row',
+    name: '바벨 로우',
+    primaryMuscle: '등',
+    equipment: 'barbell',
+  },
+  {
+    id: 'lat-pulldown',
+    name: '랫풀다운',
+    primaryMuscle: '등',
+    equipment: 'machine',
+  },
+  {
+    id: 'romanian-deadlift',
+    name: '루마니안 데드리프트',
+    primaryMuscle: '햄스트링',
+    equipment: 'barbell',
+  },
+  {
+    id: 'leg-press',
+    name: '레그프레스',
+    primaryMuscle: '하체',
+    equipment: 'machine',
+  },
+  {
+    id: 'lunge',
+    name: '런지',
+    primaryMuscle: '하체',
+    equipment: 'dumbbell',
+  },
+  {
+    id: 'hip-thrust',
+    name: '힙 쓰러스트',
+    primaryMuscle: '둔근',
+    equipment: 'barbell',
+  },
+  {
+    id: 'dumbbell-bench',
+    name: '덤벨 벤치 프레스',
+    primaryMuscle: '가슴',
+    equipment: 'dumbbell',
+  },
+  {
+    id: 'shoulder-lateral-raise',
+    name: '사이드 레터럴 레이즈',
+    primaryMuscle: '어깨',
+    equipment: 'dumbbell',
+  },
+  {
+    id: 'bicep-curl',
+    name: '바벨 컬',
+    primaryMuscle: '팔',
+    equipment: 'barbell',
+  },
+  {
+    id: 'tricep-pushdown',
+    name: '트라이셉 푸시다운',
+    primaryMuscle: '팔',
+    equipment: 'cable',
+  },
+  {
+    id: 'plank',
+    name: '플랭크',
+    primaryMuscle: '코어',
+    equipment: 'bodyweight',
+  },
+  {
+    id: 'leg-raise',
+    name: '레그 레이즈',
+    primaryMuscle: '코어',
+    equipment: 'bodyweight',
+  },
+  {
+    id: 'farmer-walk',
+    name: '파머스 워크',
+    primaryMuscle: '전신',
+    equipment: 'dumbbell',
+  },
+];

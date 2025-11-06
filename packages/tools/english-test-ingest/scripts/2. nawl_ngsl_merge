@@ -1,0 +1,11 @@
+# 1) wordfreq → words_master 기초적재 (zipf)
+pnpm tsx src/wordfreq_to_master.ts \
+  ./data/wordfreq_top120k.txt \
+  ./data/words.db
+
+
+# 3) NGSL/NAWL 플래그 병합
+pnpm tsx src/ngsl_nawl_merge.ts \
+  --ngsl ./data/ngsl.csv \
+  --nawl ./data/nawl.csv \
+  --db   ./data/words.db

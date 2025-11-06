@@ -1,0 +1,86 @@
+export type PresetExercise = {
+  id: string;
+  name: string;
+  primaryMuscle: string;
+  equipment: 'barbell' | 'dumbbell' | 'machine' | 'bodyweight' | 'cable' | 'kettlebell' | 'other';
+  description?: string;
+};
+
+export type CustomExercise = {
+  customId: string;
+  name: string;
+  notes?: string | null;
+};
+
+export type ExerciseReference = {
+  id: string;
+  label: string;
+  url: string;
+};
+
+export type ProgramExercise = {
+  id: string;
+  presetId?: string;
+  customId?: string;
+  name: string;
+  sets: number;
+  reps: number;
+  restSeconds: number;
+  weightKg: number;
+  notes?: string | null;
+  offlineNotes?: string | null;
+  referenceResources: ExerciseReference[];
+  autoIncrementKg?: number;
+};
+
+export type ProgramDay = {
+  id: string;
+  title: string;
+  order: number;
+  exercises: ProgramExercise[];
+};
+
+export type ProgramFeedbackSettings = {
+  voiceCues: boolean;
+  haptics: boolean;
+  hapticIntensity: 'light' | 'medium' | 'strong';
+};
+
+export type ProgramRestSettings = {
+  autoStart: boolean;
+  defaultSeconds: number;
+  backgroundNotifications: boolean;
+  extensionSeconds: number[];
+};
+
+export type ProgramOneHandSettings = {
+  enabled: boolean;
+  primaryHand: 'left' | 'right';
+};
+
+export type ProgramSettings = {
+  feedback: ProgramFeedbackSettings;
+  rest: ProgramRestSettings;
+  oneHand: ProgramOneHandSettings;
+  autoProgressionEnabled: boolean;
+};
+
+export type WorkoutProgram = {
+  id: string;
+  name: string;
+  splitCount: number;
+  days: ProgramDay[];
+  settings: ProgramSettings;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ProgramDraft = {
+  id?: string;
+  name: string;
+  splitCount: number;
+  days: ProgramDay[];
+  settings?: ProgramSettings;
+};
+
+export type ProgramSummary = Pick<WorkoutProgram, 'id' | 'name' | 'splitCount' | 'updatedAt'>;

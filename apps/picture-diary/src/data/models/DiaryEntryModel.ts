@@ -8,7 +8,12 @@ export const diaryEntryColumns = {
   photoUri: 'photo_uri',
   createdAt: 'created_at',
   location: 'location',
-};
+  careMetrics: 'care_metrics',
+  careQuickNotes: 'care_quick_notes',
+  careSummary: 'care_summary',
+  careStats: 'care_stats',
+  careScore: 'care_score',
+} as const;
 
 export const createDiaryEntryTableSQL = `
   CREATE TABLE IF NOT EXISTS ${diaryEntryTable} (
@@ -18,7 +23,12 @@ export const createDiaryEntryTableSQL = `
     ${diaryEntryColumns.content} TEXT,
     ${diaryEntryColumns.photoUri} TEXT,
     ${diaryEntryColumns.createdAt} TEXT NOT NULL,
-    ${diaryEntryColumns.location} TEXT
+    ${diaryEntryColumns.location} TEXT,
+    ${diaryEntryColumns.careMetrics} TEXT,
+    ${diaryEntryColumns.careQuickNotes} TEXT,
+    ${diaryEntryColumns.careSummary} TEXT,
+    ${diaryEntryColumns.careStats} TEXT,
+    ${diaryEntryColumns.careScore} REAL
   );
 `;
 
@@ -30,4 +40,9 @@ export type DiaryEntryRecord = {
   [diaryEntryColumns.photoUri]: string | null;
   [diaryEntryColumns.createdAt]: string;
   [diaryEntryColumns.location]: string | null;
+  [diaryEntryColumns.careMetrics]: string | null;
+  [diaryEntryColumns.careQuickNotes]: string | null;
+  [diaryEntryColumns.careSummary]: string | null;
+  [diaryEntryColumns.careStats]: string | null;
+  [diaryEntryColumns.careScore]: number | null;
 };

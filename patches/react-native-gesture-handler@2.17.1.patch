@@ -1,0 +1,145 @@
+diff --git a/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerButtonManagerDelegate.java b/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerButtonManagerDelegate.java
+index c9937859cb53614e9f6bdfd1eb97d6a7dbade272..755f026e14543eeb26923d6046c2e6e737f0070e 100644
+--- a/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerButtonManagerDelegate.java
++++ b/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerButtonManagerDelegate.java
+@@ -12,10 +12,11 @@ package com.facebook.react.viewmanagers;
+ import android.view.View;
+ import androidx.annotation.Nullable;
+ import com.facebook.react.bridge.ColorPropConverter;
++import com.facebook.react.uimanager.BaseViewManager;
+ import com.facebook.react.uimanager.BaseViewManagerDelegate;
+-import com.facebook.react.uimanager.BaseViewManagerInterface;
++import com.facebook.react.uimanager.LayoutShadowNode;
+ 
+-public class RNGestureHandlerButtonManagerDelegate<T extends View, U extends BaseViewManagerInterface<T> & RNGestureHandlerButtonManagerInterface<T>> extends BaseViewManagerDelegate<T, U> {
++public class RNGestureHandlerButtonManagerDelegate<T extends View, U extends BaseViewManager<T, ? extends LayoutShadowNode> & RNGestureHandlerButtonManagerInterface<T>> extends BaseViewManagerDelegate<T, U> {
+   public RNGestureHandlerButtonManagerDelegate(U viewManager) {
+     super(viewManager);
+   }
+diff --git a/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerRootViewManagerDelegate.java b/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerRootViewManagerDelegate.java
+index d7d72225716b3b70e5c90ee4d73e7d12a24a2cf5..99dfe019d0733cde0df596d5390b26c755a839cd 100644
+--- a/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerRootViewManagerDelegate.java
++++ b/android/paper/src/main/java/com/facebook/react/viewmanagers/RNGestureHandlerRootViewManagerDelegate.java
+@@ -11,10 +11,11 @@ package com.facebook.react.viewmanagers;
+ 
+ import android.view.View;
+ import androidx.annotation.Nullable;
++import com.facebook.react.uimanager.BaseViewManager;
+ import com.facebook.react.uimanager.BaseViewManagerDelegate;
+-import com.facebook.react.uimanager.BaseViewManagerInterface;
++import com.facebook.react.uimanager.LayoutShadowNode;
+ 
+-public class RNGestureHandlerRootViewManagerDelegate<T extends View, U extends BaseViewManagerInterface<T> & RNGestureHandlerRootViewManagerInterface<T>> extends BaseViewManagerDelegate<T, U> {
++public class RNGestureHandlerRootViewManagerDelegate<T extends View, U extends BaseViewManager<T, ? extends LayoutShadowNode> & RNGestureHandlerRootViewManagerInterface<T>> extends BaseViewManagerDelegate<T, U> {
+   public RNGestureHandlerRootViewManagerDelegate(U viewManager) {
+     super(viewManager);
+   }
+diff --git a/android/src/main/java/com/swmansion/gesturehandler/RNGestureHandlerPackage.kt b/android/src/main/java/com/swmansion/gesturehandler/RNGestureHandlerPackage.kt
+index e3ad6a6117079cb6ebc0fdd070aaba86c64e5e12..627b8b4a9bd6993a994f613606e29f6e0d0a71c7 100644
+--- a/android/src/main/java/com/swmansion/gesturehandler/RNGestureHandlerPackage.kt
++++ b/android/src/main/java/com/swmansion/gesturehandler/RNGestureHandlerPackage.kt
+@@ -37,16 +37,16 @@ class RNGestureHandlerPackage : TurboReactPackage(), ViewManagerOnDemandReactPac
+       RNGestureHandlerButtonViewManager()
+     )
+ 
+-  override fun getViewManagerNames(reactContext: ReactApplicationContext?) =
+-    viewManagers.keys.toList()
++  override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> =
++    viewManagers.keys
+ 
+-  override fun getViewManagers(reactContext: ReactApplicationContext?): MutableList<ModuleSpec> =
++  override fun getViewManagers(reactContext: ReactApplicationContext): MutableList<ModuleSpec> =
+     viewManagers.values.toMutableList()
+ 
+   override fun createViewManager(
+-    reactContext: ReactApplicationContext?,
+-    viewManagerName: String?
+-  ) = viewManagers[viewManagerName]?.provider?.get() as? ViewManager<*, *>
++    reactContext: ReactApplicationContext,
++    viewManagerName: String
++  ): ViewManager<*, *>? = viewManagers[viewManagerName]?.provider?.get() as? ViewManager<*, *>
+ 
+   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
+     return if (name == RNGestureHandlerModule.NAME) {
+diff --git a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerButtonViewManager.kt b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerButtonViewManager.kt
+index e47f115bfb89f6f1257480d10f5988728719dc1f..c6ebdcf2dddf1739adaaf8a9ccd6416d320923e1 100644
+--- a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerButtonViewManager.kt
++++ b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerButtonViewManager.kt
+@@ -27,22 +27,14 @@ import com.facebook.react.module.annotations.ReactModule
+ import com.facebook.react.uimanager.PixelUtil
+ import com.facebook.react.uimanager.ThemedReactContext
+ import com.facebook.react.uimanager.ViewGroupManager
+-import com.facebook.react.uimanager.ViewManagerDelegate
+ import com.facebook.react.uimanager.ViewProps
+ import com.facebook.react.uimanager.annotations.ReactProp
+-import com.facebook.react.viewmanagers.RNGestureHandlerButtonManagerDelegate
+ import com.facebook.react.viewmanagers.RNGestureHandlerButtonManagerInterface
+ import com.swmansion.gesturehandler.core.NativeViewGestureHandler
+ import com.swmansion.gesturehandler.react.RNGestureHandlerButtonViewManager.ButtonViewGroup
+ 
+ @ReactModule(name = RNGestureHandlerButtonViewManager.REACT_CLASS)
+ class RNGestureHandlerButtonViewManager : ViewGroupManager<ButtonViewGroup>(), RNGestureHandlerButtonManagerInterface<ButtonViewGroup> {
+-  private val mDelegate: ViewManagerDelegate<ButtonViewGroup>
+-
+-  init {
+-    mDelegate = RNGestureHandlerButtonManagerDelegate<ButtonViewGroup, RNGestureHandlerButtonViewManager>(this)
+-  }
+-
+   override fun getName() = REACT_CLASS
+ 
+   public override fun createViewInstance(context: ThemedReactContext) = ButtonViewGroup(context)
+@@ -127,10 +119,6 @@ class RNGestureHandlerButtonViewManager : ViewGroupManager<ButtonViewGroup>(), R
+     view.updateBackground()
+   }
+ 
+-  override fun getDelegate(): ViewManagerDelegate<ButtonViewGroup>? {
+-    return mDelegate
+-  }
+-
+   class ButtonViewGroup(context: Context?) :
+     ViewGroup(context),
+     NativeViewGestureHandler.NativeViewGestureHandlerHook {
+diff --git a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerRootViewManager.kt b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerRootViewManager.kt
+index 6adf7289744f02a1b0f992a8f4d7ddcf657d15b2..e81aec4d235b6c361a933e2c3a1705eb16c60b1e 100644
+--- a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerRootViewManager.kt
++++ b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerRootViewManager.kt
+@@ -3,8 +3,6 @@ package com.swmansion.gesturehandler.react
+ import com.facebook.react.module.annotations.ReactModule
+ import com.facebook.react.uimanager.ThemedReactContext
+ import com.facebook.react.uimanager.ViewGroupManager
+-import com.facebook.react.uimanager.ViewManagerDelegate
+-import com.facebook.react.viewmanagers.RNGestureHandlerRootViewManagerDelegate
+ import com.facebook.react.viewmanagers.RNGestureHandlerRootViewManagerInterface
+ 
+ /**
+@@ -16,16 +14,6 @@ import com.facebook.react.viewmanagers.RNGestureHandlerRootViewManagerInterface
+ class RNGestureHandlerRootViewManager :
+   ViewGroupManager<RNGestureHandlerRootView>(),
+   RNGestureHandlerRootViewManagerInterface<RNGestureHandlerRootView> {
+-  private val mDelegate: ViewManagerDelegate<RNGestureHandlerRootView>
+-
+-  init {
+-    mDelegate = RNGestureHandlerRootViewManagerDelegate<RNGestureHandlerRootView, RNGestureHandlerRootViewManager>(this)
+-  }
+-
+-  override fun getDelegate(): ViewManagerDelegate<RNGestureHandlerRootView> {
+-    return mDelegate
+-  }
+-
+   override fun getName() = REACT_CLASS
+ 
+   override fun createViewInstance(reactContext: ThemedReactContext) = RNGestureHandlerRootView(reactContext)
+diff --git a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerTouchEvent.kt b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerTouchEvent.kt
+index 25ec4c40e8c9c8cf1c61504dc3be13c0cc80054c..65f8c811f6b0603cd4c0e30cdfcd8e0c809afcf0 100644
+--- a/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerTouchEvent.kt
++++ b/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerTouchEvent.kt
+@@ -11,7 +11,8 @@ class RNGestureHandlerTouchEvent private constructor() : Event<RNGestureHandlerT
+   private var extraData: WritableMap? = null
+   private var coalescingKey: Short = 0
+   private fun <T : GestureHandler<T>> init(handler: T) {
+-    super.init(UIManagerHelper.getSurfaceId(handler.view), handler.view!!.id)
++    val view = handler.view ?: throw IllegalStateException("Gesture handler view is null")
++    super.init(UIManagerHelper.getSurfaceId(view), view.id)
+     extraData = createEventData(handler)
+     coalescingKey = handler.eventCoalescingKey
+   }

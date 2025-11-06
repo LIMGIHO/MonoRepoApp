@@ -1,4 +1,4 @@
-import { DiaryEntry } from '../entities/DiaryEntry';
+import { CareMetricSelections, CareQuickNoteId, CareStat, DiaryEntry } from '../entities/DiaryEntry';
 import DiaryEntryRepository from '../repositories/DiaryEntryRepository';
 
 interface IdProvider {
@@ -30,8 +30,13 @@ type CreateDiaryEntryInput = {
   userId: string;
   title: string;
   content: string;
-  photoUri: string;
+  photoUri?: string | null;
   location?: string | null;
+  careMetrics?: CareMetricSelections | null;
+  careQuickNotes?: CareQuickNoteId[] | null;
+  careSummary?: string | null;
+  careStats?: CareStat[] | null;
+  careScore?: number | null;
 };
 
 export default class CreateDiaryEntry {
@@ -55,7 +60,18 @@ export default class CreateDiaryEntry {
     this.analytics = analytics;
   }
 
-  async execute({ userId, title, content, photoUri, location }: CreateDiaryEntryInput): Promise<DiaryEntry> {
+  async execute({
+    userId,
+    title,
+    content,
+    photoUri = null,
+    location,
+    careMetrics = null,
+    careQuickNotes = null,
+    careSummary = null,
+    careStats = null,
+    careScore = null,
+  }: CreateDiaryEntryInput): Promise<DiaryEntry> {
     const entry = new DiaryEntry({
       id: this.idProvider.generate(),
       userId,
@@ -64,6 +80,11 @@ export default class CreateDiaryEntry {
       photoUri,
       createdAt: this.clock.now(),
       location,
+      careMetrics,
+      careQuickNotes,
+      careSummary,
+      careStats,
+      careScore,
     });
 
     await this.diaryEntryRepository.save(entry);

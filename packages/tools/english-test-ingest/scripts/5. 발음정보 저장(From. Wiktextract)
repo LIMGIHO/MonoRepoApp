@@ -1,0 +1,4 @@
+pnpm tsx src/ingest_pron_wiktextract.ts \
+  ./data/wiktextract-en.json.gz \
+  ./data/words.db \
+  --only-core

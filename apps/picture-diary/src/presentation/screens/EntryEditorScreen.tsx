@@ -16,15 +16,49 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { isDevice } from 'expo-device';
+import * as SecureStore from 'expo-secure-store';
 import useAuth from '../hooks/useAuth';
 import useAppContext from '../hooks/useAppContext';
 import { RootStackParamList } from '../navigation/types';
+import { CareMetricKey, CareMetricSelections, CareQuickNoteId } from '../../domain/entities/DiaryEntry';
+import {
+  CARE_METRIC_OPTION_MAP,
+  CARE_METRIC_PRESETS,
+  CARE_QUICK_NOTE_MAP,
+  CARE_QUICK_NOTE_PRESETS,
+  CareMetricOption,
+  CareQuickNoteOption,
+} from '../constants/carePresets';
 
 type Coordinates = {
   latitude: number;
   longitude: number;
 };
+
+const CARE_METRICS = CARE_METRIC_PRESETS;
+const QUICK_NOTES = CARE_QUICK_NOTE_PRESETS;
+
+type CareStatInput = {
+  id: string;
+  label: string;
+  unit?: string;
+  value: string;
+};
+
+const createEmptyCareStat = (): CareStatInput => ({
+  id: `stat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  label: '',
+  unit: '',
+  value: '',
+});
+
+const DEFAULT_CARE_STATS: CareStatInput[] = [
+  { id: 'stat-temperature', label: '체온', unit: '℃', value: '' },
+  { id: 'stat-meal', label: '식사량', unit: '%', value: '' },
+  { id: 'stat-water', label: '물 섭취', unit: 'ml', value: '' },
+];
+
+const CARE_STATS_STORAGE_KEY = 'pictureDiary.careStatsPreset';
 
 const parseExifRational = (value: unknown): number | null => {
   if (typeof value === 'number') {
@@ -132,21 +166,21 @@ const EntryEditorScreen: React.FC = () => {
     useCases: { createDiaryEntry },
   } = useAppContext();
 
-  const templatePrompts = useMemo<string[]>(
-    () => [
-      '오늘의 사진은 어떤 순간인가요?',
-      '그 순간에 느낀 감정은 무엇인가요?',
-      '앞으로 기억하고 싶은 메시지를 남겨보세요.',
-    ],
-    []
-  );
-
   const [title, setTitle] = useState<string>('');
   const [content, setContent] = useState<string>('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [location, setLocation] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
   const [requestingLocation, setRequestingLocation] = useState<boolean>(false);
+  const [selectedMetrics, setSelectedMetrics] = useState<Record<CareMetricKey, CareMetricOption | null>>(() =>
+    CARE_METRICS.reduce((acc, metric) => {
+      acc[metric.key] = null;
+      return acc;
+    }, {} as Record<CareMetricKey, CareMetricOption | null>)
+  );
+  const [selectedQuickNotes, setSelectedQuickNotes] = useState<CareQuickNoteId[]>([]);
+  const [careStats, setCareStats] = useState<CareStatInput[]>(DEFAULT_CARE_STATS);
+  const [statsLoaded, setStatsLoaded] = useState(false);
 
   const applyExifLocation = useCallback((asset: ImagePicker.ImagePickerAsset) => {
     const coordinates = extractCoordinatesFromExif(asset.exif);
@@ -157,8 +191,165 @@ const EntryEditorScreen: React.FC = () => {
 
   useEffect(() => {
     const now = new Date();
-    setTitle(now.toLocaleString('ko-KR', { month: 'long', day: 'numeric' }) + '의 기록');
-  }, [applyExifLocation]);
+    setTitle(now.toLocaleString('ko-KR', { month: 'long', day: 'numeric' }) + ' 반려케어 일지');
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const raw = await SecureStore.getItemAsync(CARE_STATS_STORAGE_KEY);
+        if (raw && isMounted) {
+          const parsed = JSON.parse(raw) as Array<{ id: string; label: string; unit?: string }>;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setCareStats(parsed.map((item) => ({ ...item, value: '' })));
+          }
+        }
+      } catch (error) {
+        console.warn('[EntryEditor] Failed to load care stats preset', error);
+      } finally {
+        if (isMounted) {
+          setStatsLoaded(true);
+        }
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!statsLoaded) {
+      return;
+    }
+    const payload = careStats.map((stat) => ({
+      id: stat.id,
+      label: stat.label.trim(),
+      unit: stat.unit?.trim() || '',
+    }));
+    (async () => {
+      try {
+        await SecureStore.setItemAsync(CARE_STATS_STORAGE_KEY, JSON.stringify(payload));
+      } catch (error) {
+        console.warn('[EntryEditor] Failed to persist care stats preset', error);
+      }
+    })();
+  }, [careStats, statsLoaded]);
+
+  const toggleMetricOption = useCallback((metricKey: CareMetricKey, option: CareMetricOption) => {
+    setSelectedMetrics((prev) => {
+      const isSelected = prev[metricKey]?.id === option.id;
+      return {
+        ...prev,
+        [metricKey]: isSelected ? null : option,
+      };
+    });
+  }, []);
+
+  const toggleQuickNote = useCallback((noteId: CareQuickNoteId) => {
+    setSelectedQuickNotes((prev) => {
+      if (prev.includes(noteId)) {
+        return prev.filter((id) => id !== noteId);
+      }
+      return [...prev, noteId];
+    });
+  }, []);
+
+  const handleChangeStatLabel = useCallback((id: string, label: string) => {
+    setCareStats((prev) =>
+      prev.map((stat) => (stat.id === id ? { ...stat, label } : stat))
+    );
+  }, []);
+
+  const handleChangeStatValue = useCallback((id: string, value: string) => {
+    setCareStats((prev) =>
+      prev.map((stat) => (stat.id === id ? { ...stat, value } : stat))
+    );
+  }, []);
+
+  const handleChangeStatUnit = useCallback((id: string, unit: string) => {
+    setCareStats((prev) =>
+      prev.map((stat) => (stat.id === id ? { ...stat, unit } : stat))
+    );
+  }, []);
+
+  const handleAddCareStat = useCallback(() => {
+    setCareStats((prev) => [...prev, createEmptyCareStat()]);
+  }, []);
+
+  const handleRemoveCareStat = useCallback((id: string) => {
+    setCareStats((prev) => (prev.length <= 1 ? prev : prev.filter((stat) => stat.id !== id)));
+  }, []);
+
+  const selectedMetricOptions = useMemo(() => {
+    return CARE_METRICS.map((metric) => selectedMetrics[metric.key]).filter(
+      (option): option is CareMetricOption => Boolean(option)
+    );
+  }, [selectedMetrics]);
+
+  const careScore = useMemo(() => {
+    if (selectedMetricOptions.length === 0) {
+      return null;
+    }
+    const totalWeight = selectedMetricOptions.reduce((sum, option) => sum + option.scoreWeight, 0);
+    return Math.round((totalWeight / selectedMetricOptions.length) * 100);
+  }, [selectedMetricOptions]);
+
+  const careStatLines = useMemo(() => {
+    return careStats
+      .map((stat, index) => {
+        const label = stat.label.trim();
+        const value = stat.value.trim();
+        const unit = stat.unit?.trim() ?? '';
+        if (!value) {
+          return null;
+        }
+        const displayLabel = label || `항목${index + 1}`;
+        const unitSuffix = unit ? ` ${unit}` : '';
+        return `• ${displayLabel}: ${value}${unitSuffix}`;
+      })
+      .filter((line): line is string => Boolean(line));
+  }, [careStats]);
+
+  const careSummary = useMemo(() => {
+    const metricLines = CARE_METRICS.map((metric) => {
+      const selected = selectedMetrics[metric.key];
+      if (!selected) {
+        return null;
+      }
+      return `• ${metric.label}: ${selected.emoji} ${selected.note}`;
+    }).filter((line): line is string => Boolean(line));
+
+    const quickNoteLines = selectedQuickNotes
+      .map((noteId) => CARE_QUICK_NOTE_MAP[noteId])
+      .filter((note): note is CareQuickNoteOption => Boolean(note))
+      .map((note) => `• ${note.emoji} ${note.note}`);
+
+    const lines = [...metricLines, ...quickNoteLines, ...careStatLines];
+    return lines.join('\n').trim();
+  }, [careStatLines, selectedMetrics, selectedQuickNotes]);
+
+  const [lastAppliedSummary, setLastAppliedSummary] = useState<string | null>(null);
+
+  const handleApplySummary = useCallback(() => {
+    if (!careSummary) {
+      return;
+    }
+
+    setContent((prev) => {
+      let next = prev.trim();
+      if (lastAppliedSummary && next.includes(lastAppliedSummary)) {
+        next = next.replace(lastAppliedSummary, '').trim();
+      }
+      if (!next) {
+        next = careSummary;
+      } else if (!next.includes(careSummary)) {
+        next = `${next}\n\n${careSummary}`;
+      }
+      setLastAppliedSummary(careSummary);
+      return next;
+    });
+  }, [careSummary, lastAppliedSummary]);
 
   const requestLocation = useCallback(async (): Promise<void> => {
     try {
@@ -203,11 +394,6 @@ const EntryEditorScreen: React.FC = () => {
   }, [applyExifLocation]);
 
   const captureImage = useCallback(async (): Promise<void> => {
-    // if (!isDevice) {
-    //   Alert.alert('카메라 사용 불가', '시뮬레이터/에뮬레이터에서는 카메라를 사용할 수 없습니다.');
-    //   return;
-    // }
-
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
@@ -240,14 +426,44 @@ const EntryEditorScreen: React.FC = () => {
       return;
     }
 
-    if (!photoUri) {
-      Alert.alert('사진을 추가해주세요.');
+    const trimmedContent = content.trim();
+    const summaryBlock = (careSummary ?? '').trim();
+
+    if (!trimmedContent && !summaryBlock) {
+      Alert.alert('내용을 입력해주세요.');
       return;
     }
 
-    if (!content.trim()) {
-      Alert.alert('내용을 입력해주세요.');
-      return;
+    const careMetricsPayload = Object.entries(selectedMetrics).reduce((acc, [key, option]) => {
+      if (option) {
+        acc[key as CareMetricKey] = option.id;
+      }
+      return acc;
+    }, {} as CareMetricSelections);
+    const hasCareMetrics = Object.keys(careMetricsPayload).length > 0;
+
+    const quickNotesPayload = selectedQuickNotes.length > 0 ? selectedQuickNotes : null;
+
+    const statsPayload = careStats
+      .map((stat, index) => {
+        const label = stat.label.trim();
+        const value = stat.value.trim();
+        const unit = stat.unit?.trim() || null;
+        if (!label && !value) {
+          return null;
+        }
+        return {
+          id: stat.id,
+          label: label || `항목${index + 1}`,
+          unit,
+          value,
+        };
+      })
+      .filter((stat): stat is { id: string; label: string; unit: string | null; value: string } => Boolean(stat));
+
+    let finalContent = trimmedContent;
+    if (summaryBlock && !trimmedContent.includes(summaryBlock)) {
+      finalContent = trimmedContent ? `${trimmedContent}\n\n${summaryBlock}` : summaryBlock;
     }
 
     setSaving(true);
@@ -255,9 +471,14 @@ const EntryEditorScreen: React.FC = () => {
       const entry = await createDiaryEntry.execute({
         userId: user.id,
         title: title.trim(),
-        content: content.trim(),
-        photoUri,
+        content: finalContent,
+        photoUri: photoUri ?? null,
         location,
+        careMetrics: hasCareMetrics ? careMetricsPayload : null,
+        careQuickNotes: quickNotesPayload,
+        careSummary: summaryBlock || null,
+        careStats: statsPayload.length > 0 ? statsPayload : null,
+        careScore: careScore ?? null,
       });
 
       navigation.replace('EntryDetail', { entryId: entry.id });
@@ -267,7 +488,20 @@ const EntryEditorScreen: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [user, photoUri, content, createDiaryEntry, navigation, location, title]);
+  }, [
+    user,
+    photoUri,
+    content,
+    careSummary,
+    selectedMetrics,
+    selectedQuickNotes,
+    careStats,
+    careScore,
+    createDiaryEntry,
+    navigation,
+    location,
+    title,
+  ]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -301,37 +535,162 @@ const EntryEditorScreen: React.FC = () => {
         >
           <Text style={[styles.sectionTitle, styles.sectionTitleFirst]}>사진 추가</Text>
           <View style={styles.photoSection}>
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.photoPreview} />
-            ) : (
-              <View style={styles.photoPlaceholder}>
-                <Text style={styles.photoPlaceholderText}>사진을 선택하거나 촬영하세요</Text>
+            <View style={styles.photoCard}>
+              <View style={styles.photoPreviewWrapper}>
+                {photoUri ? (
+                  <>
+                    <Image source={{ uri: photoUri }} style={styles.photoPreviewImage} />
+                    <View style={styles.photoOverlay}>
+                      <Text style={styles.photoOverlayText}>오늘의 돌봄 순간</Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.photoPlaceholder}>
+                    <Text style={styles.photoPlaceholderTitle}>반려동물의 오늘을 사진으로 남겨보세요</Text>
+                    <Text style={styles.photoPlaceholderSubtitle}>사진은 타임라인과 캘린더에서 하루를 떠올리는 단서가 돼요.</Text>
+                  </View>
+                )}
               </View>
-            )}
-            <View style={styles.photoActions}>
-              <TouchableOpacity style={styles.actionButton} onPress={captureImage}>
-                <Text style={styles.actionButtonText}>카메라</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.actionButton} onPress={pickImage}>
-                <Text style={styles.actionButtonText}>앨범</Text>
-              </TouchableOpacity>
+              <View style={styles.photoActionColumn}>
+                <TouchableOpacity style={styles.photoActionButton} onPress={captureImage}>
+                  <Text style={styles.photoActionEmoji}>📷</Text>
+                  <Text style={styles.photoActionLabel}>즉시 촬영</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.photoActionButton} onPress={pickImage}>
+                  <Text style={styles.photoActionEmoji}>🖼</Text>
+                  <Text style={styles.photoActionLabel}>앨범에서</Text>
+                </TouchableOpacity>
+              </View>
             </View>
+            <Text style={styles.photoHint}>최근 7일의 사진은 건강 추이와 함께 타임라인 상단 갤러리에도 표시됩니다.</Text>
           </View>
 
-          <Text style={styles.sectionTitle}>일기 템플릿</Text>
-          <View style={styles.promptContainer}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.promptChips}
-              keyboardShouldPersistTaps="handled"
-            >
-              {templatePrompts.map((prompt) => (
-                <View key={prompt} style={styles.promptChip}>
-                  <Text style={styles.promptChipText}>{prompt}</Text>
+          <Text style={styles.sectionTitle}>반려동물 컨디션</Text>
+          <View style={styles.careSection}>
+            {CARE_METRICS.map((metric) => {
+              const selected = selectedMetrics[metric.key];
+              return (
+                <View key={metric.key} style={styles.metricCard}>
+                  <View style={styles.metricHeader}>
+                    <Text style={styles.metricTitle}>{metric.label}</Text>
+                    {selected ? (
+                      <Text style={styles.metricSelectedLabel}>{selected.label}</Text>
+                    ) : (
+                      <Text style={styles.metricPlaceholder}>선택해주세요</Text>
+                    )}
+                  </View>
+                  <View style={styles.metricOptionsRow}>
+                    {metric.options.map((option) => {
+                      const isSelected = selected?.id === option.id;
+                      return (
+                        <TouchableOpacity
+                          key={option.id}
+                          style={[styles.metricOptionButton, isSelected && styles.metricOptionSelected]}
+                          onPress={() => toggleMetricOption(metric.key, option)}
+                        >
+                          <Text style={styles.metricOptionEmoji}>{option.emoji}</Text>
+                          <Text style={[styles.metricOptionLabel, isSelected && styles.metricOptionLabelSelected]}>
+                            {option.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sectionTitle}>돌봄 메모</Text>
+          <View style={styles.quickNoteContainer}>
+            {QUICK_NOTES.map((note) => {
+              const isActive = selectedQuickNotes.includes(note.id);
+              return (
+                <TouchableOpacity
+                  key={note.id}
+                  style={[styles.quickNoteChip, isActive && styles.quickNoteChipActive]}
+                  onPress={() => toggleQuickNote(note.id)}
+                >
+                  <Text style={styles.quickNoteEmoji}>{note.emoji}</Text>
+                  <Text style={[styles.quickNoteLabel, isActive && styles.quickNoteLabelActive]}>{note.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryTitle}>자동 요약 & 기록</Text>
+              <TouchableOpacity
+                style={[styles.summaryActionButton, !careSummary && styles.summaryActionButtonDisabled]}
+                onPress={handleApplySummary}
+                disabled={!careSummary}
+              >
+                <Text
+                  style={[
+                    styles.summaryActionButtonText,
+                    !careSummary && styles.summaryActionButtonTextDisabled,
+                  ]}
+                >
+                  내용에 추가
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {typeof careScore === 'number' ? (
+              <View style={styles.careScoreSummary}>
+                <View style={styles.careScoreBadge}>
+                  <Text style={styles.careScoreBadgeText}>{careScore}점</Text>
+                </View>
+                <View style={styles.careScoreBar}>
+                  <View style={[styles.careScoreBarFill, { width: `${Math.min(Math.max(careScore, 0), 100)}%` }]} />
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.careScoreHint}>컨디션 이모티콘을 선택하면 자동으로 점수가 계산됩니다.</Text>
+            )}
+
+            <View style={styles.careStatsSection}>
+              {careStats.map((stat, index) => (
+                <View key={stat.id} style={styles.careStatRow}>
+                  <TextInput
+                    style={styles.careStatLabelInput}
+                    value={stat.label}
+                    onChangeText={(text) => handleChangeStatLabel(stat.id, text)}
+                    placeholder="항목"
+                  />
+                  <TextInput
+                    style={styles.careStatValueInput}
+                    value={stat.value}
+                    onChangeText={(text) => handleChangeStatValue(stat.id, text)}
+                    keyboardType="numeric"
+                    placeholder="0"
+                  />
+                  <TextInput
+                    style={styles.careStatUnitInput}
+                    value={stat.unit}
+                    onChangeText={(text) => handleChangeStatUnit(stat.id, text)}
+                    placeholder="단위"
+                  />
+                  <TouchableOpacity
+                    style={[styles.careStatRemoveButton, careStats.length <= 1 && styles.careStatRemoveButtonDisabled]}
+                    onPress={() => handleRemoveCareStat(stat.id)}
+                    disabled={careStats.length <= 1}
+                  >
+                    <Text style={styles.careStatRemoveText}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               ))}
-            </ScrollView>
+              <TouchableOpacity style={styles.addStatButton} onPress={handleAddCareStat}>
+                <Text style={styles.addStatButtonText}>+ 항목 추가</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.summaryPreviewBox}>
+              <Text style={styles.summaryPreviewTitle}>생성된 요약</Text>
+              <Text style={careSummary ? styles.summaryBody : styles.summaryBodyEmpty}>
+                {careSummary ? careSummary : '선택한 항목과 수치를 입력하면 자동으로 문장이 생성됩니다.'}
+              </Text>
+            </View>
           </View>
 
           <Text style={styles.sectionTitle}>제목</Text>
@@ -349,7 +708,7 @@ const EntryEditorScreen: React.FC = () => {
                 style={styles.textArea}
                 value={content}
                 onChangeText={setContent}
-                placeholder={`예) ${templatePrompts[0]}\n${templatePrompts[1]}\n${templatePrompts[2]}`}
+                placeholder={'돌봄 상황을 자유롭게 기록해보세요.\n예) 컨디션 변화, 투약 기록, 보호자 메모 등'}
                 multiline
                 textAlignVertical="top"
               />
@@ -407,64 +766,350 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   photoSection: {
-    backgroundColor: '#f3f4f6',
+    marginBottom: 20,
+  },
+  photoCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     padding: 12,
-    marginBottom: 16,
+    gap: 12,
+  },
+  photoPreviewWrapper: {
+    flex: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#f1f5f9',
+    minHeight: 140,
+    position: 'relative',
+  },
+  photoPreviewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  photoOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(17, 24, 39, 0.55)',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  photoOverlayText: {
+    color: '#f9fafb',
+    fontSize: 12,
+    fontWeight: '600',
   },
   photoPlaceholder: {
-    height: 160,
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  photoPlaceholderTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1f2937',
+    textAlign: 'center',
+  },
+  photoPlaceholderSubtitle: {
+    marginTop: 6,
+    fontSize: 13,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
+  photoActionColumn: {
+    width: 112,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  photoActionButton: {
+    flex: 1,
+    backgroundColor: '#eef2ff',
     borderRadius: 12,
     borderWidth: 1,
+    borderColor: '#c7d2fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+  },
+  photoActionEmoji: {
+    fontSize: 18,
+  },
+  photoActionLabel: {
+    marginTop: 6,
+    color: '#1d4ed8',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  photoHint: {
+    marginTop: 10,
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  careSection: {
+    gap: 12,
+    marginBottom: 12,
+  },
+  metricCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  metricHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  metricTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  metricSelectedLabel: {
+    fontSize: 13,
+    color: '#2563eb',
+    fontWeight: '600',
+  },
+  metricPlaceholder: {
+    fontSize: 13,
+    color: '#9ca3af',
+  },
+  metricOptionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  metricOptionButton: {
+    flex: 1,
+    backgroundColor: '#f9fafb',
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  metricOptionSelected: {
+    backgroundColor: '#dbeafe',
+    borderColor: '#2563eb',
+  },
+  metricOptionEmoji: {
+    fontSize: 20,
+    marginBottom: 4,
+  },
+  metricOptionLabel: {
+    fontSize: 13,
+    color: '#4b5563',
+    fontWeight: '500',
+  },
+  metricOptionLabelSelected: {
+    color: '#1d4ed8',
+  },
+  quickNoteContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  quickNoteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
     borderColor: '#d1d5db',
-    borderStyle: 'dashed',
+    backgroundColor: '#ffffff',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  quickNoteChipActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#1d4ed8',
+  },
+  quickNoteEmoji: {
+    fontSize: 16,
+    marginRight: 6,
+  },
+  quickNoteLabel: {
+    fontSize: 13,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  quickNoteLabelActive: {
+    color: '#ffffff',
+  },
+  summaryCard: {
+    backgroundColor: '#f9fafb',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    padding: 14,
+    marginBottom: 12,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  summaryTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  careScoreSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  careScoreBadge: {
+    backgroundColor: '#2563eb',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  careScoreBadgeText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  careScoreBar: {
+    flex: 1,
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: '#e2e8f0',
+    overflow: 'hidden',
+  },
+  careScoreBarFill: {
+    height: '100%',
+    backgroundColor: '#60a5fa',
+  },
+  careScoreHint: {
+    marginTop: 12,
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  careStatsSection: {
+    marginTop: 16,
+    gap: 10,
+  },
+  careStatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  careStatLabelInput: {
+    flex: 0.8,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: '#111827',
+  },
+  careStatValueInput: {
+    flex: 0.6,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: '#111827',
+  },
+  careStatUnitInput: {
+    flex: 0.5,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: '#111827',
+  },
+  careStatRemoveButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#fee2e2',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoPlaceholderText: {
-    color: '#6b7280',
+  careStatRemoveButtonDisabled: {
+    opacity: 0.4,
   },
-  photoPreview: {
-    height: 160,
-    borderRadius: 12,
+  careStatRemoveText: {
+    color: '#b91c1c',
+    fontWeight: '700',
   },
-  photoActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
-  },
-  promptContainer: {
-    backgroundColor: '#eef2ff',
-    borderRadius: 12,
+  addStatButton: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    paddingHorizontal: 8,
-    marginBottom: 4,
-  },
-  actionButton: {
-    flex: 1,
-    backgroundColor: '#2563eb',
-    paddingVertical: 12,
     borderRadius: 10,
-    marginHorizontal: 4,
-    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    backgroundColor: '#eef2ff',
   },
-  actionButtonText: {
-    color: '#ffffff',
+  addStatButtonText: {
+    color: '#4338ca',
+    fontSize: 13,
     fontWeight: '600',
   },
-  promptChips: {
-    paddingVertical: 0,
+  summaryBody: {
+    fontSize: 14,
+    color: '#374151',
+    lineHeight: 20,
   },
-  promptChip: {
-    backgroundColor: '#eef2ff',
-    borderRadius: 14,
+  summaryBodyEmpty: {
+    fontSize: 14,
+    color: '#9ca3af',
+    lineHeight: 20,
+  },
+  summaryActionButton: {
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginRight: 8,
+    borderRadius: 999,
+    backgroundColor: '#2563eb',
   },
-  promptChipText: {
-    color: '#312e81',
+  summaryActionButtonDisabled: {
+    backgroundColor: '#e5e7eb',
+  },
+  summaryActionButtonText: {
+    color: '#ffffff',
+    fontWeight: '600',
     fontSize: 13,
+  },
+  summaryActionButtonTextDisabled: {
+    color: '#9ca3af',
+  },
+  summaryPreviewBox: {
+    marginTop: 16,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  summaryPreviewTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6b7280',
+    marginBottom: 6,
   },
   input: {
     backgroundColor: '#ffffff',

@@ -14,8 +14,9 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import useAuth from '../hooks/useAuth';
 import useDiaryEntries from '../hooks/useDiaryEntries';
-import { DiaryEntry } from '../../domain/entities/DiaryEntry';
+import { CareMetricKey, CareQuickNoteId, DiaryEntry } from '../../domain/entities/DiaryEntry';
 import { RootStackParamList } from '../navigation/types';
+import { CARE_METRIC_OPTION_MAP, CARE_METRIC_PRESETS, CareMetricOption } from '../constants/carePresets';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList>;
 
@@ -50,6 +51,38 @@ const toDateKey = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
+const CARE_REMINDER_SUGGESTIONS: Record<CareQuickNoteId, { title: string; description: string }> = {
+  note_medicine: {
+    title: '약 복용 체크',
+    description: '약 복용 시간을 기록하고 다음 복용 시간을 미리 계획해보세요.',
+  },
+  note_walk: {
+    title: '산책 루틴',
+    description: '산책 거리를 기록하고 컨디션 변화를 복기해보면 좋아요.',
+  },
+  note_hydration: {
+    title: '수분 섭취',
+    description: '물그릇을 다시 채워주고 섭취량을 가볍게 체크해보세요.',
+  },
+  note_cuddle: {
+    title: '휴식과 스킨십',
+    description: '안정감을 느낄 수 있도록 편안한 시간을 다시 마련해 주세요.',
+  },
+};
+
+type CareTrendTimelineEntry = {
+  emoji: string;
+  hasData: boolean;
+};
+
+type CareTrendRow = {
+  key: CareMetricKey;
+  label: string;
+  latestOption: CareMetricOption | null;
+  timeline: CareTrendTimelineEntry[];
+  hasAnyData: boolean;
+};
+
 const TimelineScreen: React.FC = () => {
   const navigation = useNavigation<Navigation>();
   const { user, logout, isMock } = useAuth();
@@ -70,7 +103,7 @@ const TimelineScreen: React.FC = () => {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerLeft: () => (
-        <TouchableOpacity onPress={logout} style={styles.headerButton}>
+        <TouchableOpacity onPress={() => logout()} style={styles.headerButton}>
           <Text style={styles.headerButtonText}>로그아웃</Text>
         </TouchableOpacity>
       ),
@@ -215,6 +248,117 @@ const TimelineScreen: React.FC = () => {
     }
     return entriesByDate[selectedDateKey] ?? [];
   }, [entriesByDate, selectedDateKey]);
+
+  const careTrendData = useMemo<CareTrendRow[]>(() => {
+    if (!entries.length) {
+      return CARE_METRIC_PRESETS.map((metric) => ({
+        key: metric.key,
+        label: metric.label,
+        latestOption: null,
+        timeline: Array.from({ length: 7 }, () => ({ emoji: '·', hasData: false })),
+        hasAnyData: false,
+      }));
+    }
+
+    const latestSeven = entries.slice(0, 7);
+    const reversed = [...latestSeven].reverse();
+
+    return CARE_METRIC_PRESETS.map((metric) => {
+      const timeline = reversed.map<CareTrendTimelineEntry>((entry) => {
+        const optionId = entry.careMetrics?.[metric.key];
+        if (!optionId) {
+          return { emoji: '·', hasData: false };
+        }
+        const option = CARE_METRIC_OPTION_MAP[optionId];
+        if (!option) {
+          return { emoji: '•', hasData: false };
+        }
+        return { emoji: option.emoji, hasData: true };
+      });
+
+      while (timeline.length < 7) {
+        timeline.unshift({ emoji: '·', hasData: false });
+      }
+
+      const latestWithData = entries.find((entry) => entry.careMetrics?.[metric.key]);
+      const latestOptionId = latestWithData?.careMetrics?.[metric.key];
+      const latestOption = latestOptionId ? CARE_METRIC_OPTION_MAP[latestOptionId] ?? null : null;
+
+      return {
+        key: metric.key,
+        label: metric.label,
+        latestOption,
+        timeline,
+        hasAnyData: timeline.some((item) => item.hasData),
+      };
+    });
+  }, [entries]);
+
+  const careScoreTimeline = useMemo<(number | null)[]>(() => {
+    const recent = entries.slice(0, 7);
+    const reversed = [...recent].reverse();
+    const timeline = reversed.map((entry) =>
+      typeof entry.careScore === 'number' ? entry.careScore : null
+    );
+    while (timeline.length < 7) {
+      timeline.unshift(null);
+    }
+    return timeline;
+  }, [entries]);
+
+  const latestCareScore = useMemo<number | null>(() => {
+    const found = entries.find((entry) => typeof entry.careScore === 'number');
+    return found?.careScore ?? null;
+  }, [entries]);
+
+  const photoHighlights = useMemo(() => {
+    return entries.filter((entry) => Boolean(entry.photoUri)).slice(0, 12);
+  }, [entries]);
+
+  const latestCareEntry = useMemo(() => {
+    return entries.find(
+      (entry) =>
+        (entry.careQuickNotes && entry.careQuickNotes.length > 0) ||
+        Boolean(entry.careMetrics) ||
+        Boolean(entry.careSummary)
+    );
+  }, [entries]);
+
+  const careReminderSuggestions = useMemo(() => {
+    if (!latestCareEntry || !latestCareEntry.careQuickNotes?.length) {
+      return [] as Array<{ id: CareQuickNoteId; title: string; description: string }>;
+    }
+
+    return latestCareEntry.careQuickNotes
+      .map((noteId) => {
+        const suggestion = CARE_REMINDER_SUGGESTIONS[noteId];
+        if (!suggestion) {
+          return null;
+        }
+        return {
+          id: noteId,
+          title: suggestion.title,
+          description: suggestion.description,
+        };
+      })
+      .filter((value): value is { id: CareQuickNoteId; title: string; description: string } => Boolean(value));
+  }, [latestCareEntry]);
+
+  const latestCareEntryLabel = useMemo(() => {
+    if (!latestCareEntry) {
+      return null;
+    }
+    try {
+      const date = new Date(latestCareEntry.createdAt);
+      return date.toLocaleDateString('ko-KR', {
+        month: 'long',
+        day: 'numeric',
+        weekday: 'short',
+      });
+    } catch (error) {
+      return null;
+    }
+  }, [latestCareEntry]);
 
   const currentMonthLabel = useMemo(
     () => `${currentMonth.getFullYear()}년 ${currentMonth.getMonth() + 1}월`,
@@ -367,6 +511,123 @@ const TimelineScreen: React.FC = () => {
     </View>
   );
 
+  const renderListHeader = useCallback(() => {
+    const trendRows = careTrendData.filter((row) => row.hasAnyData);
+
+    if (trendRows.length === 0 && photoHighlights.length === 0 && careReminderSuggestions.length === 0) {
+      return null;
+    }
+
+    return (
+      <View style={styles.feedInsights}>
+        {trendRows.length ? (
+          <View style={styles.trendCard}>
+            <View style={styles.trendHeader}>
+              <Text style={styles.trendTitle}>최근 7일 컨디션</Text>
+              <Text style={styles.trendSubtitle}>왼쪽이 가장 오래된 기록이에요</Text>
+            </View>
+            {careScoreTimeline.some((score) => score !== null) ? (
+              <View style={styles.trendScoreRow}>
+                <Text style={styles.trendScoreLabel}>총점</Text>
+                <View style={styles.trendScoreTimeline}>
+                  {careScoreTimeline.map((score, index) => (
+                    <Text
+                      key={`score-${index}`}
+                      style={[styles.trendScoreValue, score === null && styles.trendScoreValueEmpty]}
+                    >
+                      {score ?? '·'}
+                    </Text>
+                  ))}
+                </View>
+                {latestCareScore !== null ? (
+                  <View style={styles.trendScoreBadge}>
+                    <Text style={styles.trendScoreBadgeText}>{latestCareScore}점</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {trendRows.map((row) => (
+              <View key={row.key} style={styles.trendRow}>
+                <View style={styles.trendRowHeader}>
+                  <Text style={styles.trendRowLabel}>{row.label}</Text>
+                  <Text style={styles.trendRowCurrent}>
+                    {row.latestOption ? `${row.latestOption.emoji} ${row.latestOption.label}` : '데이터 없음'}
+                  </Text>
+                </View>
+                <View style={styles.trendTimeline}>
+                  {row.timeline.map((point, index) => (
+                    <Text
+                      key={`trend-${row.key}-${index}`}
+                      style={[
+                        styles.trendTimelineEmoji,
+                        !point.hasData && styles.trendTimelineEmojiEmpty,
+                      ]}
+                    >
+                      {point.emoji}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {photoHighlights.length ? (
+          <View style={styles.galleryCard}>
+            <View style={styles.galleryHeader}>
+              <Text style={styles.galleryTitle}>최근 사진</Text>
+              <Text style={styles.gallerySubtitle}>최신 12장</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {photoHighlights.map((entry) => (
+                <TouchableOpacity
+                  key={entry.id}
+                  style={styles.galleryImageWrapper}
+                  onPress={() => navigation.navigate('EntryDetail', { entryId: entry.id })}
+                  activeOpacity={0.85}
+                >
+                  {entry.photoUri ? (
+                    <Image source={{ uri: entry.photoUri }} style={styles.galleryImage} />
+                  ) : (
+                    <View style={styles.galleryImagePlaceholder}>
+                      <Text style={styles.galleryImagePlaceholderText}>사진 없음</Text>
+                    </View>
+                  )}
+                  <Text style={styles.galleryImageDate}>
+                    {new Date(entry.createdAt).toLocaleDateString('ko-KR', {
+                      month: 'short',
+                      day: 'numeric',
+                    })}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {careReminderSuggestions.length ? (
+          <View style={styles.reminderCard}>
+            <View style={styles.reminderHeader}>
+              <Text style={styles.reminderTitle}>돌봄 체크리스트</Text>
+              {latestCareEntryLabel ? (
+                <Text style={styles.reminderSubtitle}>마지막 기록 {latestCareEntryLabel}</Text>
+              ) : null}
+            </View>
+            {careReminderSuggestions.map((item) => (
+              <View key={item.id} style={styles.reminderRow}>
+                <View style={styles.reminderBullet} />
+                <View style={styles.reminderTexts}>
+                  <Text style={styles.reminderText}>{item.title}</Text>
+                  <Text style={styles.reminderDescription}>{item.description}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }, [careTrendData, careScoreTimeline, latestCareScore, photoHighlights, careReminderSuggestions, latestCareEntryLabel, navigation]);
+
   return (
     <View style={styles.container}>
       {isMock ? (
@@ -416,6 +677,8 @@ const TimelineScreen: React.FC = () => {
           extraData={viewMode}
           ListEmptyComponent={renderEmpty}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListHeaderComponent={renderListHeader}
+          ListHeaderComponentStyle={styles.listHeader}
           contentContainerStyle={entries.length === 0 ? styles.emptyListContainer : styles.listContainer}
         />
       )}
@@ -440,6 +703,213 @@ const styles = StyleSheet.create({
     color: '#92400e',
     fontSize: 14,
     textAlign: 'center',
+  },
+  listHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+  },
+  feedInsights: {
+    width: '100%',
+  },
+  trendCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    padding: 16,
+    marginBottom: 16,
+  },
+  trendHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  trendTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  trendSubtitle: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  trendScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 12,
+  },
+  trendScoreLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  trendScoreTimeline: {
+    flexDirection: 'row',
+    flex: 1,
+    gap: 6,
+  },
+  trendScoreValue: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  trendScoreValueEmpty: {
+    color: '#d1d5db',
+  },
+  trendScoreBadge: {
+    backgroundColor: '#2563eb',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  trendScoreBadgeText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  trendRow: {
+    marginTop: 10,
+  },
+  trendRowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  trendRowLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  trendRowCurrent: {
+    fontSize: 13,
+    color: '#2563eb',
+    fontWeight: '600',
+  },
+  trendTimeline: {
+    flexDirection: 'row',
+    marginTop: 6,
+  },
+  trendTimelineEmoji: {
+    fontSize: 18,
+    marginRight: 6,
+    color: '#1f2937',
+  },
+  trendTimelineEmojiEmpty: {
+    color: '#d1d5db',
+  },
+  galleryCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    padding: 16,
+    marginBottom: 16,
+  },
+  galleryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  galleryTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  gallerySubtitle: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  galleryImageWrapper: {
+    width: 96,
+    height: 96,
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginRight: 12,
+    backgroundColor: '#e5e7eb',
+    position: 'relative',
+  },
+  galleryImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  galleryImagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  galleryImagePlaceholderText: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  galleryImageDate: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    right: 6,
+    textAlign: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    color: '#f9fafb',
+    paddingVertical: 2,
+    borderRadius: 10,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  reminderCard: {
+    backgroundColor: '#fff7ed',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    padding: 16,
+    marginBottom: 16,
+  },
+  reminderHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  reminderTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#92400e',
+  },
+  reminderSubtitle: {
+    fontSize: 12,
+    color: '#b45309',
+  },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 10,
+  },
+  reminderBullet: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#f97316',
+    marginRight: 10,
+    marginTop: 8,
+  },
+  reminderTexts: {
+    flex: 1,
+  },
+  reminderText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#92400e',
+  },
+  reminderDescription: {
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#b45309',
   },
   listContainer: {
     paddingHorizontal: 16,

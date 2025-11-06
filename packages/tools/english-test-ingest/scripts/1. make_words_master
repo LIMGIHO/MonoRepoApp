@@ -1,0 +1,41 @@
+#난이도/수량 조절
+    # 단어가 너무 많다 → --min-zipf 높이기(2.7, 2.8…)
+    # 너무 적다 → --min-zipf 낮추기(2.4, 2.3…) 혹은 --n 키우기
+
+
+cd "$(cd "$(dirname "$0")" && pwd)/.."
+
+# 1. Python 가상환경 생성
+python3 -m venv .venv
+
+# 2. 가상환경 활성화
+source .venv/bin/activate
+
+# 3. wordfreq 설치
+pip install wordfreq
+
+# 4. 데이터 디렉토리 생성
+mkdir -p data
+
+# 5. wordfreq 데이터 추출
+python3 scripts/export_wordfreq.py --n 120000 --min-zipf 2.5 --out data/wordfreq_top120k.txt
+
+# 6. DB 생성
+pnpm tsx ./src/wordfreq_to_master.ts \
+  ./data/wordfreq_top120k.txt \
+  ./data/words.db \
+  --min-zipf 2.5
+
+# 7. NGSL/NAWL 플래그 추가
+pnpm tsx src/ngsl_nawl_merge.ts \
+  --ngsl ./data/ngsl.csv \
+  --nawl ./data/nawl.csv \
+  --db   ./data/words.db
+
+# 8. meta 테이블 추가
+sqlite3 ./data/words.db "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT); INSERT OR REPLACE INTO meta(key, value) VALUES ('asset_version', '2025.10.05-2');"
+
+# 9. 앱 assets로 복사
+cp ./data/words.db ../../../apps/english-test/assets/db/words.db
+
+echo "✅ Done!"

@@ -1,0 +1,11 @@
+
+pnpm tsx ./src/sources_upsert.ts ./data/words.db
+
+
+# 1) 소스 메타
+pnpm tsx ./src/sources_upsert.ts ./data/words.db
+
+# 2) wiktextract 인제스트
+pnpm tsx ./src/ingest_wiktextract.ts \
+  ./data/wiktextract-en.json.gz \
+  ./data/words.db
