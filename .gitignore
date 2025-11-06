@@ -4,6 +4,9 @@ node_modules/
 .pnp
 .pnp.js
 
+# Large data files
+packages/tools/english-test-ingest/data/wiktextract-en.json.gz
+
 # Build outputs
 dist/
 **/dist/
