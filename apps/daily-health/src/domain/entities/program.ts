@@ -25,6 +25,7 @@ export type ProgramExercise = {
   name: string;
   sets: number;
   reps: number;
+  setTargets?: number[];
   restSeconds: number;
   weightKg: number;
   notes?: string | null;

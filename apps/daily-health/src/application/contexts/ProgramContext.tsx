@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { EXERCISE_PRESETS } from '../../domain/constants/exerciseCatalog';
 import type {
@@ -12,6 +12,7 @@ import type {
   ProgramOneHandSettings,
 } from '../../domain/entities/program';
 import { createId } from '../../utils/id';
+import { AppStorage } from '../../infrastructure/storage/appStorage';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -73,24 +74,99 @@ const normalizeDays = (splitCount: number, input: ProgramDay[]): ProgramDay[] =>
   return result;
 };
 
+const normalizeSetTargets = (sets: number, targets: number[] | undefined, fallback: number): number[] => {
+  const normalized: number[] = [];
+  for (let i = 0; i < sets; i += 1) {
+    const value = targets?.[i];
+    normalized[i] =
+      Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value as number) : (Number.isFinite(fallback) ? fallback : 8);
+  }
+  return normalized;
+};
+
 const normalizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
-  exercises.map((exercise) => ({
-    ...exercise,
-    sets: Number.isFinite(exercise.sets) && exercise.sets > 0 ? Math.floor(exercise.sets) : 3,
-    reps: Number.isFinite(exercise.reps) && exercise.reps > 0 ? Math.floor(exercise.reps) : 8,
-    restSeconds:
-      Number.isFinite(exercise.restSeconds) && exercise.restSeconds >= 0 ? Math.floor(exercise.restSeconds) : 90,
-    weightKg:
-      Number.isFinite(exercise.weightKg) && exercise.weightKg >= 0 ? Math.round(exercise.weightKg * 10) / 10 : 0,
-    offlineNotes: exercise.offlineNotes ?? null,
-    referenceResources: exercise.referenceResources ?? [],
-    autoIncrementKg:
-      Number.isFinite(exercise.autoIncrementKg ?? NaN) && (exercise.autoIncrementKg ?? 0) >= 0
-        ? Math.round((exercise.autoIncrementKg ?? 0) * 10) / 10
-        : 0,
-    presetId: exercise.presetId,
-    customId: exercise.customId,
-  }));
+  exercises.map((exercise) => {
+    const normalizedSets = Number.isFinite(exercise.sets) && exercise.sets > 0 ? Math.floor(exercise.sets) : 3;
+    const normalizedReps = Number.isFinite(exercise.reps) && exercise.reps > 0 ? Math.floor(exercise.reps) : 8;
+    const normalizedTargets = normalizeSetTargets(normalizedSets, exercise.setTargets, normalizedReps);
+    return {
+      ...exercise,
+      sets: normalizedSets,
+      reps: normalizedReps,
+      setTargets: normalizedTargets,
+      restSeconds:
+        Number.isFinite(exercise.restSeconds) && exercise.restSeconds >= 0 ? Math.floor(exercise.restSeconds) : 90,
+      weightKg:
+        Number.isFinite(exercise.weightKg) && exercise.weightKg >= 0 ? Math.round(exercise.weightKg * 10) / 10 : 0,
+      offlineNotes: exercise.offlineNotes ?? null,
+      referenceResources: exercise.referenceResources ?? [],
+      autoIncrementKg:
+        Number.isFinite(exercise.autoIncrementKg ?? NaN) && (exercise.autoIncrementKg ?? 0) >= 0
+          ? Math.round((exercise.autoIncrementKg ?? 0) * 10) / 10
+          : 0,
+      presetId: exercise.presetId,
+      customId: exercise.customId,
+    };
+  });
+
+const findPreset = (presetId: string) => EXERCISE_PRESETS.find((preset) => preset.id === presetId);
+
+const createPresetExercise = (
+  presetId: string,
+  overrides?: Partial<ProgramExercise>
+): ProgramExercise => {
+  const preset = findPreset(presetId);
+  const sets = overrides?.sets ?? 5;
+  const reps = overrides?.reps ?? 5;
+  const restSeconds = overrides?.restSeconds ?? 90;
+  return {
+    id: createId('exercise'),
+    presetId,
+    name: overrides?.name ?? preset?.name ?? '커스텀 운동',
+    sets,
+    reps,
+    setTargets: Array.from({ length: sets }, () => reps),
+    restSeconds,
+    weightKg: overrides?.weightKg ?? (preset?.equipment === 'bodyweight' ? 0 : 20),
+    notes: overrides?.notes ?? null,
+    offlineNotes: overrides?.offlineNotes ?? '',
+    referenceResources: overrides?.referenceResources ?? [],
+    autoIncrementKg: overrides?.autoIncrementKg ?? (preset?.equipment === 'bodyweight' ? 0 : 2.5),
+  };
+};
+
+const buildFiveByFiveProgram = (): WorkoutProgram => {
+  const now = Date.now();
+  const dayA: ProgramDay = {
+    id: createId('day'),
+    title: 'Day 1',
+    order: 0,
+    exercises: [
+      createPresetExercise('squat', { restSeconds: 120 }),
+      createPresetExercise('bench-press', { restSeconds: 120 }),
+      createPresetExercise('barbell-row', { restSeconds: 120 }),
+    ],
+  };
+  const dayB: ProgramDay = {
+    id: createId('day'),
+    title: 'Day 2',
+    order: 1,
+    exercises: [
+      createPresetExercise('squat', { restSeconds: 120, name: '스쿼트(가벼운 세션)' }),
+      createPresetExercise('overhead-press', { restSeconds: 120 }),
+      createPresetExercise('deadlift', { restSeconds: 180, sets: 3 }),
+    ],
+  };
+  return {
+    id: createId('program'),
+    name: '5x5 베이식 프로그램',
+    splitCount: 2,
+    days: [dayA, dayB],
+    settings: DEFAULT_SETTINGS,
+    createdAt: now,
+    updatedAt: now,
+  };
+};
 
 const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
   feedback: {
@@ -115,6 +191,20 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
 export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [programs, setPrograms] = useState<WorkoutProgram[]>([]);
 
+  useEffect(() => {
+    AppStorage.init();
+    AppStorage.getPrograms()
+      .then((stored) => {
+        if (stored.length === 0) {
+          const starter = buildFiveByFiveProgram();
+          setPrograms([starter]);
+          return AppStorage.saveProgram(starter);
+        }
+        setPrograms(stored);
+        return Promise.resolve();
+      });
+  }, []);
+
   const createProgram = useCallback((draft: ProgramDraft) => {
     const now = Date.now();
     const normalizedDays = normalizeDays(draft.splitCount, draft.days).map((day, index) => ({
@@ -133,7 +223,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       updatedAt: now,
     };
 
-    setPrograms((current) => [...current, program]);
+    setPrograms((current) => {
+      const next = [...current.filter((p) => p.id !== program.id), program].sort((a, b) => b.updatedAt - a.updatedAt);
+      return next;
+    });
+    AppStorage.saveProgram(program).catch(console.error);
     return program;
   }, []);
 
@@ -149,7 +243,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           order: index,
           exercises: normalizeExercises(day.exercises ?? []),
         }));
-        return {
+        const updatedProgram = {
           ...next,
           id: program.id,
           createdAt: program.createdAt,
@@ -158,12 +252,15 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           settings: normalizeSettings(next.settings ?? program.settings),
           updatedAt: Date.now(),
         };
+        AppStorage.saveProgram(updatedProgram).catch(console.error);
+        return updatedProgram;
       })
     );
   }, []);
 
   const removeProgram = useCallback((programId: string) => {
     setPrograms((current) => current.filter((program) => program.id !== programId));
+    AppStorage.deleteProgram(programId).catch(console.error);
   }, []);
 
   const value = useMemo<ProgramContextValue>(

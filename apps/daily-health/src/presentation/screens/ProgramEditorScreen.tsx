@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -31,7 +32,41 @@ import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProgramEditor'>;
 
-const AVAILABLE_EXTENSION_SECONDS = [30, 45, 60, 90, 120];
+const CORE_PRESET_IDS = new Set([
+  'squat',
+  'bench-press',
+  'deadlift',
+  'overhead-press',
+  'pull-up',
+  'barbell-row',
+  'leg-press',
+  'lunge',
+  'plank',
+]);
+
+const clampValue = (value: number, min = 1, max = 300) => Math.min(Math.max(value, min), max);
+
+const normalizeSetTargets = (exercise: ProgramExercise): number[] => {
+  const fallback = exercise.reps;
+  const base = exercise.setTargets ?? [];
+  const normalized: number[] = [];
+  for (let i = 0; i < exercise.sets; i += 1) {
+    normalized[i] = base[i] ?? fallback;
+  }
+  return normalized;
+};
+
+const formatRestDuration = (seconds: number): string => {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins === 0) {
+    return `${secs}초`;
+  }
+  if (secs === 0) {
+    return `${mins}분`;
+  }
+  return `${mins}분 ${secs}초`;
+};
 
 const cloneReference = (reference: ExerciseReference): ExerciseReference => ({
   ...reference,
@@ -40,6 +75,7 @@ const cloneReference = (reference: ExerciseReference): ExerciseReference => ({
 const cloneExercise = (exercise: ProgramExercise): ProgramExercise => ({
   ...exercise,
   referenceResources: exercise.referenceResources.map(cloneReference),
+  setTargets: exercise.setTargets ? [...exercise.setTargets] : undefined,
 });
 
 const cloneDay = (day: ProgramDay, order: number): ProgramDay => ({
@@ -84,6 +120,7 @@ const createExerciseFromPreset = (preset: PresetExercise): ProgramExercise => ({
   name: preset.name,
   sets: 3,
   reps: preset.primaryMuscle === '전신' ? 5 : 8,
+  setTargets: Array.from({ length: 3 }, () => (preset.primaryMuscle === '전신' ? 5 : 8)),
   restSeconds: preset.primaryMuscle === '전신' ? 150 : 90,
   weightKg: preset.equipment === 'bodyweight' ? 0 : 20,
   notes: preset.description ?? null,
@@ -98,6 +135,7 @@ const createCustomExercise = (name: string): ProgramExercise => ({
   name,
   sets: 3,
   reps: 10,
+  setTargets: Array.from({ length: 3 }, () => 10),
   restSeconds: 90,
   weightKg: 0,
   notes: null,
@@ -138,6 +176,7 @@ const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
 export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const { programId } = route.params ?? {};
   const { programs, presets, createProgram, updateProgram, removeProgram, defaultSettings } = useProgramContext();
+  const { width: windowWidth } = useWindowDimensions();
 
   const existingProgram = useMemo<WorkoutProgram | undefined>(
     () => programs.find((program) => program.id === programId),
@@ -149,17 +188,46 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     [defaultSettings, existingProgram]
   );
 
+  const initialSplitCount =
+    existingProgram?.splitCount ?? Math.max(existingProgram?.days.length ?? 0, 1);
+
   const [name, setName] = useState(existingProgram?.name ?? '');
-  const [splitCount, setSplitCount] = useState(existingProgram?.splitCount ?? 3);
-  const [days, setDays] = useState<ProgramDay[]>(
-    ensureDays(existingProgram?.splitCount ?? 3, existingProgram?.days ?? [])
-  );
+  const [splitCount, setSplitCount] = useState(initialSplitCount);
+  const [days, setDays] = useState<ProgramDay[]>(ensureDays(initialSplitCount, existingProgram?.days ?? []));
   const [settings, setSettings] = useState<ProgramSettings>(baseSettings);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [targetDayId, setTargetDayId] = useState<string | null>(null);
   const [customExerciseName, setCustomExerciseName] = useState('');
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({});
+  const [repInputTarget, setRepInputTarget] = useState<{
+    dayId: string;
+    exerciseId: string;
+    scope: 'all' | number;
+  } | null>(null);
+  const [repInputValue, setRepInputValue] = useState('');
+  const [undoDay, setUndoDay] = useState<{ day: ProgramDay; index: number } | null>(null);
+  const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
+  const [renamingValue, setRenamingValue] = useState('');
+
+  const presetCatalog = useMemo(() => {
+    const coreOnly = presets.filter((preset) => CORE_PRESET_IDS.has(preset.id));
+    return coreOnly.length > 0 ? coreOnly : presets;
+  }, [presets]);
+
+  const setCircleLayout = useMemo(() => {
+    const columns = 5;
+    const gap = 8;
+    // ScrollView(20) + dayCard(18) + exerciseCard(16) = 54 * 2 = 108
+    // border, 여백 등을 고려하여 추가 여유분 포함
+    const totalHorizontalPadding = (20 + 18 + 16) * 2 + 16;
+    const usableWidth = windowWidth - totalHorizontalPadding;
+    // floor 대신 정확한 계산으로 각 wrapper가 딱 맞게 들어가도록
+    const totalGapWidth = gap * (columns - 1);
+    const wrapperWidth = (usableWidth - totalGapWidth) / columns;
+    const circleSize = Math.max(30, Math.min(wrapperWidth - 12, 48));
+    return { columns, gap, wrapperWidth, circleSize };
+  }, [windowWidth]);
 
   useEffect(() => {
     setDays((prev) => ensureDays(splitCount, prev));
@@ -194,6 +262,58 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       return next;
     });
   }, [days]);
+
+  const handleAddNewDay = useCallback(() => {
+    setDays((prev) => {
+      if (prev.length >= 7) {
+        Alert.alert('분할 제한', '최대 7분할까지만 구성할 수 있어요.');
+        return prev;
+      }
+      const next = [...prev, buildEmptyDay(prev.length)];
+      setSplitCount((count) => Math.min(7, Math.max(count, next.length)));
+      return next;
+    });
+  }, []);
+
+  const handleRemoveDay = useCallback(
+    (dayId: string) => {
+      setDays((prev) => {
+        if (prev.length <= 1) {
+          Alert.alert('분할 삭제', '최소 한 개의 분할은 유지해야 해요.');
+          return prev;
+        }
+        const index = prev.findIndex((day) => day.id === dayId);
+        if (index < 0) {
+          return prev;
+        }
+        const removedDay = prev[index];
+        const filtered = prev.filter((day) => day.id !== dayId).map((day, order) => ({ ...day, order }));
+        setSplitCount(filtered.length);
+        const fallback = filtered[Math.max(0, Math.min(index, filtered.length - 1))]?.id ?? filtered[0]?.id ?? null;
+        setUndoDay({ day: removedDay, index });
+        if (selectedDayId === dayId) {
+          setSelectedDayId(fallback);
+        }
+        return filtered;
+      });
+    },
+    [selectedDayId]
+  );
+
+  const handleUndoRemoveDay = useCallback(() => {
+    if (!undoDay) {
+      return;
+    }
+    setDays((prev) => {
+      const next = [...prev];
+      next.splice(undoDay.index, 0, { ...undoDay.day, order: undoDay.index });
+      const reordered = next.map((day, order) => ({ ...day, order }));
+      setSplitCount(reordered.length);
+      return reordered;
+    });
+    setSelectedDayId(undoDay.day.id);
+    setUndoDay(null);
+  }, [undoDay]);
 
   const updateDay = useCallback((dayId: string, updater: (day: ProgramDay) => ProgramDay) => {
     setDays((prev) =>
@@ -400,6 +520,35 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     [updateExercise]
   );
 
+  const handleRenameExercise = useCallback(
+    (dayId: string, exerciseId: string, nextName: string) => {
+      updateExercise(dayId, exerciseId, (exercise) => ({
+        ...exercise,
+        name: nextName,
+      }));
+    },
+    [updateExercise]
+  );
+
+  const handleStartRename = useCallback((exerciseId: string, currentName: string) => {
+    setRenamingExerciseId(exerciseId);
+    setRenamingValue(currentName);
+  }, []);
+
+  const handleCommitRename = useCallback(
+    (dayId: string, exerciseId: string) => {
+      const trimmed = renamingValue.trim();
+      if (trimmed.length === 0) {
+        Alert.alert('운동 이름', '이름은 비워둘 수 없습니다.');
+        return;
+      }
+      handleRenameExercise(dayId, exerciseId, trimmed);
+      setRenamingExerciseId(null);
+      setRenamingValue('');
+    },
+    [handleRenameExercise, renamingValue]
+  );
+
   const openPicker = useCallback((dayId: string) => {
     setTargetDayId(dayId);
     setPickerVisible(true);
@@ -448,6 +597,121 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     setCustomExerciseName('');
   }, [appendExerciseToTarget, customExerciseName]);
 
+  const handleAddSet = useCallback(
+    (dayId: string, exerciseId: string) => {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        if (exercise.sets >= 12) {
+          return exercise;
+        }
+        const targets = normalizeSetTargets(exercise);
+        const fallback = targets[targets.length - 1] ?? exercise.reps;
+        return {
+          ...exercise,
+          sets: exercise.sets + 1,
+          setTargets: [...targets, fallback],
+        };
+      });
+    },
+    [updateExercise]
+  );
+
+  const handleRemoveSet = useCallback(
+    (dayId: string, exerciseId: string) => {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        if (exercise.sets <= 1) {
+          return exercise;
+        }
+        const targets = normalizeSetTargets(exercise);
+        targets.pop();
+        return {
+          ...exercise,
+          sets: exercise.sets - 1,
+          setTargets: targets,
+        };
+      });
+    },
+    [updateExercise]
+  );
+
+  const handleAdjustSetReps = useCallback(
+    (dayId: string, exerciseId: string, setIndex: number, delta: number) => {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        const targets = normalizeSetTargets(exercise);
+        targets[setIndex] = clampValue(targets[setIndex] + delta);
+        return {
+          ...exercise,
+          setTargets: targets,
+        };
+      });
+    },
+    [updateExercise]
+  );
+
+  const handleAdjustAllReps = useCallback(
+    (dayId: string, exerciseId: string, delta: number) => {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        const nextBase = clampValue(exercise.reps + delta);
+        const targets = normalizeSetTargets(exercise).map((value) => clampValue(value + delta));
+        return {
+          ...exercise,
+          reps: nextBase,
+          setTargets: targets,
+        };
+      });
+    },
+    [updateExercise]
+  );
+
+  const handleTapSetCircle = useCallback(
+    (dayId: string, exerciseId: string, setIndex: number) => {
+      handleAdjustSetReps(dayId, exerciseId, setIndex, 1);
+    },
+    [handleAdjustSetReps]
+  );
+
+  const openRepInput = useCallback(
+    (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
+      setRepInputValue(String(currentValue));
+      setRepInputTarget({ dayId, exerciseId, scope });
+    },
+    []
+  );
+
+  const closeRepInput = useCallback(() => {
+    setRepInputTarget(null);
+    setRepInputValue('');
+  }, []);
+
+  const handleConfirmRepInput = useCallback(() => {
+    if (!repInputTarget) {
+      return;
+    }
+    const parsed = Number(repInputValue);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      Alert.alert('반복 횟수', '1 이상의 숫자를 입력해주세요.');
+      return;
+    }
+    const { dayId, exerciseId, scope } = repInputTarget;
+    const sanitized = clampValue(Math.round(parsed));
+    if (scope === 'all') {
+      updateExercise(dayId, exerciseId, (exercise) => ({
+        ...exercise,
+        reps: sanitized,
+        setTargets: Array.from({ length: exercise.sets }, () => sanitized),
+      }));
+    } else {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        const targets = normalizeSetTargets(exercise);
+        targets[scope] = sanitized;
+        return {
+          ...exercise,
+          setTargets: targets,
+        };
+      });
+    }
+    closeRepInput();
+  }, [closeRepInput, repInputTarget, repInputValue, updateExercise]);
+
   const updateSettings = useCallback((updater: (prev: ProgramSettings) => ProgramSettings) => {
     setSettings((prev) => updater(cloneSettings(prev)));
   }, []);
@@ -463,46 +727,6 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     () => (selectedDay ? days.findIndex((day) => day.id === selectedDay.id) : -1),
     [days, selectedDay]
   );
-
-  const totalExercises = useMemo(
-    () => days.reduce((count, day) => count + day.exercises.length, 0),
-    [days]
-  );
-
-  const totalSets = useMemo(
-    () =>
-      days.reduce(
-        (count, day) => count + day.exercises.reduce((sum, exercise) => sum + exercise.sets, 0),
-        0
-      ),
-    [days]
-  );
-
-  const totalRestSeconds = useMemo(
-    () =>
-      days.reduce(
-        (sum, day) =>
-          sum + day.exercises.reduce((inner, exercise) => inner + exercise.restSeconds, 0),
-        0
-      ),
-    [days]
-  );
-
-  const selectedDayStats = useMemo(() => {
-    if (!selectedDay) {
-      return { exerciseCount: 0, totalSets: 0, averageRest: 0 };
-    }
-    const exerciseCount = selectedDay.exercises.length;
-    const totalDaySets = selectedDay.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
-    const totalDayRest = selectedDay.exercises.reduce((sum, exercise) => sum + exercise.restSeconds, 0);
-    const averageRest = exerciseCount > 0 ? Math.round(totalDayRest / exerciseCount) : 0;
-
-    return {
-      exerciseCount,
-      totalSets: totalDaySets,
-      averageRest,
-    };
-  }, [selectedDay]);
 
   const toggleExerciseExpansion = useCallback((exerciseId: string) => {
     setExpandedExercises((prev) => {
@@ -535,9 +759,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     } else {
       createProgram(draft);
     }
-
-    navigation.goBack();
-  }, [createProgram, days, existingProgram, name, navigation, settings, splitCount, updateProgram]);
+    Alert.alert('저장 완료', existingProgram ? '프로그램이 업데이트됐어요.' : '새 프로그램을 저장했어요.');
+  }, [createProgram, days, existingProgram, name, settings, splitCount, updateProgram]);
 
   const handleDeleteProgram = useCallback(() => {
     if (!existingProgram) {
@@ -605,33 +828,19 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryTitle}>프로그램 개요</Text>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>분할 수</Text>
-              <Text style={styles.summaryValue}>{splitCount}</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>전체 운동</Text>
-              <Text style={styles.summaryValue}>{totalExercises}개</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>총 세트</Text>
-              <Text style={styles.summaryValue}>{totalSets}세트</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>누적 휴식</Text>
-              <Text style={styles.summaryValue}>{Math.round(totalRestSeconds / 60)}분</Text>
-            </View>
+        {undoDay ? (
+          <View style={styles.undoBanner}>
+            <Text style={styles.undoBannerText}>{`${undoDay.day.title} 분할을 삭제했어요.`}</Text>
+            <Pressable style={styles.undoButton} onPress={handleUndoRemoveDay}>
+              <Text style={styles.undoButtonText}>되돌리기</Text>
+            </Pressable>
           </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>프로그램 이름</Text>
+        ) : null}
+        <View style={[styles.section, styles.sectionCompact]}>
+          <View style={styles.sectionInlineHeader}>
+            <Text style={styles.label}>프로그램 이름</Text>
+            <Text style={styles.helperText}>예: 3분할 근력 강화 루틴</Text>
+          </View>
           <TextInput
             placeholder="예: 3분할 근력 강화 루틴"
             placeholderTextColor="#6B7280"
@@ -641,27 +850,30 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         </View>
 
-        <View style={[styles.section, styles.splitSection]}>
-          <Text style={styles.label}>분할 구성</Text>
-          <NumericStepper
-            label="총 분할"
-            value={splitCount}
-            onChange={(value) => setSplitCount(Math.min(7, Math.max(1, Math.round(value))))}
-            min={1}
-            step={1}
-          />
-          <Pressable style={styles.duplicateDayButton} onPress={() => handleDuplicateDay(days[days.length - 1]?.id ?? '')}>
-            <Text style={styles.duplicateDayText}>마지막 일자 복제해서 분할 늘리기</Text>
-          </Pressable>
-          <Text style={styles.helperText}>분할 수에 따라 일자 카드가 자동으로 생성됩니다.</Text>
-        </View>
-
-        <View style={styles.dayTabsContainer}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.dayTabsContent}
-          >
+        <View style={[styles.section, styles.sectionCompact, styles.splitSection]}>
+          <View style={styles.splitHeaderRow}>
+            <View style={styles.splitTitleColumn}>
+              <Text style={styles.sectionTitle}>분할 구성</Text>
+              <Text style={styles.helperText}>빠르게 탭을 전환하며 분할을 관리하세요.</Text>
+            </View>
+            <View style={styles.splitActions}>
+              <Pressable
+                style={[styles.splitActionButton, days.length >= 7 && styles.splitActionDisabled]}
+                onPress={handleAddNewDay}
+                disabled={days.length >= 7}
+              >
+                <Text style={styles.splitActionText}>+ 분할</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.splitActionButton, (days.length <= 1 || !selectedDay) && styles.splitActionDisabled]}
+                onPress={() => selectedDay && handleRemoveDay(selectedDay.id)}
+                disabled={days.length <= 1 || !selectedDay}
+              >
+                <Text style={styles.splitActionText}>- 분할</Text>
+              </Pressable>
+            </View>
+          </View>
+          <View style={styles.dayTabsGrid}>
             {days.map((day, index) => {
               const isActive = day.id === selectedDayId;
               return (
@@ -679,7 +891,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
         </View>
 
         {selectedDay ? (
@@ -714,24 +926,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               </View>
             </View>
 
-            <View style={styles.dayStatsCard}>
-              <View style={styles.dayStatsItem}>
-                <Text style={styles.dayStatsLabel}>운동 수</Text>
-                <Text style={styles.dayStatsValue}>{selectedDayStats.exerciseCount}개</Text>
-              </View>
-              <View style={styles.dayStatsDivider} />
-              <View style={styles.dayStatsItem}>
-                <Text style={styles.dayStatsLabel}>총 세트</Text>
-                <Text style={styles.dayStatsValue}>{selectedDayStats.totalSets}세트</Text>
-              </View>
-              <View style={styles.dayStatsDivider} />
-              <View style={styles.dayStatsItem}>
-                <Text style={styles.dayStatsLabel}>평균 휴식</Text>
-                <Text style={styles.dayStatsValue}>{selectedDayStats.averageRest}s</Text>
-              </View>
-            </View>
-
             <Pressable style={styles.addButton} onPress={() => openPicker(selectedDay.id)}>
+              <Text style={styles.addButtonIcon}>＋</Text>
               <Text style={styles.addButtonText}>운동 추가</Text>
             </Pressable>
 
@@ -742,6 +938,19 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : (
               selectedDay.exercises.map((exercise, exerciseIndex) => {
                 const isExpanded = expandedExercises[exercise.id] ?? true;
+                const setTargets = normalizeSetTargets(exercise);
+                const uniformSet = setTargets.every((value) => value === setTargets[0]);
+                const repsSummary = uniformSet
+                  ? `${setTargets[0]}회`
+                  : `${Math.min(...setTargets)}~${Math.max(...setTargets)}회`;
+                const summaryParts = [
+                  `${exercise.sets}세트`,
+                  repsSummary,
+                  `${exercise.weightKg}kg`,
+                  `휴식 ${exercise.restSeconds}s`,
+                ];
+                const maxSetReached = exercise.sets >= 12;
+                const minSetReached = exercise.sets <= 1;
                 return (
                   <View key={exercise.id} style={styles.exerciseCard}>
                     <Pressable
@@ -749,10 +958,35 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                       onPress={() => toggleExerciseExpansion(exercise.id)}
                     >
                       <View style={styles.exerciseHeaderText}>
-                        <Text style={styles.exerciseName}>{exercise.name}</Text>
-                        <Text style={styles.exerciseSummary}>
-                          {exercise.sets}세트 · {exercise.reps}회 · {exercise.weightKg}kg · 휴식 {exercise.restSeconds}s
-                        </Text>
+                        {renamingExerciseId === exercise.id ? (
+                          <TextInput
+                            style={styles.exerciseNameInputInline}
+                            value={renamingValue}
+                            onChangeText={setRenamingValue}
+                            autoFocus
+                            placeholder="운동 이름"
+                            placeholderTextColor="#94A3B8"
+                            onSubmitEditing={() => handleCommitRename(selectedDay.id, exercise.id)}
+                            onBlur={() => {
+                              if (!renamingValue.trim()) {
+                                setRenamingExerciseId(null);
+                                setRenamingValue('');
+                                return;
+                              }
+                              handleCommitRename(selectedDay.id, exercise.id);
+                            }}
+                          />
+                        ) : (
+                          <Pressable
+                            onPress={(event) => {
+                              event.stopPropagation();
+                              handleStartRename(exercise.id, exercise.name);
+                            }}
+                          >
+                            <Text style={styles.exerciseName}>{exercise.name}</Text>
+                          </Pressable>
+                        )}
+                        <Text style={styles.exerciseSummary}>{summaryParts.join(' · ')}</Text>
                       </View>
                       <Text style={styles.exerciseToggle}>{isExpanded ? '−' : '+'}</Text>
                     </Pressable>
@@ -791,77 +1025,158 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 
                     {isExpanded && (
                       <>
-                        <View style={styles.exerciseControls}>
-                          <NumericStepper
-                            label="세트"
-                            value={exercise.sets}
-                            min={1}
-                            step={1}
-                            onChange={(value) =>
-                              handleAdjustExercise(
-                                selectedDay.id,
-                                exercise.id,
-                                'sets',
-                                Math.max(1, Math.round(value))
-                              )
-                            }
-                          />
-                          <NumericStepper
-                            label="반복"
-                            value={exercise.reps}
-                            min={1}
-                            step={1}
-                            onChange={(value) =>
-                              handleAdjustExercise(
-                                selectedDay.id,
-                                exercise.id,
-                                'reps',
-                                Math.max(1, Math.round(value))
-                              )
-                            }
-                          />
-                          <NumericStepper
-                            label="휴식(초)"
-                            value={exercise.restSeconds}
-                            min={0}
-                            step={15}
-                            onChange={(value) =>
-                              handleAdjustExercise(
-                                selectedDay.id,
-                                exercise.id,
-                                'restSeconds',
-                                Math.max(0, Math.round(value))
-                              )
-                            }
-                          />
-                          <NumericStepper
-                            label="무게(kg)"
-                            value={exercise.weightKg}
-                            min={0}
-                            step={2.5}
-                            onChange={(value) =>
-                              handleAdjustExercise(
-                                selectedDay.id,
-                                exercise.id,
-                                'weightKg',
-                                Math.max(0, Math.round(value * 2) / 2)
-                              )
-                            }
-                          />
-                          <NumericStepper
-                            label="증량(kg)"
-                            value={exercise.autoIncrementKg ?? 0}
-                            min={0}
-                            step={0.5}
-                            onChange={(value) =>
-                              handleAdjustExercise(
-                                selectedDay.id,
-                                exercise.id,
-                                'autoIncrementKg',
-                                Math.max(0, Math.round(value * 10) / 10)
-                              )
-                            }
-                          />
+                        <View style={styles.setSection}>
+                          <View style={styles.setSectionHeader}>
+                            <View>
+                              <Text style={styles.sectionSubtitle}>세트 & 반복</Text>
+                              <Text style={styles.setSectionHelper}>탭으로 +1, 길게 눌러 직접 입력</Text>
+                            </View>
+                            <View style={styles.inlineSetButtons}>
+                              <Pressable
+                                style={[styles.inlineSetButton, minSetReached && styles.setActionDisabled]}
+                                onPress={() => handleRemoveSet(selectedDay.id, exercise.id)}
+                                disabled={minSetReached}
+                              >
+                                <Text style={styles.inlineSetButtonText}>세트 -</Text>
+                              </Pressable>
+                              <Pressable
+                                style={[styles.inlineSetButton, maxSetReached && styles.setActionDisabled]}
+                                onPress={() => handleAddSet(selectedDay.id, exercise.id)}
+                                disabled={maxSetReached}
+                              >
+                                <Text style={styles.inlineSetButtonText}>세트 +</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                          <View style={styles.setCirclesRow}>
+                            {setTargets.map((value, circleIndex) => {
+                              const isRowEnd =
+                                ((circleIndex + 1) % setCircleLayout.columns === 0) ||
+                                circleIndex === setTargets.length - 1;
+                              return (
+                                <View
+                                  key={`${exercise.id}-set-${circleIndex}`}
+                                  style={[
+                                    styles.setCircleWrapper,
+                                    {
+                                      width: setCircleLayout.wrapperWidth,
+                                      marginRight: isRowEnd ? 0 : setCircleLayout.gap,
+                                      marginBottom: setCircleLayout.gap,
+                                    },
+                                  ]}
+                                >
+                                  <Pressable
+                                    style={[styles.setAdjustButton, styles.setAdjustButtonPlus]}
+                                    onPress={() => handleAdjustSetReps(selectedDay.id, exercise.id, circleIndex, 1)}
+                                  >
+                                    <Text style={styles.setAdjustButtonText}>＋</Text>
+                                  </Pressable>
+                                  <Pressable
+                                    style={[
+                                      styles.setCircle,
+                                      {
+                                        width: setCircleLayout.circleSize,
+                                        height: setCircleLayout.circleSize,
+                                        borderRadius: setCircleLayout.circleSize / 2,
+                                      },
+                                    ]}
+                                    onPress={() => handleTapSetCircle(selectedDay.id, exercise.id, circleIndex)}
+                                    onLongPress={() =>
+                                      openRepInput(selectedDay.id, exercise.id, circleIndex, value)
+                                    }
+                                    delayLongPress={250}
+                                    hitSlop={10}
+                                  >
+                                    <Text style={styles.setCircleValue}>{value}</Text>
+                                  </Pressable>
+                                  <Pressable
+                                    style={[styles.setAdjustButton, styles.setAdjustButtonMinus]}
+                                    onPress={() => handleAdjustSetReps(selectedDay.id, exercise.id, circleIndex, -1)}
+                                  >
+                                    <Text style={styles.setAdjustButtonText}>−</Text>
+                                  </Pressable>
+                                  <Text style={styles.setCircleLabel}>{circleIndex + 1}세트</Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+                          <View style={styles.setActionsRow}>
+                            <Pressable
+                              style={styles.setActionButton}
+                              onPress={() => handleAdjustAllReps(selectedDay.id, exercise.id, -1)}
+                            >
+                              <Text style={styles.setActionButtonText}>전체 -1</Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.setActionButton}
+                              onPress={() => openRepInput(selectedDay.id, exercise.id, 'all', exercise.reps)}
+                            >
+                              <Text style={styles.setActionButtonText}>전체 입력</Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.setActionButton}
+                              onPress={() => handleAdjustAllReps(selectedDay.id, exercise.id, 1)}
+                            >
+                              <Text style={styles.setActionButtonText}>전체 +1</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                        <View style={styles.exerciseControlsRow}>
+                          <View style={styles.stepperWrapper}>
+                            <NumericStepper
+                              label="휴식(초)"
+                              value={exercise.restSeconds}
+                              min={0}
+                              step={15}
+                              helperText={`약 ${formatRestDuration(exercise.restSeconds)}`}
+                              orientation="vertical"
+                              size="compact"
+                              onChange={(value) =>
+                                handleAdjustExercise(
+                                  selectedDay.id,
+                                  exercise.id,
+                                  'restSeconds',
+                                  Math.max(0, Math.round(value))
+                                )
+                              }
+                            />
+                          </View>
+                          <View style={styles.stepperWrapper}>
+                            <NumericStepper
+                              label="무게(kg)"
+                              value={exercise.weightKg}
+                              min={0}
+                              step={2.5}
+                              orientation="vertical"
+                              size="compact"
+                              onChange={(value) =>
+                                handleAdjustExercise(
+                                  selectedDay.id,
+                                  exercise.id,
+                                  'weightKg',
+                                  Math.max(0, Math.round(value * 2) / 2)
+                                )
+                              }
+                            />
+                          </View>
+                          <View style={styles.stepperWrapper}>
+                            <NumericStepper
+                              label="증량(kg)"
+                              value={exercise.autoIncrementKg ?? 0}
+                              min={0}
+                              step={0.5}
+                              orientation="vertical"
+                              size="compact"
+                              onChange={(value) =>
+                                handleAdjustExercise(
+                                  selectedDay.id,
+                                  exercise.id,
+                                  'autoIncrementKg',
+                                  Math.max(0, Math.round(value * 10) / 10)
+                                )
+                              }
+                            />
+                          </View>
                         </View>
                         {exercise.notes ? <Text style={styles.exerciseNotes}>{exercise.notes}</Text> : null}
                         <View style={styles.offlineNotesSection}>
@@ -960,6 +1275,9 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             value={settings.rest.defaultSeconds}
             min={15}
             step={15}
+            helperText={`약 ${formatRestDuration(settings.rest.defaultSeconds)}`}
+            orientation="vertical"
+            size="compact"
             onChange={(value) =>
               updateSettings((prev) => ({
                 ...prev,
@@ -967,36 +1285,6 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               }))
             }
           />
-          <View style={styles.subSection}>
-            <Text style={styles.subSectionLabel}>빠른 연장 버튼</Text>
-            <View style={styles.extensionRow}>
-              {AVAILABLE_EXTENSION_SECONDS.map((seconds) => {
-                const selected = settings.rest.extensionSeconds.includes(seconds);
-                return (
-                  <Pressable
-                    key={seconds}
-                    style={[styles.extensionPill, selected && styles.extensionPillSelected]}
-                    onPress={() =>
-                      updateSettings((prev) => {
-                        const set = new Set(prev.rest.extensionSeconds);
-                        if (set.has(seconds)) {
-                          set.delete(seconds);
-                        } else {
-                          set.add(seconds);
-                        }
-                        return {
-                          ...prev,
-                          rest: { ...prev.rest, extensionSeconds: Array.from(set).sort((a, b) => a - b) },
-                        };
-                      })
-                    }
-                  >
-                    <Text style={[styles.extensionText, selected && styles.extensionTextSelected]}>{seconds}s</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
         </View>
 
         <View style={styles.settingsCard}>
@@ -1076,7 +1364,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
             <Text style={styles.modalHelper}>기본 제공 운동을 선택하거나 직접 입력할 수 있어요.</Text>
             <FlatList
-              data={presets}
+              data={presetCatalog}
               keyExtractor={(item) => item.id}
               style={styles.presetList}
               renderItem={({ item }) => (
@@ -1104,9 +1392,42 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               <Pressable style={styles.addButton} onPress={handleAddCustomExercise}>
                 <Text style={styles.addButtonText}>사용자 운동 추가</Text>
               </Pressable>
+              <Text style={styles.modalHint}>
+                기본 운동을 선택한 뒤 카드에서 이름을 수정하면 프론트/인클라인 같은 파생 동작도 쉽게 만들 수 있어요.
+              </Text>
             </View>
           </View>
         </View>
+      </Modal>
+
+      <Modal visible={!!repInputTarget} transparent animationType="fade" onRequestClose={closeRepInput}>
+        <Pressable style={styles.repModalBackdrop} onPress={closeRepInput}>
+          <Pressable style={styles.repModalContent} onPress={(event) => event.stopPropagation()}>
+            <Text style={styles.repModalTitle}>반복 횟수 입력</Text>
+            <TextInput
+              style={styles.repModalInput}
+              value={repInputValue}
+              onChangeText={setRepInputValue}
+              keyboardType="number-pad"
+              returnKeyType="done"
+              autoFocus
+              placeholder="예: 12"
+              placeholderTextColor="#6B7280"
+              onSubmitEditing={handleConfirmRepInput}
+            />
+            <View style={styles.repModalActions}>
+              <Pressable style={styles.repModalButton} onPress={closeRepInput}>
+                <Text style={styles.repModalButtonText}>취소</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.repModalButton, styles.repModalButtonPrimary]}
+                onPress={handleConfirmRepInput}
+              >
+                <Text style={styles.repModalButtonText}>확인</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </SafeAreaView>
   );
@@ -1115,85 +1436,164 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#050607',
+    backgroundColor: '#02060F',
   },
   content: {
     padding: 20,
     paddingBottom: 160,
-    gap: 20,
+    gap: 16,
   },
-  summaryCard: {
-    backgroundColor: '#111A2D',
-    borderRadius: 20,
-    padding: 20,
-    gap: 12,
-  },
-  summaryTitle: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  summaryRow: {
+  undoBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    backgroundColor: '#132842',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#1E3453',
   },
-  summaryItem: {
+  undoBannerText: {
+    color: '#E2E8F0',
+    fontSize: 13,
     flex: 1,
-    alignItems: 'center',
   },
-  summaryLabel: {
-    color: '#9CA3AF',
+  undoButton: {
+    marginLeft: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#FF6B35',
+  },
+  undoButtonText: {
+    color: '#0F172A',
     fontSize: 12,
-    marginBottom: 6,
-  },
-  summaryValue: {
-    color: '#F9FAFB',
-    fontSize: 16,
     fontWeight: '700',
-  },
-  summaryDivider: {
-    width: 1,
-    height: '60%',
-    backgroundColor: '#1F2937',
   },
   section: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0B1424',
     padding: 18,
     borderRadius: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#131F33',
+  },
+  sectionCompact: {
+    paddingVertical: 14,
     gap: 8,
   },
+  sectionInlineHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   splitSection: {
-    alignItems: 'flex-start',
-    gap: 12,
+    gap: 8,
+  },
+  splitHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  splitTitleColumn: {
+    flex: 1,
+  },
+  splitActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginLeft: 12,
+  },
+  splitActionButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#111F36',
+  },
+  splitActionText: {
+    color: '#F8FAFC',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  splitActionDisabled: {
+    opacity: 0.35,
   },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: '#F8FAFC',
     fontSize: 18,
     fontWeight: '700',
-    marginBottom: 12,
+  },
+  sectionSubtitle: {
+    color: '#E2E8F0',
+    fontSize: 15,
+    fontWeight: '600',
   },
   label: {
     color: '#E5E7EB',
     fontSize: 14,
   },
   helperText: {
-    color: '#9CA3AF',
+    color: '#94A3B8',
     fontSize: 12,
+    marginTop: 4,
   },
   textInput: {
-    backgroundColor: '#111827',
+    backgroundColor: '#0E1B33',
     color: '#F9FAFB',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
+    borderWidth: 1,
+    borderColor: '#1E2B44',
+  },
+  dayTabsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 6,
+    rowGap: 6,
+    marginTop: 6,
+  },
+  dayTabButton: {
+    backgroundColor: '#0D1B2E',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2D44',
+    alignItems: 'center',
+    flexBasis: '23%',
+    maxWidth: '23%',
+  },
+  dayTabButtonActive: {
+    backgroundColor: '#FF6B35',
+    borderColor: '#FF6B35',
+  },
+  dayTabLabel: {
+    color: '#CBD5F5',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  dayTabLabelActive: {
+    color: '#FFFFFF',
+  },
+  dayTabMeta: {
+    color: '#8895AF',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  dayTabMetaActive: {
+    color: '#FFE5D6',
   },
   dayCard: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0C1527',
     padding: 18,
     borderRadius: 18,
     gap: 16,
+    borderWidth: 1,
+    borderColor: '#172541',
   },
   dayHeader: {
     flexDirection: 'row',
@@ -1206,18 +1606,37 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dayActionButton: {
-    backgroundColor: '#1F2937',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+    backgroundColor: '#142136',
+  },
+  dayActionDanger: {
+    backgroundColor: '#2C1A1A',
   },
   dayActionDisabled: {
-    opacity: 0.4,
+    opacity: 0.35,
   },
   dayActionText: {
     color: '#E2E8F0',
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
+  },
+  dayActionTextDanger: {
+    color: '#FCA5A5',
+  },
+  dayTitleInput: {
+    flex: 1,
+    minWidth: 140,
+    backgroundColor: '#101B32',
+    color: '#F3F4F6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    fontWeight: '600',
+    borderWidth: 1,
+    borderColor: '#1C2B47',
   },
   dayStatsCard: {
     flexDirection: 'row',
@@ -1226,6 +1645,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#101B2F',
     borderRadius: 14,
     padding: 14,
+    borderWidth: 1,
+    borderColor: '#1B2944',
   },
   dayStatsItem: {
     flex: 1,
@@ -1246,90 +1667,54 @@ const styles = StyleSheet.create({
     height: '60%',
     backgroundColor: '#1F2937',
   },
-  dayTitleInput: {
-    flex: 1,
-    minWidth: 140,
-    backgroundColor: '#111827',
-    color: '#F3F4F6',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
   addButton: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FF6B35',
+    paddingVertical: 12,
+    gap: 6,
+  },
+  addButtonIcon: {
+    color: '#FF6B35',
+    fontSize: 16,
+    fontWeight: '700',
   },
   addButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  duplicateDayButton: {
-    backgroundColor: '#14213D',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  duplicateDayText: {
-    color: '#60A5FA',
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  dayTabsContainer: {
-    paddingVertical: 4,
-  },
-  dayTabsContent: {
-    gap: 12,
-    paddingHorizontal: 4,
-  },
-  dayTabButton: {
-    backgroundColor: '#111827',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 14,
-    minWidth: 120,
-  },
-  dayTabButtonActive: {
-    backgroundColor: '#2563EB',
-  },
-  dayTabLabel: {
-    color: '#CBD5F5',
+    color: '#FFEDD5',
     fontSize: 14,
     fontWeight: '600',
   },
-  dayTabLabelActive: {
-    color: '#FFFFFF',
-  },
-  dayTabMeta: {
-    color: '#8895AF',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  dayTabMetaActive: {
-    color: '#E5ECFF',
-  },
   emptyExercise: {
     padding: 16,
-    backgroundColor: '#111827',
+    backgroundColor: '#101B31',
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1B2843',
   },
   emptyExerciseText: {
     color: '#9CA3AF',
     fontSize: 13,
+    textAlign: 'center',
   },
   emptyDayContainer: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0C1527',
     padding: 24,
     borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#172541',
   },
   exerciseCard: {
-    backgroundColor: '#111827',
+    backgroundColor: '#0C182A',
     borderRadius: 14,
-    padding: 14,
+    padding: 16,
     gap: 16,
+    borderWidth: 1,
+    borderColor: '#1B2A44',
   },
   exerciseHeader: {
     flexDirection: 'row',
@@ -1351,8 +1736,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   exerciseToggle: {
-    color: '#E5E7EB',
+    color: '#FF6B35',
     fontSize: 20,
+    fontWeight: '600',
+  },
+  exerciseNameInputInline: {
+    backgroundColor: '#0E1B33',
+    color: '#F8FAFC',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#1F2D44',
+    fontSize: 16,
     fontWeight: '600',
   },
   exerciseQuickActions: {
@@ -1364,38 +1760,170 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: '#1F2937',
+    backgroundColor: '#141F32',
   },
   quickActionDisabled: {
     opacity: 0.35,
   },
   quickActionDanger: {
-    backgroundColor: '#3F1F24',
+    backgroundColor: '#341818',
   },
   quickActionText: {
     color: '#E2E8F0',
     fontSize: 12,
     fontWeight: '500',
   },
-  exerciseControls: {
+  setSection: {
+    gap: 12,
+  },
+  setSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  inlineSetButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inlineSetButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#243554',
+    backgroundColor: '#0A172A',
+  },
+  inlineSetButtonText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  setSectionHelper: {
+    color: '#94A3B8',
+    fontSize: 12,
+  },
+  setRowShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  setCirclesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-start',
+  },
+  setCircleWrapper: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  setCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#101F36',
+    borderWidth: 1,
+    borderColor: '#1C3558',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  setCircleValue: {
+    color: '#F0F9FF',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  setCircleLabel: {
+    color: '#94A3B8',
+    fontSize: 11,
+  },
+  setRailButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#243554',
+    backgroundColor: '#0A172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setRailButtonText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  setAdjustButton: {
+    width: 32,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#1E2F4B',
+  },
+  setAdjustButtonPlus: {
+    backgroundColor: '#10233F',
+  },
+  setAdjustButtonMinus: {
+    backgroundColor: '#2B1A1A',
+  },
+  setAdjustButtonText: {
+    color: '#F8FAFC',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  setActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  setActionButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#243554',
+    backgroundColor: '#111F36',
+  },
+  setActionButtonText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  setActionDisabled: {
+    opacity: 0.4,
+  },
+  exerciseControlsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
   },
+  stepperWrapper: {
+    flex: 1,
+  },
   exerciseNotes: {
-    color: '#D1D5DB',
-    fontSize: 12,
+    color: '#CBD5F5',
+    fontSize: 13,
   },
   offlineNotesSection: {
     gap: 8,
   },
+  referenceLabel: {
+    color: '#E5E7EB',
+    fontSize: 13,
+  },
   offlineNotesInput: {
     minHeight: 80,
-    padding: 12,
-    backgroundColor: '#0B1220',
-    color: '#F3F4F6',
+    backgroundColor: '#0E1B33',
     borderRadius: 12,
-    textAlignVertical: 'top',
+    padding: 12,
+    color: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#1E2B44',
   },
   referenceSection: {
     gap: 12,
@@ -1405,84 +1933,70 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  referenceLabel: {
-    color: '#9CA3AF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
   referenceAddButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: '#1F2937',
-    borderRadius: 8,
+    borderRadius: 999,
+    backgroundColor: '#13223A',
   },
   referenceAddText: {
-    color: '#60A5FA',
+    color: '#93C5FD',
     fontSize: 12,
-    fontWeight: '500',
   },
   referenceHelper: {
-    color: '#64748B',
+    color: '#94A3B8',
     fontSize: 12,
   },
   referenceRow: {
+    flexDirection: 'row',
     gap: 8,
+    alignItems: 'center',
   },
   referenceInput: {
-    backgroundColor: '#0B1220',
-    color: '#F8FAFC',
-    borderRadius: 12,
+    flex: 1,
+    backgroundColor: '#0E1B33',
+    color: '#F9FAFB',
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 13,
+    borderWidth: 1,
+    borderColor: '#1E2B44',
   },
   referenceDelete: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#2B1A1A',
   },
   referenceDeleteText: {
     color: '#F87171',
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: '600',
   },
   settingsCard: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0B1424',
     padding: 18,
-    borderRadius: 18,
+    borderRadius: 16,
     gap: 16,
+    borderWidth: 1,
+    borderColor: '#131F33',
+  },
+  settingsGroup: {
+    gap: 12,
   },
   subSection: {
     gap: 12,
   },
   subSectionLabel: {
-    color: '#E2E8F0',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  extensionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  extensionPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: '#1F2937',
-  },
-  extensionPillSelected: {
-    backgroundColor: '#2563EB',
-  },
-  extensionText: {
-    color: '#CBD5F5',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  extensionTextSelected: {
-    color: '#FFFFFF',
+    color: '#E5E7EB',
+    fontSize: 13,
     fontWeight: '600',
   },
   actionBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1490,7 +2004,21 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderTopWidth: 1,
     borderTopColor: '#111827',
-    backgroundColor: '#050607',
+    backgroundColor: '#050A17',
+  },
+  secondaryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#F87171',
+  },
+  secondaryButtonText: {
+    color: '#F87171',
+    fontSize: 13,
+  },
+  actionSpacer: {
+    flex: 1,
   },
   primaryButton: {
     flex: 1,
@@ -1498,25 +2026,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
+    marginLeft: 12,
   },
   primaryButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
-  },
-  actionSpacer: {
-    flex: 1,
-  },
-  secondaryButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-  },
-  secondaryButtonText: {
-    color: '#F87171',
-    fontSize: 13,
   },
   modalOverlay: {
     flex: 1,
@@ -1576,5 +2091,57 @@ const styles = StyleSheet.create({
   },
   customExerciseSection: {
     gap: 12,
+  },
+  modalHint: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  repModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  repModalContent: {
+    width: '100%',
+    backgroundColor: '#0F172A',
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+  },
+  repModalTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  repModalInput: {
+    backgroundColor: '#111827',
+    color: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  repModalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  repModalButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#1F2937',
+  },
+  repModalButtonPrimary: {
+    backgroundColor: '#FF6B35',
+  },
+  repModalButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
   },
 });

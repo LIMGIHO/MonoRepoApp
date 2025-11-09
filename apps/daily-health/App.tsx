@@ -9,9 +9,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProviderComponent, useAuthContext } from './src/application/contexts/AuthContext';
 import { ProgramProvider } from './src/application/contexts/ProgramContext';
+import { ProfileProvider } from './src/application/contexts/ProfileContext';
+import { AccessibilityProvider } from './src/application/contexts/AccessibilityContext';
+import { WorkoutLogProvider } from './src/application/contexts/WorkoutLogContext';
 import { LoginScreen } from './src/presentation/screens/LoginScreen';
 import { ProgramListScreen } from './src/presentation/screens/ProgramListScreen';
 import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
+import { ProfileSettingsScreen } from './src/presentation/screens/ProfileSettingsScreen';
+import { AccessibilitySettingsScreen } from './src/presentation/screens/AccessibilitySettingsScreen';
+import { WorkoutLogScreen } from './src/presentation/screens/WorkoutLogScreen';
 import type { RootStackParamList } from './src/presentation/navigation/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -37,6 +43,17 @@ const RootNavigator: React.FC = () => {
             options={({ route }) => ({
               title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
             })}
+          />
+          <Stack.Screen
+            name="WorkoutLog"
+            component={WorkoutLogScreen}
+            options={{ title: '운동 기록' }}
+          />
+          <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ title: '프로필 관리' }} />
+          <Stack.Screen
+            name="AccessibilitySettings"
+            component={AccessibilitySettingsScreen}
+            options={{ title: '접근성 설정' }}
           />
         </>
       ) : (
@@ -66,12 +83,18 @@ export default function App(): React.ReactElement {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProviderComponent>
-          <ProgramProvider>
-            <NavigationContainer theme={navigationTheme}>
-              <StatusBar style="light" />
-              <RootNavigator />
-            </NavigationContainer>
-          </ProgramProvider>
+          <ProfileProvider>
+            <AccessibilityProvider>
+              <ProgramProvider>
+                <WorkoutLogProvider>
+                  <NavigationContainer theme={navigationTheme}>
+                    <StatusBar style="light" />
+                    <RootNavigator />
+                  </NavigationContainer>
+                </WorkoutLogProvider>
+              </ProgramProvider>
+            </AccessibilityProvider>
+          </ProfileProvider>
         </AuthProviderComponent>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -8,6 +8,9 @@ type NumericStepperProps = {
   step?: number;
   min?: number;
   suffix?: string;
+  helperText?: string;
+  orientation?: 'horizontal' | 'vertical';
+  size?: 'default' | 'compact';
 };
 
 export const NumericStepper: React.FC<NumericStepperProps> = ({
@@ -17,7 +20,12 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   step = 1,
   min = 0,
   suffix = '',
+  helperText,
+  orientation = 'horizontal',
+  size = 'default',
 }) => {
+  const isVertical = orientation === 'vertical';
+  const isCompact = size === 'compact';
   const hitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
 
   const handleDecrement = () => {
@@ -31,17 +39,42 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.controls}>
-        <Pressable style={styles.button} onPress={handleDecrement} hitSlop={hitSlop}>
+    <View
+      style={[
+        styles.container,
+        isCompact && styles.containerCompact,
+        isVertical && styles.containerVertical,
+      ]}
+    >
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
+      </View>
+      <View style={[styles.controls, isVertical && styles.controlsVertical]}>
+        <Pressable
+          style={[
+            styles.button,
+            isCompact && styles.buttonCompact,
+            isVertical && styles.buttonVertical,
+          ]}
+          onPress={handleDecrement}
+          hitSlop={hitSlop}
+        >
           <Text style={styles.buttonText}>-</Text>
         </Pressable>
-        <Text style={styles.value}>
+        <Text style={[styles.value, isVertical && styles.valueVertical]}>
           {value}
           {suffix}
         </Text>
-        <Pressable style={styles.button} onPress={handleIncrement} hitSlop={hitSlop}>
+        <Pressable
+          style={[
+            styles.button,
+            isCompact && styles.buttonCompact,
+            isVertical && styles.buttonVertical,
+          ]}
+          onPress={handleIncrement}
+          hitSlop={hitSlop}
+        >
           <Text style={styles.buttonText}>+</Text>
         </Pressable>
       </View>
@@ -57,15 +90,38 @@ const styles = StyleSheet.create({
     backgroundColor: '#111827',
     borderRadius: 12,
   },
+  containerCompact: {
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  containerVertical: {
+    alignItems: 'stretch',
+  },
+  labelRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
   label: {
     color: '#9CA3AF',
     fontSize: 12,
-    marginBottom: 8,
+  },
+  helperText: {
+    color: '#6B7280',
+    fontSize: 11,
   },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  controlsVertical: {
+    flexDirection: 'column',
+    gap: 8,
+    alignItems: 'center',
   },
   button: {
     width: 40,
@@ -79,6 +135,13 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
+  buttonCompact: {
+    width: 34,
+    height: 34,
+  },
+  buttonVertical: {
+    width: '100%',
+  },
   buttonText: {
     color: '#F3F4F6',
     fontSize: 20,
@@ -90,5 +153,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     minWidth: 36,
     textAlign: 'center',
+  },
+  valueVertical: {
+    fontSize: 20,
   },
 });
