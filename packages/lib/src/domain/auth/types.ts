@@ -60,6 +60,8 @@ export type UseGoogleOAuthOptions = {
   analytics?: GoogleAuthAnalytics;
   scopes?: string[];
   userInfoEndpoint?: string;
+  projectFullNameForProxy?: string | null;
+  customRedirectUri?: string | null;
 };
 
 export type UseGoogleOAuthResult = {

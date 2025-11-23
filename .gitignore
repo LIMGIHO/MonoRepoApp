@@ -114,6 +114,7 @@ coverage/
 .eslintcache
 .stylelintcache
 *.tsbuildinfo
+.gradle/
 
 # Temporary files
 tmp/

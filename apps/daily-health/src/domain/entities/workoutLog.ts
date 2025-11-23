@@ -1,3 +1,5 @@
+import type { ExerciseMetricType } from './program';
+
 export type WorkoutSetLogStatus = 'pending' | 'completed' | 'failed' | 'skipped';
 
 export type PerceivedIntensity = 'easy' | 'normal' | 'hard' | 'extreme';
@@ -19,6 +21,9 @@ export type WorkoutExerciseLog = {
   name: string;
   notes?: string | null;
   restSeconds: number;
+  weightIncrementKg?: number | null;
+  imageKey?: string | null;
+  metricType: ExerciseMetricType;
   setLogs: WorkoutSetLog[];
 };
 

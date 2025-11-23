@@ -24,10 +24,13 @@ import type {
   ProgramSettings,
   WorkoutProgram,
 } from '../../domain/entities/program';
+import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain/exerciseImageKeys';
 import { createId } from '../../utils/id';
 import { NumericStepper } from '../components/NumericStepper';
 import { OptionPills } from '../components/OptionPills';
 import { ToggleRow } from '../components/ToggleRow';
+import { ExerciseImage } from '../components/ExerciseImage';
+import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProgramEditor'>;
@@ -78,6 +81,12 @@ const cloneExercise = (exercise: ProgramExercise): ProgramExercise => ({
   setTargets: exercise.setTargets ? [...exercise.setTargets] : undefined,
 });
 
+const METRIC_OPTIONS = [
+  { value: 'weight', label: '무게' },
+  { value: 'reps', label: '반복' },
+  { value: 'time', label: '시간' },
+] as const;
+
 const cloneDay = (day: ProgramDay, order: number): ProgramDay => ({
   id: createId('day'),
   title: day.title,
@@ -127,6 +136,8 @@ const createExerciseFromPreset = (preset: PresetExercise): ProgramExercise => ({
   offlineNotes: null,
   referenceResources: [],
   autoIncrementKg: preset.equipment === 'bodyweight' ? 0 : 2.5,
+  metricType: 'weight',
+  imageKey: resolveImageKeyFromPreset(preset.id),
 });
 
 const createCustomExercise = (name: string): ProgramExercise => ({
@@ -142,6 +153,8 @@ const createCustomExercise = (name: string): ProgramExercise => ({
   offlineNotes: '',
   referenceResources: [],
   autoIncrementKg: 0,
+  metricType: 'weight',
+  imageKey: 'custom',
 });
 
 const cloneSettings = (settings: ProgramSettings): ProgramSettings => ({
@@ -390,6 +403,24 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             [field]: value,
           };
         }),
+      }));
+    },
+    [updateDay]
+  );
+
+  const handleChangeMetricType = useCallback(
+    (dayId: string, exerciseId: string, metricType: 'weight' | 'reps' | 'time') => {
+      updateDay(dayId, (day) => ({
+        ...day,
+        exercises: day.exercises.map((exercise) =>
+          exercise.id === exerciseId
+            ? {
+                ...exercise,
+                metricType,
+                weightKg: metricType === 'weight' ? exercise.weightKg : 0,
+              }
+            : exercise
+        ),
       }));
     },
     [updateDay]
@@ -858,18 +889,18 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
             <View style={styles.splitActions}>
               <Pressable
-                style={[styles.splitActionButton, days.length >= 7 && styles.splitActionDisabled]}
-                onPress={handleAddNewDay}
-                disabled={days.length >= 7}
-              >
-                <Text style={styles.splitActionText}>+ 분할</Text>
-              </Pressable>
-              <Pressable
                 style={[styles.splitActionButton, (days.length <= 1 || !selectedDay) && styles.splitActionDisabled]}
                 onPress={() => selectedDay && handleRemoveDay(selectedDay.id)}
                 disabled={days.length <= 1 || !selectedDay}
               >
                 <Text style={styles.splitActionText}>- 분할</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.splitActionButton, days.length >= 7 && styles.splitActionDisabled]}
+                onPress={handleAddNewDay}
+                disabled={days.length >= 7}
+              >
+                <Text style={styles.splitActionText}>+ 분할</Text>
               </Pressable>
             </View>
           </View>
@@ -938,15 +969,23 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : (
               selectedDay.exercises.map((exercise, exerciseIndex) => {
                 const isExpanded = expandedExercises[exercise.id] ?? true;
+                const metricType = exercise.metricType ?? 'weight';
                 const setTargets = normalizeSetTargets(exercise);
                 const uniformSet = setTargets.every((value) => value === setTargets[0]);
+                const unitLabel = metricType === 'time' ? '초' : '회';
                 const repsSummary = uniformSet
-                  ? `${setTargets[0]}회`
-                  : `${Math.min(...setTargets)}~${Math.max(...setTargets)}회`;
+                  ? `${setTargets[0]}${unitLabel}`
+                  : `${Math.min(...setTargets)}~${Math.max(...setTargets)}${unitLabel}`;
+                const weightSummary =
+                  metricType === 'weight'
+                    ? `${exercise.weightKg}kg`
+                    : metricType === 'reps'
+                      ? '체중 기준'
+                      : '시간 운동';
                 const summaryParts = [
                   `${exercise.sets}세트`,
                   repsSummary,
-                  `${exercise.weightKg}kg`,
+                  weightSummary,
                   `휴식 ${exercise.restSeconds}s`,
                 ];
                 const maxSetReached = exercise.sets >= 12;
@@ -958,35 +997,46 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                       onPress={() => toggleExerciseExpansion(exercise.id)}
                     >
                       <View style={styles.exerciseHeaderText}>
-                        {renamingExerciseId === exercise.id ? (
-                          <TextInput
-                            style={styles.exerciseNameInputInline}
-                            value={renamingValue}
-                            onChangeText={setRenamingValue}
-                            autoFocus
-                            placeholder="운동 이름"
-                            placeholderTextColor="#94A3B8"
-                            onSubmitEditing={() => handleCommitRename(selectedDay.id, exercise.id)}
-                            onBlur={() => {
-                              if (!renamingValue.trim()) {
-                                setRenamingExerciseId(null);
-                                setRenamingValue('');
-                                return;
-                              }
-                              handleCommitRename(selectedDay.id, exercise.id);
-                            }}
-                          />
-                        ) : (
-                          <Pressable
-                            onPress={(event) => {
-                              event.stopPropagation();
-                              handleStartRename(exercise.id, exercise.name);
-                            }}
-                          >
-                            <Text style={styles.exerciseName}>{exercise.name}</Text>
-                          </Pressable>
-                        )}
-                        <Text style={styles.exerciseSummary}>{summaryParts.join(' · ')}</Text>
+                        <ExerciseImage
+                          source={getExerciseImageSource(
+                            resolveExerciseImageKey({
+                              imageKey: exercise.imageKey,
+                              presetId: exercise.presetId,
+                              customId: exercise.customId,
+                            })
+                          )}
+                        />
+                        <View style={styles.exerciseHeaderInfo}>
+                          {renamingExerciseId === exercise.id ? (
+                            <TextInput
+                              style={styles.exerciseNameInputInline}
+                              value={renamingValue}
+                              onChangeText={setRenamingValue}
+                              autoFocus
+                              placeholder="운동 이름"
+                              placeholderTextColor="#94A3B8"
+                              onSubmitEditing={() => handleCommitRename(selectedDay.id, exercise.id)}
+                              onBlur={() => {
+                                if (!renamingValue.trim()) {
+                                  setRenamingExerciseId(null);
+                                  setRenamingValue('');
+                                  return;
+                                }
+                                handleCommitRename(selectedDay.id, exercise.id);
+                              }}
+                            />
+                          ) : (
+                            <Pressable
+                              onPress={(event) => {
+                                event.stopPropagation();
+                                handleStartRename(exercise.id, exercise.name);
+                              }}
+                            >
+                              <Text style={styles.exerciseName}>{exercise.name}</Text>
+                            </Pressable>
+                          )}
+                          <Text style={styles.exerciseSummary}>{summaryParts.join(' · ')}</Text>
+                        </View>
                       </View>
                       <Text style={styles.exerciseToggle}>{isExpanded ? '−' : '+'}</Text>
                     </Pressable>
@@ -1025,11 +1075,40 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 
                     {isExpanded && (
                       <>
+                        <View style={styles.metricSelectorRow}>
+                          <Text style={styles.sectionSubtitle}>기록 기준</Text>
+                          <View style={styles.metricChipRow}>
+                            {METRIC_OPTIONS.map((option) => {
+                              const isActive = (exercise.metricType ?? 'weight') === option.value;
+                              return (
+                                <Pressable
+                                  key={option.value}
+                                  style={[styles.metricChip, isActive && styles.metricChipActive]}
+                                  onPress={() =>
+                                    handleChangeMetricType(selectedDay.id, exercise.id, option.value)
+                                  }
+                                >
+                                  <Text
+                                    style={[styles.metricChipText, isActive && styles.metricChipTextActive]}
+                                  >
+                                    {option.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
                         <View style={styles.setSection}>
                           <View style={styles.setSectionHeader}>
                             <View>
-                              <Text style={styles.sectionSubtitle}>세트 & 반복</Text>
-                              <Text style={styles.setSectionHelper}>탭으로 +1, 길게 눌러 직접 입력</Text>
+                              <Text style={styles.sectionSubtitle}>
+                                세트 & {metricType === 'time' ? '시간' : '반복'}
+                              </Text>
+                              <Text style={styles.setSectionHelper}>
+                                {metricType === 'time'
+                                  ? '탭으로 +5초, 길게 눌러 직접 입력'
+                                  : '탭으로 +1, 길게 눌러 직접 입력'}
+                              </Text>
                             </View>
                             <View style={styles.inlineSetButtons}>
                               <Pressable
@@ -1141,42 +1220,48 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               }
                             />
                           </View>
-                          <View style={styles.stepperWrapper}>
-                            <NumericStepper
-                              label="무게(kg)"
-                              value={exercise.weightKg}
-                              min={0}
-                              step={2.5}
-                              orientation="vertical"
-                              size="compact"
-                              onChange={(value) =>
-                                handleAdjustExercise(
-                                  selectedDay.id,
-                                  exercise.id,
-                                  'weightKg',
-                                  Math.max(0, Math.round(value * 2) / 2)
-                                )
-                              }
-                            />
-                          </View>
-                          <View style={styles.stepperWrapper}>
-                            <NumericStepper
-                              label="증량(kg)"
-                              value={exercise.autoIncrementKg ?? 0}
-                              min={0}
-                              step={0.5}
-                              orientation="vertical"
-                              size="compact"
-                              onChange={(value) =>
-                                handleAdjustExercise(
-                                  selectedDay.id,
-                                  exercise.id,
-                                  'autoIncrementKg',
-                                  Math.max(0, Math.round(value * 10) / 10)
-                                )
-                              }
-                            />
-                          </View>
+                          {metricType === 'weight' ? (
+                            <View style={styles.stepperWrapper}>
+                              <NumericStepper
+                                label="무게(kg)"
+                                value={exercise.weightKg}
+                                min={0}
+                                step={2.5}
+                                orientation="vertical"
+                                size="compact"
+                                onChange={(value) =>
+                                  handleAdjustExercise(
+                                    selectedDay.id,
+                                    exercise.id,
+                                    'weightKg',
+                                    Math.max(0, Math.round(value * 2) / 2)
+                                  )
+                                }
+                              />
+                            </View>
+                          ) : null}
+                          {metricType !== 'time' ? (
+                            <View style={styles.stepperWrapper}>
+                              <NumericStepper
+                                label={metricType === 'reps' ? '증가 반복수' : '증량(kg)'}
+                                value={exercise.autoIncrementKg ?? 0}
+                                min={0}
+                                step={metricType === 'reps' ? 1 : 0.5}
+                                orientation="vertical"
+                                size="compact"
+                                onChange={(value) =>
+                                  handleAdjustExercise(
+                                    selectedDay.id,
+                                    exercise.id,
+                                    'autoIncrementKg',
+                                    metricType === 'reps'
+                                      ? Math.max(0, Math.floor(value))
+                                      : Math.max(0, Math.round(value * 10) / 10)
+                                  )
+                                }
+                              />
+                            </View>
+                          ) : null}
                         </View>
                         {exercise.notes ? <Text style={styles.exerciseNotes}>{exercise.notes}</Text> : null}
                         <View style={styles.offlineNotesSection}>
@@ -1367,17 +1452,23 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               data={presetCatalog}
               keyExtractor={(item) => item.id}
               style={styles.presetList}
-              renderItem={({ item }) => (
-                <Pressable style={styles.presetItem} onPress={() => handleSelectPreset(item)}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.presetName}>{item.name}</Text>
-                    <Text style={styles.presetMeta}>
-                      {item.primaryMuscle} · {item.equipment}
-                    </Text>
-                  </View>
-                  <Text style={styles.presetSelect}>선택</Text>
-                </Pressable>
-              )}
+              renderItem={({ item }) => {
+                const imageSource = getExerciseImageSource(resolveImageKeyFromPreset(item.id));
+                return (
+                  <Pressable style={styles.presetItem} onPress={() => handleSelectPreset(item)}>
+                    <View style={styles.presetInfo}>
+                      <ExerciseImage source={imageSource} />
+                      <View style={styles.presetCopy}>
+                        <Text style={styles.presetName}>{item.name}</Text>
+                        <Text style={styles.presetMeta}>
+                          {item.primaryMuscle} · {item.equipment}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.presetSelect}>선택</Text>
+                  </Pressable>
+                );
+              }}
             />
 
             <View style={styles.customExerciseSection}>
@@ -1724,6 +1815,12 @@ const styles = StyleSheet.create({
   },
   exerciseHeaderText: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  exerciseHeaderInfo: {
+    flex: 1,
   },
   exerciseName: {
     color: '#FFFFFF',
@@ -1902,6 +1999,35 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
+  metricSelectorRow: {
+    marginTop: 8,
+    gap: 8,
+  },
+  metricChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  metricChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#1E2F4B',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#0F1A2E',
+  },
+  metricChipActive: {
+    borderColor: '#2563EB',
+    backgroundColor: '#1E3A8A',
+  },
+  metricChipText: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  metricChipTextActive: {
+    color: '#BFDBFE',
+  },
   stepperWrapper: {
     flex: 1,
   },
@@ -2075,6 +2201,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#1F2937',
+  },
+  presetInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  presetCopy: {
+    flexShrink: 1,
   },
   presetName: {
     color: '#FFFFFF',

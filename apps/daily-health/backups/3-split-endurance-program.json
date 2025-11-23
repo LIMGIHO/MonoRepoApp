@@ -1,0 +1,244 @@
+{
+  "id": "program_l3zs3dvy26",
+  "name": "3분할 근지구력",
+  "splitCount": 3,
+  "days": [
+    {
+      "id": "day_3qvil5d9lz",
+      "title": "상체(앞)",
+      "order": 0,
+      "exercises": [
+        {
+          "id": "exercise_rj83mvecty",
+          "presetId": "bench-press",
+          "name": "벤치 프레스",
+          "sets": 5,
+          "reps": 12,
+          "setTargets": [12, 12, 12, 12, 12],
+          "restSeconds": 120,
+          "weightKg": 47.5,
+          "notes": "대흉근과 삼두, 어깨 전면을 중심으로 하는 상체 복합 운동",
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 2.5
+        },
+        {
+          "id": "exercise_w1n3w1i8xe",
+          "presetId": "overhead-press",
+          "name": "오버헤드 프레스",
+          "sets": 2,
+          "reps": 12,
+          "setTargets": [12, 12],
+          "restSeconds": 120,
+          "weightKg": 25,
+          "notes": null,
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 2.5
+        },
+        {
+          "id": "exercise_kyur8ojuo6",
+          "customId": "custom_xdl1eyjuo6",
+          "name": "딥스",
+          "sets": 3,
+          "reps": 5,
+          "setTargets": [5, 5, 5],
+          "restSeconds": 120,
+          "weightKg": 0,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_dc0k4blb9o",
+          "customId": "custom_7ytcczlb9o",
+          "name": "클로즈그립벤치",
+          "sets": 3,
+          "reps": 5,
+          "setTargets": [5, 5, 5],
+          "restSeconds": 120,
+          "weightKg": 40,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_yzxkq7mqdf",
+          "customId": "custom_95e0v7mqdf",
+          "name": "케이블푸쉬다운",
+          "sets": 3,
+          "reps": 12,
+          "setTargets": [12, 12, 12],
+          "restSeconds": 120,
+          "weightKg": 17.5,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_hnufgcniie",
+          "customId": "custom_ju0vv4niie",
+          "name": "사레레",
+          "sets": 1,
+          "reps": 10,
+          "setTargets": [12],
+          "restSeconds": 120,
+          "weightKg": 10,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        }
+      ]
+    },
+    {
+      "id": "day_9bpxfldyv4",
+      "title": "상체(뒤)",
+      "order": 1,
+      "exercises": [
+        {
+          "id": "exercise_mx0i2ion1p",
+          "presetId": "barbell-row",
+          "name": "P바벨 로우",
+          "sets": 5,
+          "reps": 12,
+          "setTargets": [12, 12, 12, 12, 12],
+          "restSeconds": 120,
+          "weightKg": 40,
+          "notes": null,
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 2.5
+        },
+        {
+          "id": "exercise_y3a7wips7m",
+          "presetId": "pull-up",
+          "name": "풀업",
+          "sets": 4,
+          "reps": 8,
+          "setTargets": [6, 5, 5, 5],
+          "restSeconds": 120,
+          "weightKg": 0,
+          "notes": "광배근과 상완근을 강화하는 체중 운동",
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_e0wj77r2bv",
+          "customId": "custom_273czjr2bv",
+          "name": "바벨컬",
+          "sets": 3,
+          "reps": 12,
+          "setTargets": [12, 12, 12],
+          "restSeconds": 120,
+          "weightKg": 12.5,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_c1nqt1roqs",
+          "presetId": "plank",
+          "name": "플랭크",
+          "sets": 2,
+          "reps": 60,
+          "setTargets": [60, 60],
+          "restSeconds": 60,
+          "weightKg": 0,
+          "notes": null,
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        },
+        {
+          "id": "exercise_4mfeplsrq3",
+          "customId": "custom_yks6b1srq3",
+          "name": "행잉와이퍼",
+          "sets": 1,
+          "reps": 10,
+          "setTargets": [12],
+          "restSeconds": 120,
+          "weightKg": 0,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        }
+      ]
+    },
+    {
+      "id": "day_i8z0uhdza0",
+      "title": "하체",
+      "order": 2,
+      "exercises": [
+        {
+          "id": "exercise_ye6lubtfzl",
+          "presetId": "squat",
+          "name": "바벨 스쿼트",
+          "sets": 5,
+          "reps": 11,
+          "setTargets": [11, 11, 11, 11, 11],
+          "restSeconds": 120,
+          "weightKg": 75,
+          "notes": "하체 전반과 코어를 강화하는 복합 운동",
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 2.5
+        },
+        {
+          "id": "exercise_4pc3qvujir",
+          "presetId": "deadlift",
+          "name": "데드리프트",
+          "sets": 2,
+          "reps": 11,
+          "setTargets": [11, 11],
+          "restSeconds": 120,
+          "weightKg": 85,
+          "notes": "대둔근, 햄스트링, 등 전체를 사용하는 고강도 복합 운동",
+          "offlineNotes": null,
+          "referenceResources": [],
+          "autoIncrementKg": 2.5
+        },
+        {
+          "id": "exercise_tjpm9bvf3f",
+          "customId": "custom_5b9pvkvf3f",
+          "name": "행잉레그레이즈",
+          "sets": 2,
+          "reps": 20,
+          "setTargets": [20, 21],
+          "restSeconds": 120,
+          "weightKg": 0,
+          "notes": null,
+          "offlineNotes": "",
+          "referenceResources": [],
+          "autoIncrementKg": 0
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "feedback": {
+      "voiceCues": true,
+      "haptics": true,
+      "hapticIntensity": "medium"
+    },
+    "rest": {
+      "autoStart": true,
+      "defaultSeconds": 90,
+      "backgroundNotifications": true,
+      "extensionSeconds": [30, 60, 120]
+    },
+    "oneHand": {
+      "enabled": true,
+      "primaryHand": "right"
+    },
+    "autoProgressionEnabled": true
+  },
+  "createdAt": 1763119599918,
+  "updatedAt": 1763119599918
+}

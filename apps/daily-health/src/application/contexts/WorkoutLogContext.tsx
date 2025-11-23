@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import type { ProgramDay, ProgramExercise, WorkoutProgram } from '../../domain/entities/program';
+import type { ExerciseMetricType, ProgramDay, ProgramExercise, WorkoutProgram } from '../../domain/entities/program';
 import type {
   WorkoutExerciseLog,
   WorkoutSessionLog,
@@ -27,6 +27,8 @@ type WorkoutLogContextValue = {
   completeSession: (sessionId: string) => void;
   abortSession: (sessionId: string) => void;
   getSessionFor: (programId: string, dayId: string, date: string) => WorkoutSessionLog | undefined;
+  clearSessions: () => void;
+  deleteSessionById: (sessionId: string) => void;
 };
 
 const WorkoutLogContext = createContext<WorkoutLogContextValue | undefined>(undefined);
@@ -39,26 +41,76 @@ const formatDateKey = (date?: string): string => {
   return now.toISOString().slice(0, 10);
 };
 
-const createSetLogs = (exercise: ProgramExercise): WorkoutSetLog[] =>
-  Array.from({ length: exercise.sets }).map((_, index) => ({
+const normalizeWeight = (value?: number | null, fallback = 0): number => {
+  const source = Number.isFinite(value) ? (value as number) : fallback;
+  return Math.max(0, Math.round(source * 10) / 10);
+};
+
+const normalizeIncrement = (value?: number | null): number =>
+  Number.isFinite(value) && (value as number) > 0 ? Math.round((value as number) * 10) / 10 : 0;
+
+const resolveSetTargets = (exercise: ProgramExercise): number[] => {
+  const targets = exercise.setTargets ?? [];
+  const fallback = exercise.reps ?? 8;
+  return Array.from({ length: exercise.sets }).map((_, index) => {
+    const value = targets[index];
+    return Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value as number) : fallback;
+  });
+};
+
+const createSetLogs = (
+  metricType: ExerciseMetricType,
+  targets: number[],
+  baseWeightKg?: number
+): WorkoutSetLog[] => {
+  const normalizedBase = metricType === 'weight' ? normalizeWeight(baseWeightKg, 0) : 0;
+  return targets.map((target, index) => ({
     id: createId('set'),
     setNumber: index + 1,
-    targetReps: exercise.setTargets?.[index] ?? exercise.reps,
-    targetWeightKg: exercise.weightKg,
-    actualReps: exercise.setTargets?.[index] ?? exercise.reps,
-    actualWeightKg: exercise.weightKg,
+    targetReps: target,
+    targetWeightKg: normalizedBase,
+    actualReps: target,
+    actualWeightKg: normalizedBase,
     status: 'pending',
     note: null,
   }));
+};
 
-const createExerciseLog = (exercise: ProgramExercise): WorkoutExerciseLog => ({
-  id: createId('exercise-log'),
-  programExerciseId: exercise.id,
-  name: exercise.name,
-  notes: exercise.notes ?? null,
-  restSeconds: exercise.restSeconds,
-  setLogs: createSetLogs(exercise),
-});
+const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWeightKg?: number): WorkoutExerciseLog => {
+  const metricType = exercise.metricType ?? 'weight';
+  const normalizedBaseWeight =
+    metricType === 'weight' ? normalizeWeight(baseWeightKg, exercise.weightKg ?? 0) : 0;
+  return {
+    id: createId('exercise-log'),
+    programExerciseId: exercise.id,
+    name: exercise.name,
+    notes: exercise.notes ?? null,
+    restSeconds: exercise.restSeconds,
+    weightIncrementKg: metricType === 'weight' ? normalizeIncrement(exercise.autoIncrementKg) : null,
+    metricType,
+    imageKey: exercise.imageKey ?? 'default',
+    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight),
+  };
+};
+
+const extractLastActualWeight = (exerciseLog?: WorkoutExerciseLog | null): number | null => {
+  if (!exerciseLog) {
+    return null;
+  }
+  for (let i = exerciseLog.setLogs.length - 1; i >= 0; i -= 1) {
+    const candidate = exerciseLog.setLogs[i]?.actualWeightKg;
+    if (Number.isFinite(candidate)) {
+      return normalizeWeight(candidate as number, 0);
+    }
+  }
+  return null;
+};
+
+const didCompleteExerciseSuccessfully = (exerciseLog: WorkoutExerciseLog): boolean =>
+  exerciseLog.setLogs.length > 0 &&
+  exerciseLog.setLogs.every(
+    (set) => set.status === 'completed' && (set.actualReps ?? 0) >= (set.targetReps ?? 0)
+  );
 
 const computeStats = (session: WorkoutSessionLog): WorkoutSessionStats => {
   let totalVolume = 0;
@@ -98,6 +150,12 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
       Number.isFinite(exercise.restSeconds) && exercise.restSeconds >= 0
         ? Math.floor(exercise.restSeconds)
         : 90,
+    weightIncrementKg:
+      Number.isFinite(exercise.weightIncrementKg ?? NaN) && (exercise.weightIncrementKg ?? 0) > 0
+        ? Math.round((exercise.weightIncrementKg ?? 0) * 10) / 10
+        : null,
+    imageKey: exercise.imageKey ?? 'default',
+    metricType: exercise.metricType ?? 'weight',
     setLogs: exercise.setLogs.map((set) => ({
       ...set,
       note: set.note ?? null,
@@ -112,13 +170,54 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
   perceivedIntensity: session.perceivedIntensity ?? null,
 });
 
+const statusPriority: Record<WorkoutSessionStatus, number> = {
+  'in-progress': 0,
+  aborted: 1,
+  completed: 2,
+};
+
+const shouldReplaceSession = (
+  existing: WorkoutSessionLog | undefined,
+  candidate: WorkoutSessionLog
+): boolean => {
+  if (!existing) {
+    return true;
+  }
+  const existingPriority = statusPriority[existing.status] ?? 0;
+  const candidatePriority = statusPriority[candidate.status] ?? 0;
+  if (candidatePriority !== existingPriority) {
+    return candidatePriority > existingPriority;
+  }
+  return (candidate.startedAt ?? 0) > (existing.startedAt ?? 0);
+};
+
+const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[] => {
+  const map = new Map<string, WorkoutSessionLog>();
+  sessions.forEach((session) => {
+    const key = `${session.programId}|${session.dayId}|${session.date}`;
+    const existing = map.get(key);
+    if (shouldReplaceSession(existing, session)) {
+      map.set(key, session);
+    }
+  });
+  return [...map.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+};
+
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<WorkoutSessionLog[]>([]);
 
   useEffect(() => {
     AppStorage.init();
     AppStorage.getWorkoutSessions()
-      .then((stored) => setSessions(stored.map(normalizeSession)))
+      .then(async (stored) => {
+        const normalized = stored.map(normalizeSession);
+        const deduped = deduplicateSessions(normalized);
+        setSessions(deduped);
+        if (deduped.length !== normalized.length) {
+          await AppStorage.clearWorkoutSessions();
+          await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session)));
+        }
+      })
       .catch(console.error);
   }, []);
 
@@ -130,10 +229,34 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const normalized = normalizeSession(updated);
     setSessions((current) => {
       const exists = current.some((session) => session.id === normalized.id);
-      const next = exists
-        ? current.map((session) => (session.id === normalized.id ? normalized : session))
-        : [normalized, ...current];
-      return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+      if (exists) {
+        const next = current.map((session) => (session.id === normalized.id ? normalized : session));
+        return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+      }
+
+      // Check for logical duplicates (same program, day, date)
+      const logicalDuplicateIndex = current.findIndex(
+        (session) =>
+          session.programId === normalized.programId &&
+          session.dayId === normalized.dayId &&
+          session.date === normalized.date
+      );
+
+      if (logicalDuplicateIndex >= 0) {
+        const existing = current[logicalDuplicateIndex];
+        // If existing is completed/aborted and new is in-progress, ignore the new one
+        // unless the new one is explicitly started later (which shouldn't happen for the same date usually without forceNew)
+        if (existing.status !== 'in-progress' && normalized.status === 'in-progress') {
+          // Prevent overwriting a finished session with a stale in-progress one
+          return current;
+        }
+        // Otherwise, replace the logical duplicate
+        const next = [...current];
+        next[logicalDuplicateIndex] = normalized;
+        return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+      }
+
+      return [normalized, ...current].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
     });
     saveSession(normalized);
   }, [saveSession]);
@@ -147,8 +270,75 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (existing) {
         return existing;
       }
+      if (forceNew) {
+        setSessions((current) =>
+          current.filter(
+            (session) =>
+              !(session.programId === program.id && session.dayId === day.id && session.date === dateKey)
+          )
+        );
+        AppStorage.deleteWorkoutSessionsBy(program.id, day.id, dateKey).catch(console.error);
+      }
       const now = Date.now();
-      const exerciseLogs = day.exercises.map(createExerciseLog);
+      const previousSessionsForDay = [...sessions]
+        .filter((session) => session.programId === program.id && session.dayId === day.id && session.date < dateKey)
+        .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+      const latestAttemptSession = previousSessionsForDay[0] ?? null;
+      const latestSuccessfulSession =
+        previousSessionsForDay.find((session) => session.status === 'completed') ?? null;
+
+      const lastAttemptMap = new Map<string, WorkoutExerciseLog>();
+      if (latestAttemptSession) {
+        latestAttemptSession.exerciseLogs.forEach((log) => {
+          lastAttemptMap.set(log.programExerciseId, log);
+        });
+      }
+      const lastSuccessMap = new Map<string, WorkoutExerciseLog>();
+      if (latestSuccessfulSession) {
+        latestSuccessfulSession.exerciseLogs.forEach((log) => {
+          lastSuccessMap.set(log.programExerciseId, log);
+        });
+      }
+      const autoProgressionEnabled = program.settings?.autoProgressionEnabled !== false;
+
+      const resolveTargetsForExercise = (exercise: ProgramExercise): number[] => {
+        const baseTargets = resolveSetTargets(exercise);
+        if (!autoProgressionEnabled) {
+          return baseTargets;
+        }
+        const metricType = exercise.metricType ?? 'weight';
+        if (metricType === 'reps') {
+          const increment = Math.max(0, Math.round((exercise.autoIncrementKg ?? 0)));
+          if (increment > 0) {
+            const successfulLog = lastSuccessMap.get(exercise.id);
+            if (successfulLog && didCompleteExerciseSuccessfully(successfulLog)) {
+              return baseTargets.map((value) => value + increment);
+            }
+          }
+        }
+        return baseTargets;
+      };
+
+      const resolveBaseWeightFor = (exercise: ProgramExercise): number | undefined => {
+        if ((exercise.metricType ?? 'weight') !== 'weight') {
+          return undefined;
+        }
+        const fallbackWeight = normalizeWeight(exercise.weightKg ?? 0, 0);
+        let weight = extractLastActualWeight(lastAttemptMap.get(exercise.id)) ?? fallbackWeight;
+        if (autoProgressionEnabled) {
+          const successfulLog = lastSuccessMap.get(exercise.id);
+          const increment = normalizeIncrement(exercise.autoIncrementKg);
+          if (successfulLog && increment > 0 && didCompleteExerciseSuccessfully(successfulLog)) {
+            const successWeight = extractLastActualWeight(successfulLog) ?? weight;
+            weight = successWeight + increment;
+          }
+        }
+        return weight;
+      };
+
+      const exerciseLogs = day.exercises.map((exercise) =>
+        createExerciseLog(exercise, resolveTargetsForExercise(exercise), resolveBaseWeightFor(exercise))
+      );
       const session: WorkoutSessionLog = {
         id: createId('session'),
         programId: program.id,
@@ -228,6 +418,16 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [sessions]
   );
 
+  const clearSessions = useCallback(() => {
+    setSessions([]);
+    AppStorage.clearWorkoutSessions().catch(console.error);
+  }, []);
+
+  const deleteSessionById = useCallback((sessionId: string) => {
+    setSessions((current) => current.filter((session) => session.id !== sessionId));
+    AppStorage.deleteWorkoutSession(sessionId).catch(console.error);
+  }, []);
+
   const value = useMemo(
     () => ({
       sessions,
@@ -236,8 +436,10 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       completeSession,
       abortSession,
       getSessionFor,
+      clearSessions,
+      deleteSessionById,
     }),
-    [abortSession, completeSession, getSessionFor, sessions, startSession, updateSession]
+    [abortSession, clearSessions, completeSession, deleteSessionById, getSessionFor, sessions, startSession, updateSession]
   );
 
   return <WorkoutLogContext.Provider value={value}>{children}</WorkoutLogContext.Provider>;

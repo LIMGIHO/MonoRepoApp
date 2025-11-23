@@ -5,3 +5,4 @@ packages:
 patchedDependencies:
   '@expo/cli@0.24.22': patches/@expo__cli@0.24.22.patch
   react-native-gesture-handler@2.17.1: patches/react-native-gesture-handler@2.17.1.patch
+  react-native-svg@15.4.0: patches/react-native-svg@15.4.0.patch

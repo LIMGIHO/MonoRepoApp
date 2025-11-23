@@ -92,6 +92,8 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     analytics = null,
     scopes: inputScopes,
     userInfoEndpoint,
+    projectFullNameForProxy: projectFullNameForProxyInput = null,
+    customRedirectUri = null,
   } = options;
 
   const scopes = useMemo(
@@ -138,22 +140,41 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     return undefined;
   }, [sanitizedConfig.androidClientId, sanitizedConfig.iosClientId]);
 
-  const redirectOptions = useMemo<AuthSession.AuthSessionRedirectUriOptions>(() => {
+  const derivedProjectFullName = useMemo(() => {
+    const owner = Constants?.expoConfig?.owner;
+    const slug = Constants?.expoConfig?.slug;
+    if (owner && slug) {
+      return `@${owner}/${slug}`;
+    }
+    return null;
+  }, []);
+
+  const projectNameForProxy = projectFullNameForProxyInput ?? derivedProjectFullName ?? undefined;
+
+  const redirectUri = useMemo(() => {
+    if (customRedirectUri) {
+      return customRedirectUri;
+    }
+    const expoConfig = Constants?.expoConfig;
+    const scheme = expoConfig?.scheme;
+
     const options: AuthSession.AuthSessionRedirectUriOptions = {
       path: 'oauthredirect',
+      native: nativeRedirectUri,
+      scheme: typeof scheme === 'string' ? scheme : undefined,
     };
 
-    if (nativeRedirectUri) {
-      options.native = nativeRedirectUri;
+    if (isExpoGo) {
+      return AuthSession.makeRedirectUri({
+        ...options,
+        // Cast needed because type defs don't yet include these fields
+        ...(projectNameForProxy ? { projectNameForProxy } : {}),
+        useProxy: true,
+      } as AuthSession.AuthSessionRedirectUriOptions & { useProxy: boolean; projectNameForProxy?: string });
     }
 
-    const scheme = Constants?.expoConfig?.scheme;
-    if (scheme && typeof scheme === 'string') {
-      options.scheme = scheme;
-    }
-
-    return options;
-  }, [nativeRedirectUri]);
+    return AuthSession.makeRedirectUri(options);
+  }, [customRedirectUri, isExpoGo, nativeRedirectUri, projectNameForProxy]);
 
   const loginHint = useMemo(() => {
     if (!rememberedEmail) {
@@ -172,6 +193,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         androidClientId: sanitizedConfig.androidClientId,
         webClientId: sanitizedConfig.webClientId,
         scopes,
+        redirectUri,
         loginHint,
         extraParams: {
           access_type: 'offline',
@@ -195,10 +217,11 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
       sanitizedConfig.iosClientId,
       sanitizedConfig.webClientId,
       scopes,
+      redirectUri,
     ]
   );
 
-  const [request, _response, promptAsync] = Google.useAuthRequest(googleRequestConfig, redirectOptions);
+  const [request, _response, promptAsync] = Google.useAuthRequest(googleRequestConfig);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<GoogleAuthError | null>(null);

@@ -1,0 +1,423 @@
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useAuthContext } from '../../../application/contexts/AuthContext';
+import { useProgramContext } from '../../../application/contexts/ProgramContext';
+import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
+import type { ProgramDay, ProgramExercise, WorkoutProgram } from '../../../domain/entities/program';
+import { createId } from '../../../utils/id';
+import type { AppTabParamList, RootStackParamList } from '../../navigation/types';
+import { HeroCard } from './components/HeroCard';
+import { ProgramListHeader } from './components/ProgramListHeader';
+import { ProgramListEmptyState } from './components/ProgramListEmptyState';
+import { ProgramCardList } from './components/ProgramCardList';
+import { LogPickerModal } from './components/LogPickerModal';
+import defaultProgramTemplate from '../../../../backups/3-split-endurance-program.json';
+
+type HomeScreenNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<AppTabParamList, 'Home'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
+
+const getTodayKey = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const resolveDefaultProgramTemplate = (): WorkoutProgram => {
+  const moduleValue = defaultProgramTemplate as WorkoutProgram & { default?: WorkoutProgram };
+  return moduleValue?.default ?? moduleValue;
+};
+
+const cloneExercise = (exercise: ProgramExercise): ProgramExercise => ({
+  ...exercise,
+  id: createId('exercise'),
+  customId: exercise.customId ? createId('custom') : exercise.customId,
+  referenceResources: exercise.referenceResources.map((ref) => ({ ...ref, id: createId('ref') })),
+});
+
+const cloneDay = (day: ProgramDay, order: number): ProgramDay => ({
+  ...day,
+  id: createId('day'),
+  order,
+  exercises: day.exercises.map(cloneExercise),
+});
+
+export const ProgramListScreen: React.FC = () => {
+  const navigation = useNavigation<HomeScreenNavigation>();
+  const { programs, removeProgram, createProgram } = useProgramContext();
+  const { sessions, completeSession } = useWorkoutLogContext();
+  const { user, signOut } = useAuthContext();
+  const [logPickerVisible, setLogPickerVisible] = useState(false);
+  const isGuest = __DEV__ ? false : user?.provider === 'guest';
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <HeroHeaderLogout onPress={signOut} />
+      ),
+    });
+  }, [navigation, signOut]);
+
+  const sortedPrograms = useMemo(
+    () => [...programs].sort((a, b) => b.updatedAt - a.updatedAt),
+    [programs]
+  );
+
+  const handleCreate = useCallback(() => {
+    if (isGuest) {
+      Alert.alert('로그인이 필요해요', '게스트 모드에서는 프로그램을 만들 수 없어요.');
+      return;
+    }
+    navigation.navigate('ProgramEditor', {});
+  }, [isGuest, navigation]);
+
+  const handleOpenProgram = useCallback(
+    (program: WorkoutProgram) => {
+      try {
+        console.log('[ProgramList] Selected program backup', JSON.stringify(program, null, 2));
+      } catch (error) {
+        console.warn('[ProgramList] Failed to stringify program for logging', error);
+      }
+      navigation.navigate('ProgramEditor', { programId: program.id });
+    },
+    [navigation]
+  );
+
+  const cloneDefaultProgramFromBackup = useCallback((): WorkoutProgram => {
+    const timestamp = Date.now();
+    const template = JSON.parse(JSON.stringify(resolveDefaultProgramTemplate())) as WorkoutProgram;
+    const cloned: WorkoutProgram = {
+      ...template,
+      id: `${template.id}-${timestamp}`,
+      name: `${template.name} (복제 ${new Date(timestamp).toLocaleDateString()})`,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    createProgram(cloned);
+    return cloned;
+  }, [createProgram]);
+
+  const handleCloneBackupProgram = useCallback(() => {
+    try {
+      cloneDefaultProgramFromBackup();
+    } catch {
+      Alert.alert('백업 불러오기 실패', '내장된 프로그램을 불러오지 못했어요.');
+    }
+  }, [cloneDefaultProgramFromBackup]);
+
+  const handleRemove = useCallback(
+    (programId: string) => {
+      removeProgram(programId);
+    },
+    [removeProgram]
+  );
+
+  const handleDuplicate = useCallback(
+    (program: WorkoutProgram) => {
+      const duplicated = createProgram({
+        name: `${program.name} 복사`,
+        splitCount: program.splitCount,
+        days: program.days.map((day, index) => cloneDay(day, index)),
+        settings: program.settings,
+      });
+      navigation.navigate('ProgramEditor', { programId: duplicated.id });
+    },
+    [createProgram, navigation]
+  );
+
+  const formatDateForDisplay = useCallback((dateKey: string) => {
+    const date = new Date(`${dateKey}T00:00:00`);
+    return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const recentSession = sessions[0] ?? null;
+  const recentProgram = useMemo(
+    () => (recentSession ? programs.find((program) => program.id === recentSession.programId) ?? null : null),
+    [programs, recentSession]
+  );
+  const recentProgramDays = useMemo(
+    () => (recentProgram ? [...recentProgram.days].sort((a, b) => a.order - b.order) : []),
+    [recentProgram]
+  );
+  const recentDay = useMemo(() => {
+    if (!recentSession) {
+      return null;
+    }
+    return recentProgramDays.find((day) => day.id === recentSession.dayId) ?? null;
+  }, [recentProgramDays, recentSession]);
+  const todayKey = useMemo(() => getTodayKey(), []);
+
+  const sortedSessionsForProgram = useMemo(() => {
+    if (!recentProgram) {
+      return [];
+    }
+    return [...sessions.filter((session) => session.programId === recentProgram.id)].sort(
+      (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)
+    );
+  }, [recentProgram, sessions]);
+
+  const todaySessions = useMemo(
+    () => sortedSessionsForProgram.filter((session) => session.date === todayKey),
+    [sortedSessionsForProgram, todayKey]
+  );
+  const todayInProgressSession = useMemo(
+    () => todaySessions.find((session) => session.status === 'in-progress') ?? null,
+    [todaySessions]
+  );
+  const todayCompletedSession = useMemo(
+    () => todaySessions.find((session) => session.status === 'completed') ?? null,
+    [todaySessions]
+  );
+
+  const pendingPastSession = useMemo(
+    () =>
+      sortedSessionsForProgram.find((session) => session.status === 'in-progress' && session.date !== todayKey) ?? null,
+    [sortedSessionsForProgram, todayKey]
+  );
+
+  const latestCompletedSession = useMemo(
+    () => sortedSessionsForProgram.find((session) => session.status === 'completed') ?? null,
+    [sortedSessionsForProgram]
+  );
+
+  const getFirstDayId = useCallback((program?: WorkoutProgram) => {
+    if (!program || program.days.length === 0) {
+      return undefined;
+    }
+    const ordered = [...program.days].sort((a, b) => a.order - b.order);
+    return ordered[0]?.id;
+  }, []);
+
+  const getNextDayId = useCallback((program: WorkoutProgram, currentDayId?: string) => {
+    const ordered = [...program.days].sort((a, b) => a.order - b.order);
+    if (!currentDayId) {
+      return ordered[0]?.id;
+    }
+    const index = ordered.findIndex((day) => day.id === currentDayId);
+    if (index === -1) {
+      return ordered[0]?.id;
+    }
+    return ordered[(index + 1) % ordered.length]?.id;
+  }, []);
+
+  const resolveNextDayId = useCallback(
+    (programId: string, currentDayId?: string) => {
+      const targetProgram = programs.find((program) => program.id === programId);
+      if (!targetProgram) {
+        return currentDayId;
+      }
+      return getNextDayId(targetProgram, currentDayId) ?? currentDayId;
+    },
+    [getNextDayId, programs]
+  );
+
+  const recommendedNextDay = useMemo(() => {
+    if (!recentProgram || recentProgramDays.length === 0) {
+      return null;
+    }
+    if (latestCompletedSession) {
+      const nextId = resolveNextDayId(recentProgram.id, latestCompletedSession.dayId);
+      return recentProgramDays.find((day) => day.id === nextId) ?? recentProgramDays[0];
+    }
+    if (!recentDay) {
+      return recentProgramDays[0];
+    }
+    const currentIndex = recentProgramDays.findIndex((day) => day.id === recentDay.id);
+    if (currentIndex === -1) {
+      return recentProgramDays[0];
+    }
+    const nextIndex = (currentIndex + 1) % recentProgramDays.length;
+    return recentProgramDays[nextIndex];
+  }, [resolveNextDayId, latestCompletedSession, recentDay, recentProgram, recentProgramDays]);
+
+  const recentWorkoutName = recentSession?.programName ?? '아직 운동 기록이 없어요';
+  const recentDayDescriptor = recentDay
+    ? `${recentDay.order + 1}일차 · ${recentDay.title}`
+    : recentSession
+      ? '분할 정보를 불러올 수 없어요'
+      : '루틴을 시작해보세요';
+  const recentDateLabel = recentSession ? formatDateForDisplay(recentSession.date) : '첫 운동을 기록해보세요';
+  const nextDayDescriptor =
+    recommendedNextDay && recentProgram
+      ? `${recommendedNextDay.order + 1}일차 · ${recommendedNextDay.title}`
+      : recentProgram
+        ? '분할 정보를 설정해주세요'
+        : '새 운동을 만들어보세요';
+
+  const handleOpenWorkoutLog = useCallback(
+    (programId?: string, dayId?: string, options?: { autoStart?: boolean; date?: string }) => {
+      setLogPickerVisible(false);
+      navigation.navigate('WorkoutLog', { programId, dayId, date: options?.date, autoStart: options?.autoStart });
+    },
+    [navigation]
+  );
+
+  const handleOpenLogPicker = useCallback(() => {
+    if (recentProgram) {
+      if (todayInProgressSession) {
+        handleOpenWorkoutLog(todayInProgressSession.programId, todayInProgressSession.dayId, { date: todayKey });
+        return;
+      }
+      if (todayCompletedSession) {
+        handleOpenWorkoutLog(todayCompletedSession.programId, todayCompletedSession.dayId, { date: todayKey });
+        return;
+      }
+      if (pendingPastSession) {
+        const pendingDayId = pendingPastSession.dayId;
+        Alert.alert(
+          '이전 세션이 완료되지 않았어요',
+          '해당 분할을 마무리하거나 다음 분할로 넘어갈 수 있어요.',
+          [
+            { text: '취소', style: 'cancel' },
+            {
+              text: '같은 분할 계속',
+              onPress: () =>
+                handleOpenWorkoutLog(pendingPastSession.programId, pendingDayId, { date: pendingPastSession.date }),
+            },
+            {
+              text: '기록 완료 후 다음 분할',
+              onPress: () => {
+                completeSession(pendingPastSession.id);
+                const nextTarget = resolveNextDayId(pendingPastSession.programId, pendingDayId) ?? pendingDayId;
+                handleOpenWorkoutLog(pendingPastSession.programId, nextTarget, { autoStart: true, date: todayKey });
+              },
+            },
+          ]
+        );
+        return;
+      }
+    }
+    if (recentSession && recentProgram) {
+      const fallbackDayId = recentDay?.id ?? recentSession.dayId ?? getFirstDayId(recentProgram);
+      const goToDay = (dayId?: string, autoStart?: boolean, dateOverride?: string) =>
+        handleOpenWorkoutLog(recentSession.programId, dayId, {
+          autoStart,
+          date: dateOverride ?? todayKey,
+        });
+      if (recentSession.status !== 'completed' && recentSession.date !== todayKey) {
+        Alert.alert(
+          '이전 세션이 완료되지 않았어요',
+          '해당 분할을 그대로 이어서 진행할까요, 아니면 완료 처리 후 다음 분할로 넘어갈까요?',
+          [
+            { text: '취소', style: 'cancel' },
+            {
+              text: '같은 분할 계속',
+              onPress: () => goToDay(fallbackDayId, false, recentSession.date),
+            },
+            {
+              text: '기록 완료 후 다음 분할',
+              onPress: () => {
+                completeSession(recentSession.id);
+                const nextTarget = resolveNextDayId(recentSession.programId, fallbackDayId) ?? fallbackDayId;
+                goToDay(nextTarget, true);
+              },
+            },
+          ]
+        );
+        return;
+      }
+      const targetDayId =
+        recentSession.status === 'completed'
+          ? resolveNextDayId(recentSession.programId, fallbackDayId) ?? fallbackDayId
+          : fallbackDayId;
+      const targetDate = recentSession.status === 'completed' ? todayKey : recentSession.date;
+      goToDay(targetDayId, recentSession.status === 'completed', targetDate);
+      return;
+    }
+    if (sortedPrograms.length === 1) {
+      const soloProgram = sortedPrograms[0];
+      handleOpenWorkoutLog(soloProgram.id, getFirstDayId(soloProgram));
+      return;
+    }
+    setLogPickerVisible(true);
+  }, [
+    completeSession,
+    getFirstDayId,
+    handleOpenWorkoutLog,
+    pendingPastSession,
+    recentProgram,
+    recentSession,
+    recentDay,
+    todayInProgressSession,
+    todayCompletedSession,
+    resolveNextDayId,
+    todayKey,
+    sortedPrograms,
+  ]);
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+      <HeroCard
+        userName={user?.name}
+        recentWorkoutName={recentWorkoutName}
+        recentDayDescriptor={recentDayDescriptor}
+        recentDateLabel={recentDateLabel}
+        nextDayDescriptor={nextDayDescriptor}
+        onStart={handleOpenLogPicker}
+      />
+
+      <ProgramListHeader
+        onCloneBackup={handleCloneBackupProgram}
+        onCreate={handleCreate}
+        isGuest={isGuest}
+      />
+
+      {sortedPrograms.length === 0 ? (
+        <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />
+      ) : (
+        <ProgramCardList
+          programs={sortedPrograms}
+          onOpenProgram={handleOpenProgram}
+          onDuplicate={handleDuplicate}
+          onDelete={handleRemove}
+          onLog={handleOpenWorkoutLog}
+        />
+      )}
+
+      <LogPickerModal
+        visible={logPickerVisible}
+        programs={sortedPrograms}
+        onSelectProgram={(programId) => handleOpenWorkoutLog(programId)}
+        onRequestClose={() => setLogPickerVisible(false)}
+      />
+    </SafeAreaView>
+  );
+};
+
+const HeroHeaderLogout = ({ onPress }: { onPress: () => void }) => (
+  <Pressable style={styles.headerLogoutButton} onPress={onPress}>
+    <Text style={styles.headerLogoutText}>로그아웃</Text>
+  </Pressable>
+);
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#050607',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  headerLogoutButton: {
+    marginRight: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#0F172A',
+  },
+  headerLogoutText: {
+    color: '#E2E8F0',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+});

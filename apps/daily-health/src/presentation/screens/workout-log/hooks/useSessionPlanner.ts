@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import type { ProgramDay, WorkoutProgram } from '../../../../domain/entities/program';
+import type { WorkoutSessionLog } from '../../../../domain/entities/workoutLog';
+import { getTodayKey } from '../utils/helpers';
+
+type Params = {
+  programs: WorkoutProgram[];
+  sessions: WorkoutSessionLog[];
+  routeProgramId?: string | null;
+  routeDayId?: string | null;
+  routeDate?: string | null;
+};
+
+type ManualOverride = { date: string; dayId: string } | null;
+
+export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDayId, routeDate }: Params) => {
+  const todayKey = useMemo(() => getTodayKey(), []);
+  const [selectedProgramId, setSelectedProgramId] = useState<string | null>(() => routeProgramId ?? programs[0]?.id ?? null);
+  const [selectedDayIdState, setSelectedDayIdState] = useState<string | null>(() => routeDayId ?? null);
+  const [selectedDateState, setSelectedDateState] = useState<string>(() => routeDate ?? todayKey);
+  const manualOverrideRef = useRef<ManualOverride>(routeDayId ? { date: routeDate ?? todayKey, dayId: routeDayId } : null);
+  const dateLockedRef = useRef<boolean>(Boolean(routeDate));
+
+  useEffect(() => {
+    if (programs.length === 0) {
+      setSelectedProgramId(null);
+      return;
+    }
+    if (!selectedProgramId || !programs.some((program) => program.id === selectedProgramId)) {
+      setSelectedProgramId(programs[0].id);
+    }
+  }, [programs, selectedProgramId]);
+
+  useEffect(() => {
+    if (routeProgramId) {
+      setSelectedProgramId(routeProgramId);
+    }
+  }, [routeProgramId]);
+
+  useEffect(() => {
+    if (routeDayId) {
+      manualOverrideRef.current = { date: routeDate ?? selectedDateState, dayId: routeDayId };
+      setSelectedDayIdState(routeDayId);
+    } else if (manualOverrideRef.current && manualOverrideRef.current.date === (routeDate ?? selectedDateState)) {
+      manualOverrideRef.current = null;
+    }
+  }, [routeDayId, routeDate, selectedDateState]);
+
+  useEffect(() => {
+    if (routeDate) {
+      dateLockedRef.current = true;
+      setSelectedDateState(routeDate);
+    }
+  }, [routeDate]);
+
+  const selectedProgram = useMemo(
+    () => (selectedProgramId ? programs.find((program) => program.id === selectedProgramId) ?? null : null),
+    [programs, selectedProgramId]
+  );
+
+  const orderedDays = useMemo<ProgramDay[]>(
+    () => (selectedProgram ? [...selectedProgram.days].sort((a, b) => a.order - b.order) : []),
+    [selectedProgram]
+  );
+
+  const selectedDay = useMemo(() => {
+    if (!selectedDayIdState) {
+      return null;
+    }
+    return orderedDays.find((day) => day.id === selectedDayIdState) ?? null;
+  }, [orderedDays, selectedDayIdState]);
+
+  const sessionsForProgram = useMemo(() => {
+    if (!selectedProgram) {
+      return [] as WorkoutSessionLog[];
+    }
+    return [...sessions.filter((session) => session.programId === selectedProgram.id)].sort(
+      (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)
+    );
+  }, [selectedProgram, sessions]);
+
+  const sessionForSelectedDate = useMemo(
+    () => sessionsForProgram.find((session) => session.date === selectedDateState) ?? null,
+    [selectedDateState, sessionsForProgram]
+  );
+
+  const todaySessions = useMemo(
+    () => sessionsForProgram.filter((session) => session.date === todayKey),
+    [sessionsForProgram, todayKey]
+  );
+  const todayInProgressSession = useMemo(
+    () => todaySessions.find((session) => session.status === 'in-progress') ?? null,
+    [todaySessions]
+  );
+  const todayCompletedSession = useMemo(
+    () => todaySessions.find((session) => session.status === 'completed') ?? null,
+    [todaySessions]
+  );
+  const latestCompletedSession = useMemo(
+    () => sessionsForProgram.find((session) => session.status === 'completed') ?? null,
+    [sessionsForProgram]
+  );
+  const pendingPastSession = useMemo(() => {
+    const candidate =
+      sessionsForProgram.find((session) => session.status === 'in-progress' && session.date !== todayKey) ?? null;
+    if (!candidate) {
+      return null;
+    }
+    if (latestCompletedSession && candidate.date < latestCompletedSession.date) {
+      return null;
+    }
+    if (
+      latestCompletedSession &&
+      candidate.date === latestCompletedSession.date &&
+      (candidate.startedAt ?? 0) < (latestCompletedSession.endedAt ?? latestCompletedSession.startedAt ?? 0)
+    ) {
+      return null;
+    }
+    return candidate;
+  }, [latestCompletedSession, sessionsForProgram, todayKey]);
+
+  const latestSessionOnOrBeforeDate = useMemo(() => {
+    const candidates = sessionsForProgram
+      .filter((session) => session.date <= selectedDateState)
+      .sort((a, b) => {
+        if (a.date === b.date) {
+          return (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0);
+        }
+        return a.date < b.date ? 1 : -1;
+      });
+    return candidates[0] ?? null;
+  }, [selectedDateState, sessionsForProgram]);
+
+  const resolveNextDayId = useCallback((program: WorkoutProgram, currentDayId?: string) => {
+    const ordered = [...program.days].sort((a, b) => a.order - b.order);
+    if (!currentDayId) {
+      return ordered[0]?.id ?? null;
+    }
+    const index = ordered.findIndex((day) => day.id === currentDayId);
+    if (index === -1) {
+      return ordered[0]?.id ?? null;
+    }
+    return ordered[(index + 1) % ordered.length]?.id ?? null;
+  }, []);
+
+  useEffect(() => {
+    if (!selectedProgram) {
+      if (selectedDayIdState !== null) {
+        setSelectedDayIdState(null);
+      }
+      manualOverrideRef.current = null;
+      return;
+    }
+    if (!orderedDays.length) {
+      setSelectedDayIdState(null);
+      manualOverrideRef.current = null;
+      return;
+    }
+
+    if (manualOverrideRef.current && manualOverrideRef.current.date !== selectedDateState) {
+      manualOverrideRef.current = null;
+    }
+
+    const manualOverride = manualOverrideRef.current;
+    if (manualOverride) {
+      const exists = orderedDays.some((day) => day.id === manualOverride.dayId);
+      if (exists && manualOverride.dayId !== selectedDayIdState) {
+        setSelectedDayIdState(manualOverride.dayId);
+      }
+      return;
+    }
+
+    if (sessionForSelectedDate) {
+      if (sessionForSelectedDate.dayId !== selectedDayIdState) {
+        setSelectedDayIdState(sessionForSelectedDate.dayId);
+      }
+      return;
+    }
+
+    const referenceSession =
+      latestSessionOnOrBeforeDate && latestSessionOnOrBeforeDate.programId === selectedProgram.id
+        ? latestSessionOnOrBeforeDate
+        : latestCompletedSession && latestCompletedSession.programId === selectedProgram.id
+          ? latestCompletedSession
+          : null;
+
+    const nextDayId =
+      (referenceSession ? resolveNextDayId(selectedProgram, referenceSession.dayId) : orderedDays[0]?.id) ?? null;
+
+    if (nextDayId && nextDayId !== selectedDayIdState) {
+      setSelectedDayIdState(nextDayId);
+    }
+  }, [
+    latestSessionOnOrBeforeDate,
+    latestCompletedSession,
+    orderedDays,
+    resolveNextDayId,
+    selectedDateState,
+    selectedDayIdState,
+    selectedProgram,
+    sessionForSelectedDate,
+  ]);
+
+  useEffect(() => {
+    if (dateLockedRef.current) {
+      return;
+    }
+    const todayActive = todayInProgressSession ?? todayCompletedSession;
+    if (todayActive && todayActive.programId === selectedProgram?.id) {
+      if (selectedDateState !== todayKey) {
+        setSelectedDateState(todayKey);
+      }
+    } else if (!selectedDateState) {
+      setSelectedDateState(todayKey);
+    }
+  }, [selectedDateState, selectedProgram?.id, todayCompletedSession, todayInProgressSession, todayKey]);
+
+  const selectDay = useCallback(
+    (dayId: string | null) => {
+      if (dayId) {
+        manualOverrideRef.current = { date: selectedDateState, dayId };
+      } else {
+        manualOverrideRef.current = null;
+      }
+      setSelectedDayIdState(dayId);
+    },
+    [selectedDateState]
+  );
+
+  const setDate = useCallback((date: string) => {
+    dateLockedRef.current = true;
+    if (manualOverrideRef.current && manualOverrideRef.current.date !== date) {
+      manualOverrideRef.current = null;
+    }
+    setSelectedDateState(date);
+  }, []);
+
+  const selectProgram = useCallback((programId: string | null) => {
+    manualOverrideRef.current = null;
+    setSelectedProgramId(programId);
+  }, []);
+
+  return {
+    todayKey,
+    selectedProgramId,
+    setSelectedProgramId: selectProgram,
+    selectedProgram,
+    orderedDays,
+    selectedDayId: selectedDayIdState,
+    setSelectedDayId: selectDay,
+    selectedDate: selectedDateState,
+    setSelectedDate: setDate,
+    todayInProgressSession,
+    todayCompletedSession,
+    pendingPastSession,
+    latestCompletedSession,
+    sessionForSelectedDate,
+    selectedDay,
+    resolveNextDayId,
+  } as const;
+};
+
+export type UseSessionPlannerReturn = ReturnType<typeof useSessionPlanner>;

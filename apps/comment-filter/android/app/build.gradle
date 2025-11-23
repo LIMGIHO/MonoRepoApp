@@ -110,7 +110,7 @@ android {
                 keyPassword MYAPP_UPLOAD_KEY_PASSWORD
             }
         }
-    }ㄷ
+    }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug

@@ -1,6 +1,13 @@
+export type AppTabParamList = {
+  Home: undefined;
+  History: undefined;
+  Analysis: undefined;
+  Community: undefined;
+};
+
 export type RootStackParamList = {
   Login: undefined;
-  Programs: undefined;
+  MainTabs: undefined;
   ProgramEditor: {
     programId?: string;
   };
@@ -10,5 +17,6 @@ export type RootStackParamList = {
     programId?: string;
     dayId?: string;
     date?: string;
+    autoStart?: boolean;
   };
 };

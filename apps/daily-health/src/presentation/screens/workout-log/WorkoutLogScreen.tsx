@@ -1,0 +1,1572 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+  UIManager,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
+import { useProgramContext } from '../../../application/contexts/ProgramContext';
+import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
+import type { ProgramDay } from '../../../domain/entities/program';
+import type {
+  PerceivedIntensity,
+  WorkoutExerciseLog,
+  WorkoutSessionLog,
+  WorkoutSetLog,
+} from '../../../domain/entities/workoutLog';
+import { RootStackParamList } from '../../navigation/types';
+import { createId } from '../../../utils/id';
+import DateSelector from './components/DateSelector';
+import { ExerciseLogCard } from './components/ExerciseLogCard';
+import IntensitySelector from './components/IntensitySelector';
+import RestTimerDock from './components/RestTimerDock';
+import SessionStats from './components/SessionStats';
+import DayPickerModal from './modals/DayPickerModal';
+import ProgramPickerModal from './modals/ProgramPickerModal';
+import SetAdjustModal from './modals/SetAdjustModal';
+import { useRestTimer } from './hooks/useRestTimer';
+import { useSessionPlanner } from './hooks/useSessionPlanner';
+import styles from './styles';
+import { DEFAULT_WEIGHT_INCREMENT, INTENSITY_LABELS } from './utils/constants';
+import { clamp, makeSetKey, formatDisplayDate, formatCountdown } from './utils/helpers';
+import type { EditingSetState, SetCircleLayout } from './types';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
+const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
+
+type NextTarget = { exerciseId: string; setId: string } | null;
+type ActiveTimeSetState = {
+  exerciseId: string;
+  setId: string;
+  exerciseName: string;
+  remaining: number;
+  duration: number;
+};
+
+const CHIP_OPTIONS = {
+  sets: [1, 2, 3, 4, 5],
+  reps: [8, 10, 12, 15],
+  weight: [0, 10, 20, 30, 40],
+};
+
+const computeSetCircleLayout = (windowWidth: number): SetCircleLayout => {
+  const columns = 5;
+  const gap = 8;
+  const totalHorizontalPadding = (16 + 16) * 2;
+  const usableWidth = windowWidth - totalHorizontalPadding;
+  const approximateSize = (usableWidth - gap * (columns - 1)) / columns;
+  const circleSize = Math.max(42, Math.min(approximateSize, 64));
+  return { columns, gap, circleSize };
+};
+
+const WorkoutSessionSummary = ({
+  session,
+  onUndoCompletion,
+  onResetSession,
+}: {
+  session: WorkoutSessionLog;
+  onUndoCompletion: () => void;
+  onResetSession?: () => void;
+}) => (
+  <View style={styles.section}>
+    <Text style={styles.sectionLabel}>세션 상태</Text>
+    <View style={styles.sessionStatusRow}>
+      <View style={styles.sessionStatusLeft}>
+        <View
+          style={[
+            styles.sessionStatusBadge,
+            session.status === 'completed' && styles.sessionStatusCompleted,
+            session.status === 'aborted' && styles.sessionStatusAborted,
+          ]}
+        >
+          <Text style={styles.sessionStatusText}>
+            {session.status === 'completed' && '완료된 세션'}
+            {session.status === 'aborted' && '중단된 세션'}
+            {session.status === 'in-progress' && '진행 중'}
+          </Text>
+        </View>
+        {session.status === 'completed' && session.perceivedIntensity ? (
+          <View style={styles.sessionIntensityBadge}>
+            <Text style={styles.sessionIntensityLabel}>오늘 강도</Text>
+            <Text style={styles.sessionIntensityValue}>{INTENSITY_LABELS[session.perceivedIntensity]}</Text>
+          </View>
+        ) : null}
+      </View>
+      {session.status === 'completed' ? (
+        <Pressable style={styles.undoButton} onPress={onUndoCompletion}>
+          <Text style={styles.undoButtonText}>완료 취소</Text>
+        </Pressable>
+      ) : null}
+      {onResetSession ? (
+        <Pressable style={styles.resetSessionButton} onPress={onResetSession}>
+          <Text style={styles.resetSessionText}>세트 다시 불러오기</Text>
+        </Pressable>
+      ) : null}
+    </View>
+    <SessionStats session={session} />
+    <View style={styles.statSummaryRow}>
+      <View style={styles.statSummaryCard}>
+        <Text style={styles.statSummaryLabel}>총 볼륨</Text>
+        <Text style={styles.statSummaryValue}>{session.stats.totalVolumeKg.toFixed(1)}kg</Text>
+      </View>
+      <View style={styles.statSummaryCard}>
+        <Text style={styles.statSummaryLabel}>완료 세트</Text>
+        <Text style={styles.statSummaryValue}>
+          {session.stats.completedSets}/{session.stats.totalSets}
+        </Text>
+      </View>
+    </View>
+    <Text style={styles.sessionHelperText}>
+      {session.status === 'in-progress'
+        ? '오른쪽 아래 ▶ 버튼으로 다음 세트를 빠르게 완료하세요.'
+        : '강도 기록과 메모로 오늘 세션을 정리해보세요.'}
+    </Text>
+  </View>
+);
+
+export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { programs } = useProgramContext();
+  const { sessions, startSession, updateSession, completeSession, abortSession, getSessionFor, deleteSessionById } =
+    useWorkoutLogContext();
+  const routeProgramId = route.params?.programId ?? null;
+  const routeDayId = route.params?.dayId ?? null;
+  const routeDate = route.params?.date ?? null;
+  const {
+    todayKey,
+    selectedProgramId,
+    setSelectedProgramId,
+    selectedProgram,
+    orderedDays,
+    selectedDayId,
+    setSelectedDayId,
+    selectedDay,
+    selectedDate,
+    setSelectedDate,
+    todayInProgressSession,
+    todayCompletedSession,
+    pendingPastSession,
+    latestCompletedSession,
+    resolveNextDayId,
+    sessionForSelectedDate,
+  } = useSessionPlanner({
+    programs,
+    sessions,
+    routeProgramId,
+    routeDayId,
+    routeDate,
+  });
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const setCircleLayout = useMemo<SetCircleLayout>(
+    () => ({
+      columns: 5,
+      gap: 4,
+      circleSize: Math.max(40, Math.min((windowWidth - 64) / 7, 48)),
+    }),
+    [windowWidth]
+  );
+
+  const allExerciseNames = useMemo(() => {
+    const names = new Set<string>();
+    programs.forEach((p) => p.days.forEach((d) => d.exercises.forEach((e) => names.add(e.name))));
+    return Array.from(names).sort();
+  }, [programs]);
+
+  const scrollRef = useRef<ScrollView | null>(null);
+  const setRefs = useRef<Record<string, View | null>>({});
+  const [isStarting, setIsStarting] = useState(false);
+  const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(false);
+  const [editingSet, setEditingSet] = useState<EditingSetState>(null);
+  const [selectedIntensity, setSelectedIntensity] = useState<PerceivedIntensity | null>(null);
+  const [programPickerVisible, setProgramPickerVisible] = useState(false);
+  const [dayPickerVisible, setDayPickerVisible] = useState(false);
+  const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
+  const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration);
+  const initialFabY = Math.max(120, windowHeight - 200);
+  const [fabPosition, setFabPosition] = useState(() => ({ x: 24, y: initialFabY }));
+  const fabDragStartRef = useRef({ x: 24, y: initialFabY });
+  const fabIsDraggingRef = useRef(false);
+  const fabInitializedRef = useRef(false);
+  const completionPromptShownRef = useRef(false);
+  const pendingPromptShownRef = useRef<string | null>(null);
+  const mismatchPromptShownRef = useRef(false);
+  const warmupUsedSessionsRef = useRef<Record<string, boolean>>({});
+  const lastSelectedSetRef = useRef<NextTarget>(null);
+  const [addExerciseVisible, setAddExerciseVisible] = useState(false);
+  const [newExerciseName, setNewExerciseName] = useState('');
+  const [newExerciseSets, setNewExerciseSets] = useState(3);
+  const [newExerciseReps, setNewExerciseReps] = useState(10);
+  const [newExerciseWeight, setNewExerciseWeight] = useState(0);
+  const [activeTimeSet, setActiveTimeSet] = useState<ActiveTimeSetState | null>(null);
+  const timeSetIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (!activeTimeSet) {
+      if (timeSetIntervalRef.current) {
+        clearInterval(timeSetIntervalRef.current);
+        timeSetIntervalRef.current = null;
+      }
+      return;
+    }
+    if (timeSetIntervalRef.current) {
+      clearInterval(timeSetIntervalRef.current);
+    }
+    timeSetIntervalRef.current = setInterval(() => {
+      setActiveTimeSet((prev) => {
+        if (!prev) {
+          return null;
+        }
+        return { ...prev, remaining: Math.max(0, prev.remaining - 1) };
+      });
+    }, 1000);
+    return () => {
+      if (timeSetIntervalRef.current) {
+        clearInterval(timeSetIntervalRef.current);
+        timeSetIntervalRef.current = null;
+      }
+    };
+  }, [activeTimeSet?.exerciseId, activeTimeSet?.setId]);
+
+  const activeSession = useMemo(() => {
+    if (!selectedProgram || !selectedDayId) {
+      return undefined;
+    }
+    return getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
+  }, [getSessionFor, selectedDate, selectedDayId, selectedProgram]);
+  const sessionId = activeSession?.id ?? null;
+
+  useEffect(() => {
+    lastSelectedSetRef.current = null;
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'in-progress') {
+      setActiveTimeSet(null);
+    }
+  }, [activeSession?.id, activeSession?.status]);
+
+  const hasPendingSets = useMemo(() => {
+    if (!activeSession) {
+      return false;
+    }
+    return activeSession.exerciseLogs.some((exercise) => exercise.setLogs.some((set) => set.status !== 'completed'));
+  }, [activeSession]);
+
+  const sessionMatchesProgram = useMemo(() => {
+    if (!activeSession || !selectedDay) {
+      return true;
+    }
+    return selectedDay.exercises.every((exercise) => {
+      const log = activeSession.exerciseLogs.find((item) => item.programExerciseId === exercise.id);
+      if (!log) {
+        return false;
+      }
+      return log.setLogs.length === exercise.sets;
+    });
+  }, [activeSession, selectedDay]);
+
+  const orderedSelectedProgramDays = orderedDays;
+  const oneHandSettings = selectedProgram?.settings.oneHand ?? null;
+  const oneHandEnabled = oneHandSettings?.enabled ?? false;
+  const preferLeftHand = oneHandEnabled && oneHandSettings?.primaryHand === 'left';
+  const lastHandSideRef = useRef<'left' | 'right'>(preferLeftHand ? 'left' : 'right');
+
+  const registerSetRef = useCallback((key: string, node: View | null) => {
+    if (node) {
+      setRefs.current[key] = node;
+    } else {
+      delete setRefs.current[key];
+    }
+  }, []);
+
+  const scrollToSetKey = useCallback((key: string) => {
+    const scrollView = scrollRef.current;
+    const target = setRefs.current[key];
+    if (!scrollView || !target) {
+      return;
+    }
+    const targetHandle = findNodeHandle(target);
+    const innerRef: any = (scrollView as unknown as { getInnerViewRef?: () => unknown })?.getInnerViewRef?.() ?? null;
+    const scrollInnerHandle = (innerRef ? findNodeHandle(innerRef) : findNodeHandle(scrollView)) ?? null;
+    if (!targetHandle || !scrollInnerHandle) {
+      return;
+    }
+    UIManager.measureLayout(
+      targetHandle,
+      scrollInnerHandle,
+      () => { },
+      (_x, y) => {
+        scrollView.scrollTo({ y: Math.max(0, y - 140), animated: true });
+      }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!fabInitializedRef.current || lastHandSideRef.current !== (preferLeftHand ? 'left' : 'right')) {
+      const initialX = preferLeftHand ? 24 : Math.max(24, windowWidth - 88);
+      const initialY = Math.max(120, windowHeight - 200);
+      setFabPosition({ x: initialX, y: initialY });
+      fabDragStartRef.current = { x: initialX, y: initialY };
+      fabInitializedRef.current = true;
+      lastHandSideRef.current = preferLeftHand ? 'left' : 'right';
+    }
+  }, [preferLeftHand, windowHeight, windowWidth]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title:
+        selectedProgram && selectedDay
+          ? `${selectedProgram.name} · ${selectedDay.title}`
+          : selectedProgram
+            ? selectedProgram.name
+            : '운동 기록',
+      headerRight: () =>
+        programs.length > 0 ? (
+          <Pressable style={styles.headerProgramButton} onPress={() => setProgramPickerVisible(true)}>
+            <Text style={styles.headerProgramButtonText}>운동 변경</Text>
+          </Pressable>
+        ) : null,
+    });
+  }, [navigation, programs.length, selectedDay?.title, selectedProgram?.name]);
+
+  useEffect(() => {
+    if (programs.length === 0) {
+      setProgramPickerVisible(false);
+      setDayPickerVisible(false);
+    }
+  }, [programs.length]);
+
+  useEffect(() => {
+    if (!activeSession) {
+      setSelectedIntensity(null);
+      return;
+    }
+    setSelectedIntensity(activeSession.perceivedIntensity ?? null);
+  }, [activeSession?.id, activeSession?.perceivedIntensity]);
+
+
+  const startRestTimer = restTimer.startRestTimer;
+  const adjustRestTimer = restTimer.adjustRestTimer;
+  const restartRestTimer = restTimer.restartRestTimer;
+  const skipRestTimer = restTimer.skipRestTimer;
+  const dismissRestMessage = restTimer.dismissRestMessage;
+
+  const warmupCandidateExercise = useMemo(() => {
+    if (!activeSession || activeSession.status !== 'in-progress') {
+      return null;
+    }
+    if (activeSession.stats.completedSets > 0) {
+      return null;
+    }
+    return activeSession.exerciseLogs[0] ?? null;
+  }, [activeSession]);
+
+  const handleStartWarmupRest = useCallback(() => {
+    if (!warmupCandidateExercise || !sessionId) {
+      return;
+    }
+    const warmupSetId = warmupCandidateExercise.setLogs[0]?.id ?? `warmup-${warmupCandidateExercise.id}`;
+    startRestTimer(warmupCandidateExercise, warmupSetId);
+    warmupUsedSessionsRef.current[sessionId] = true;
+  }, [sessionId, startRestTimer, warmupCandidateExercise]);
+
+  const showWarmupPrompt = Boolean(
+    warmupCandidateExercise && !restTimer.restTimer && sessionId && !warmupUsedSessionsRef.current[sessionId]
+  );
+
+  const resetAddExerciseForm = useCallback(() => {
+    setNewExerciseName('');
+    setNewExerciseSets(3);
+    setNewExerciseReps(10);
+    setNewExerciseWeight(0);
+  }, []);
+
+  const handleOpenAddExerciseModal = useCallback(() => {
+    resetAddExerciseForm();
+    setAddExerciseVisible(true);
+  }, [resetAddExerciseForm]);
+
+  const handleCloseAddExerciseModal = useCallback(() => {
+    setAddExerciseVisible(false);
+  }, []);
+
+  const handleConfirmAddExercise = useCallback(() => {
+    if (!sessionId) {
+      return;
+    }
+    const trimmedName = newExerciseName.trim();
+    if (!trimmedName) {
+      Alert.alert('운동 이름이 필요해요', '추가할 운동의 이름을 입력해주세요.');
+      return;
+    }
+    const parsedSets = Math.max(1, Math.min(10, newExerciseSets || 1));
+    const parsedReps = Math.max(1, Math.min(50, newExerciseReps || 10));
+    const parsedWeight = Math.max(0, Math.round((newExerciseWeight || 0) * 10) / 10);
+
+    updateSession(sessionId, (session: WorkoutSessionLog) => {
+      const setLogs: WorkoutSetLog[] = Array.from({ length: parsedSets }).map((_, index) => ({
+        id: createId('set'),
+        setNumber: index + 1,
+        targetReps: parsedReps,
+        targetWeightKg: parsedWeight,
+        actualReps: parsedReps,
+        actualWeightKg: parsedWeight,
+        status: 'pending',
+        note: null,
+      }));
+      const exerciseLog: WorkoutExerciseLog = {
+        id: createId('exercise-log'),
+        programExerciseId: createId('adhoc-exercise'),
+        name: trimmedName,
+        notes: null,
+        restSeconds: 90,
+        weightIncrementKg: null,
+        imageKey: 'custom',
+        metricType: 'weight',
+        setLogs,
+      };
+      return {
+        ...session,
+        exerciseLogs: [...session.exerciseLogs, exerciseLog],
+      };
+    });
+    resetAddExerciseForm();
+    setAddExerciseVisible(false);
+  }, [
+    newExerciseName,
+    newExerciseReps,
+    newExerciseSets,
+    newExerciseWeight,
+    resetAddExerciseForm,
+    sessionId,
+    updateSession,
+  ]);
+
+  const finalizeTimeSet = useCallback(
+    (target: ActiveTimeSetState) => {
+      if (!sessionId) {
+        return;
+      }
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exerciseItem: WorkoutExerciseLog) => {
+          if (exerciseItem.id !== target.exerciseId) {
+            return exerciseItem;
+          }
+          return {
+            ...exerciseItem,
+            setLogs: exerciseItem.setLogs.map((setItem: WorkoutSetLog) =>
+              setItem.id === target.setId
+                ? { ...setItem, status: 'completed', actualReps: setItem.targetReps }
+                : setItem
+            ),
+          };
+        }),
+      }));
+      const exercise = activeSession?.exerciseLogs.find((exerciseItem) => exerciseItem.id === target.exerciseId);
+      if (exercise && activeSession?.status === 'in-progress') {
+        startRestTimer(exercise, target.setId);
+      }
+      setActiveTimeSet(null);
+    },
+    [activeSession, sessionId, startRestTimer, updateSession]
+  );
+
+  const handleCancelTimeSet = useCallback(() => {
+    setActiveTimeSet(null);
+  }, []);
+
+  useEffect(() => {
+    if (activeTimeSet && activeTimeSet.remaining <= 0) {
+      finalizeTimeSet(activeTimeSet);
+    }
+  }, [activeTimeSet, finalizeTimeSet]);
+
+  const handleRemoveExercise = useCallback(
+    (exerciseId: string) => {
+      if (!sessionId || !activeSession) {
+        return;
+      }
+      updateSession(sessionId, (session) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.filter((exercise) => exercise.id !== exerciseId),
+      }));
+    },
+    [activeSession, sessionId, updateSession]
+  );
+
+  const editingSetKey = editingSet ? makeSetKey(editingSet.exerciseId, editingSet.setId) : null;
+  const activeRestKey = restTimer.restTimer ? makeSetKey(restTimer.restTimer.exerciseId, restTimer.restTimer.setId) : null;
+
+  const getNextSetTarget = useCallback(
+    (exerciseId: string, setId: string): NextTarget => {
+      if (!activeSession) {
+        return null;
+      }
+      const exerciseIndex = activeSession.exerciseLogs.findIndex((exercise) => exercise.id === exerciseId);
+      if (exerciseIndex < 0) {
+        return null;
+      }
+      const exercise = activeSession.exerciseLogs[exerciseIndex];
+      const setIndex = exercise.setLogs.findIndex((set) => set.id === setId);
+      if (setIndex < 0) {
+        return null;
+      }
+      if (setIndex < exercise.setLogs.length - 1) {
+        return { exerciseId, setId: exercise.setLogs[setIndex + 1].id };
+      }
+      for (let i = exerciseIndex + 1; i < activeSession.exerciseLogs.length; i += 1) {
+        const nextExercise = activeSession.exerciseLogs[i];
+        if (nextExercise.setLogs.length > 0) {
+          return { exerciseId: nextExercise.id, setId: nextExercise.setLogs[0].id };
+        }
+      }
+      return null;
+    },
+    [activeSession]
+  );
+
+  const findFirstPendingSet = useCallback((): NextTarget => {
+    if (!activeSession) {
+      return null;
+    }
+    for (const exercise of activeSession.exerciseLogs) {
+      const pending = exercise.setLogs.find((set) => set.status !== 'completed');
+      if (pending) {
+        return { exerciseId: exercise.id, setId: pending.id };
+      }
+    }
+    return null;
+  }, [activeSession]);
+
+  const findNextPendingAfter = useCallback(
+    (reference: NextTarget): NextTarget => {
+      if (!reference || !activeSession) {
+        return null;
+      }
+      let probe: NextTarget = reference;
+      while (true) {
+        const next = getNextSetTarget(probe.exerciseId, probe.setId);
+        if (!next) {
+          return null;
+        }
+        const exercise = activeSession.exerciseLogs.find((item) => item.id === next.exerciseId);
+        const set = exercise?.setLogs.find((item) => item.id === next.setId);
+        if (set && set.status !== 'completed') {
+          return next;
+        }
+        probe = next;
+      }
+    },
+    [activeSession, getNextSetTarget]
+  );
+
+  const handleAdjustSetMetric = useCallback(
+    (exerciseId: string, setId: string, field: 'actualWeightKg' | 'actualReps', delta: number) => {
+      if (!sessionId) {
+        return;
+      }
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exercise: WorkoutExerciseLog) => {
+          if (exercise.id !== exerciseId) {
+            return exercise;
+          }
+          const weightStep =
+            Number.isFinite(exercise.weightIncrementKg ?? NaN) && (exercise.weightIncrementKg ?? 0) > 0
+              ? (exercise.weightIncrementKg ?? DEFAULT_WEIGHT_INCREMENT)
+              : DEFAULT_WEIGHT_INCREMENT;
+          return {
+            ...exercise,
+            setLogs: exercise.setLogs.map((set: WorkoutSetLog) => {
+              if (set.id !== setId) {
+                return set;
+              }
+              if (field === 'actualWeightKg') {
+                const nextValue = Math.max(0, Math.round((set.actualWeightKg + weightStep * delta) * 10) / 10);
+                return { ...set, actualWeightKg: nextValue };
+              }
+              return { ...set, actualReps: Math.max(0, set.actualReps + delta) };
+            }),
+          };
+        }),
+      }));
+    },
+    [sessionId, updateSession]
+  );
+
+  const handleResetSetProgress = useCallback(
+    (exerciseId: string, setId: string) => {
+      if (!sessionId) {
+        return;
+      }
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exercise: WorkoutExerciseLog) => {
+          if (exercise.id !== exerciseId) {
+            return exercise;
+          }
+          return {
+            ...exercise,
+            setLogs: exercise.setLogs.map((set: WorkoutSetLog) =>
+              set.id === setId
+                ? {
+                  ...set,
+                  actualReps: set.targetReps,
+                  status: 'pending',
+                }
+                : set
+            ),
+          };
+        }),
+      }));
+    },
+    [sessionId, updateSession]
+  );
+
+  const latestInProgressSession = useMemo(() => {
+    if (!selectedProgram) {
+      return null;
+    }
+    return (
+      [...sessions]
+        .filter((session: WorkoutSessionLog) => session.programId === selectedProgram.id && session.status === 'in-progress')
+        .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0] ?? null
+    );
+  }, [selectedProgram, sessions]);
+
+  const recommendedNextDayForProgram = useMemo(() => {
+    if (!selectedProgram || !orderedSelectedProgramDays.length) {
+      return null;
+    }
+    if (latestCompletedSession) {
+      const nextId = resolveNextDayId(selectedProgram, latestCompletedSession.dayId);
+      return orderedSelectedProgramDays.find((day) => day.id === nextId) ?? orderedSelectedProgramDays[0];
+    }
+    if (!selectedDay) {
+      return orderedSelectedProgramDays[0];
+    }
+    const currentIndex = orderedSelectedProgramDays.findIndex((day) => day.id === selectedDay.id);
+    if (currentIndex === -1) {
+      return orderedSelectedProgramDays[0];
+    }
+    const nextIndex = (currentIndex + 1) % orderedSelectedProgramDays.length;
+    return orderedSelectedProgramDays[nextIndex];
+  }, [latestCompletedSession, orderedSelectedProgramDays, resolveNextDayId, selectedDay, selectedProgram]);
+
+  const performStart = useCallback(
+    (day: ProgramDay, dateKey: string, forceNew?: boolean) => {
+      if (!selectedProgram) {
+        return;
+      }
+      setIsStarting(true);
+      startSession({ program: selectedProgram, day, date: dateKey, forceNew }).finally(() => setIsStarting(false));
+    },
+    [selectedProgram, startSession]
+  );
+
+  const triggerSessionStart = useCallback(
+    (forceNew?: boolean) => {
+      if (!selectedProgram || !selectedDay) {
+        return;
+      }
+      const executeStart = (dayOverride?: ProgramDay, dateOverride?: string) => {
+        performStart(dayOverride ?? selectedDay, dateOverride ?? selectedDate, forceNew);
+      };
+      const hasFreshInProgress =
+        latestInProgressSession &&
+        (!latestCompletedSession || (latestCompletedSession.startedAt ?? 0) <= (latestInProgressSession.startedAt ?? 0));
+      if (
+        hasFreshInProgress &&
+        latestInProgressSession &&
+        (latestInProgressSession.dayId !== selectedDay.id || latestInProgressSession.date !== selectedDate)
+      ) {
+        Alert.alert(
+          '이전 세션이 진행 중이에요',
+          '완료되지 않은 분할을 마무리하거나 새 날짜로 다시 시작할 수 있어요.',
+          [
+            {
+              text: '같은 분할 계속',
+              onPress: () => {
+                const continuedDay =
+                  selectedProgram?.days.find((day) => day.id === latestInProgressSession.dayId) ?? null;
+                if (!continuedDay || !selectedProgram) {
+                  return;
+                }
+                abortSession(latestInProgressSession.id);
+                setSelectedDayId(continuedDay.id);
+                performStart(continuedDay, selectedDate, true);
+              },
+            },
+            {
+              text: '기록 완료 후 새로 시작',
+              onPress: () => {
+                completeSession(latestInProgressSession.id);
+                executeStart(undefined, selectedDate);
+              },
+            },
+            { text: '취소', style: 'cancel' },
+          ]
+        );
+        return;
+      }
+      executeStart();
+    },
+    [abortSession, completeSession, latestCompletedSession, latestInProgressSession, performStart, selectedDate, selectedDay, selectedProgram, setSelectedDayId]
+  );
+
+  useEffect(() => {
+    if (!route.params?.autoStart) {
+      return;
+    }
+    if (route.params?.dayId && route.params.dayId !== selectedDayId) {
+      return;
+    }
+    if (route.params?.date && route.params.date !== selectedDate) {
+      return;
+    }
+    if (selectedProgram && selectedDay && !isStarting) {
+      triggerSessionStart();
+      navigation.setParams({ ...route.params, autoStart: false });
+    }
+  }, [isStarting, navigation, route.params, selectedDate, selectedDay, selectedDayId, selectedProgram, triggerSessionStart]);
+
+  const handlePressSet = useCallback(
+    (exerciseId: string, setId: string) => {
+      if (!sessionId || !activeSession) {
+        return;
+      }
+      const exercise = activeSession.exerciseLogs.find((item) => item.id === exerciseId);
+      const setLog = exercise?.setLogs.find((log) => log.id === setId);
+      if (!exercise || !setLog) {
+        return;
+      }
+      lastSelectedSetRef.current = { exerciseId, setId };
+
+      if (exercise.metricType === 'time') {
+        const targetSeconds = Math.max(1, setLog.targetReps ?? 0);
+        const startTimer = () =>
+          setActiveTimeSet({
+            exerciseId,
+            setId,
+            exerciseName: exercise.name,
+            duration: targetSeconds,
+            remaining: targetSeconds,
+          });
+        if (activeTimeSet && activeTimeSet.exerciseId === exerciseId && activeTimeSet.setId === setId) {
+          setActiveTimeSet(null);
+          return;
+        }
+        if (activeTimeSet && (activeTimeSet.exerciseId !== exerciseId || activeTimeSet.setId !== setId)) {
+          Alert.alert('다른 타이머가 진행 중이에요', '현재 타이머를 중지하고 새로 시작할까요?', [
+            { text: '유지', style: 'cancel' },
+            { text: '새 타이머', style: 'destructive', onPress: () => startTimer() },
+          ]);
+          return;
+        }
+        startTimer();
+        return;
+      }
+
+      if (setLog.status === 'completed') {
+        const nextReps = setLog.actualReps - 1;
+        const restored = nextReps <= 0 ? setLog.targetReps : nextReps;
+        updateSession(sessionId, (session: WorkoutSessionLog) => ({
+          ...session,
+          exerciseLogs: session.exerciseLogs.map((exerciseItem: WorkoutExerciseLog) => {
+            if (exerciseItem.id !== exerciseId) {
+              return exerciseItem;
+            }
+            return {
+              ...exerciseItem,
+              setLogs: exerciseItem.setLogs.map((setItem: WorkoutSetLog) =>
+                setItem.id === setId ? { ...setItem, actualReps: Math.max(1, restored) } : setItem
+              ),
+            };
+          }),
+        }));
+        return;
+      }
+
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exerciseItem: WorkoutExerciseLog) => {
+          if (exerciseItem.id !== exerciseId) {
+            return exerciseItem;
+          }
+          return {
+            ...exerciseItem,
+            setLogs: exerciseItem.setLogs.map((setItem: WorkoutSetLog) =>
+              setItem.id === setId
+                ? {
+                  ...setItem,
+                  status: 'completed',
+                  actualReps: Math.max(1, setItem.actualReps),
+                }
+                : setItem
+            ),
+          };
+        }),
+      }));
+
+      setEditingSet(null);
+      if (activeSession.status === 'in-progress') {
+        startRestTimer(exercise, setId);
+      }
+      const nextTarget = getNextSetTarget(exerciseId, setId);
+      if (nextTarget) {
+        scrollToSetKey(makeSetKey(nextTarget.exerciseId, nextTarget.setId));
+      }
+    },
+    [activeSession, activeTimeSet, getNextSetTarget, scrollToSetKey, sessionId, startRestTimer, updateSession]
+  );
+
+  const handleCompleteNextPendingSet = useCallback(() => {
+    if (!activeSession) {
+      return;
+    }
+    const candidate = findNextPendingAfter(lastSelectedSetRef.current) ?? findFirstPendingSet();
+    if (!candidate) {
+      Alert.alert('모든 세트를 완료했어요', '남아있는 세트가 없습니다.');
+      return;
+    }
+    handlePressSet(candidate.exerciseId, candidate.setId);
+  }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet]);
+
+  const fabPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_evt, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+        onMoveShouldSetPanResponderCapture: (_evt, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+        onPanResponderGrant: () => {
+          fabIsDraggingRef.current = true;
+          fabDragStartRef.current = { ...fabPosition };
+        },
+        onPanResponderMove: (_evt, gesture) => {
+          const padding = 12;
+          const minX = padding;
+          const maxX = windowWidth - 64 - padding;
+          const minY = 80;
+          const maxY = windowHeight - 64 - padding;
+          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
+          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
+          setFabPosition({ x: nextX, y: nextY });
+        },
+        onPanResponderRelease: (_evt, gesture) => {
+          const padding = 12;
+          const minX = padding;
+          const maxX = windowWidth - 64 - padding;
+          const minY = 80;
+          const maxY = windowHeight - 64 - padding;
+          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
+          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
+          setFabPosition({ x: nextX, y: nextY });
+          fabDragStartRef.current = { x: nextX, y: nextY };
+          fabIsDraggingRef.current = false;
+        },
+        onPanResponderTerminate: (_evt, gesture) => {
+          const padding = 12;
+          const minX = padding;
+          const maxX = windowWidth - 64 - padding;
+          const minY = 80;
+          const maxY = windowHeight - 64 - padding;
+          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
+          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
+          setFabPosition({ x: nextX, y: nextY });
+          fabDragStartRef.current = { x: nextX, y: nextY };
+          fabIsDraggingRef.current = false;
+        },
+      }),
+    [windowHeight, windowWidth, fabPosition]
+  );
+
+  const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
+    setEditingSet((prev) => {
+      if (prev && prev.exerciseId === exerciseId && prev.setId === setId) {
+        return null;
+      }
+      return { exerciseId, setId };
+    });
+  }, []);
+
+  const handleModalAdjustMetric = useCallback(
+    (field: 'actualWeightKg' | 'actualReps', delta: number) => {
+      if (!editingSet) {
+        return;
+      }
+      handleAdjustSetMetric(editingSet.exerciseId, editingSet.setId, field, delta);
+    },
+    [editingSet, handleAdjustSetMetric]
+  );
+
+  const handleModalCommitMetric = useCallback(
+    (field: 'actualWeightKg' | 'actualReps', value: number) => {
+      if (!editingSet || !sessionId) {
+        return;
+      }
+      updateSession(sessionId, (session) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exercise) => {
+          if (exercise.id !== editingSet.exerciseId) {
+            return exercise;
+          }
+          return {
+            ...exercise,
+            setLogs: exercise.setLogs.map((set) =>
+              set.id === editingSet.setId ? { ...set, [field]: value } : set
+            ),
+          };
+        }),
+      }));
+    },
+    [editingSet, sessionId, updateSession]
+  );
+
+  const handleDismissEditingSet = useCallback(() => {
+    if (editingSet) {
+      setEditingSet(null);
+    }
+  }, [editingSet]);
+
+  useEffect(() => {
+    if (!editingSet || !activeSession) {
+      return;
+    }
+    const exists = activeSession.exerciseLogs.some(
+      (exercise) => exercise.id === editingSet.exerciseId && exercise.setLogs.some((set) => set.id === editingSet.setId)
+    );
+    if (!exists) {
+      setEditingSet(null);
+    }
+  }, [activeSession, editingSet]);
+
+  const editingSetData = useMemo(() => {
+    if (!editingSet || !activeSession) {
+      return null;
+    }
+    const exercise = activeSession.exerciseLogs.find((item) => item.id === editingSet.exerciseId);
+    if (!exercise) {
+      return null;
+    }
+    const setLog = exercise.setLogs.find((item) => item.id === editingSet.setId);
+    if (!setLog) {
+      return null;
+    }
+    return { exercise, setLog };
+  }, [activeSession, editingSet]);
+
+  const handleModalResetProgress = useCallback(() => {
+    if (!editingSet) {
+      return;
+    }
+    handleResetSetProgress(editingSet.exerciseId, editingSet.setId);
+    handleDismissEditingSet();
+  }, [editingSet, handleDismissEditingSet, handleResetSetProgress]);
+
+  const handleUpdateNotes = useCallback(
+    (value: string) => {
+      if (!sessionId) {
+        return;
+      }
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        notes: value,
+      }));
+    },
+    [sessionId, updateSession]
+  );
+
+  const handleComplete = useCallback(() => {
+    if (!sessionId) {
+      return;
+    }
+    skipRestTimer();
+    dismissRestMessage();
+    completeSession(sessionId);
+  }, [completeSession, dismissRestMessage, sessionId, skipRestTimer]);
+
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'in-progress') {
+      completionPromptShownRef.current = false;
+      return;
+    }
+    if (!hasPendingSets && !completionPromptShownRef.current) {
+      completionPromptShownRef.current = true;
+      Alert.alert('세션을 완료할까요?', '모든 세트를 마쳤어요. 세션을 마무리할까요?', [
+        { text: '더 진행', style: 'cancel' },
+        { text: '세션 완료', onPress: handleComplete },
+      ]);
+    }
+    if (hasPendingSets) {
+      completionPromptShownRef.current = false;
+    }
+  }, [activeSession, hasPendingSets, handleComplete]);
+
+  const handleUndoCompletion = useCallback(() => {
+    if (!sessionId || !activeSession || activeSession.status !== 'completed') {
+      return;
+    }
+    Alert.alert('완료를 취소할까요?', '세션을 다시 진행 중 상태로 되돌립니다.', [
+      { text: '유지', style: 'cancel' },
+      {
+        text: '취소하고 계속하기',
+        style: 'destructive',
+        onPress: () => {
+          completionPromptShownRef.current = true;
+          updateSession(sessionId, (session: WorkoutSessionLog) => ({
+            ...session,
+            status: 'in-progress',
+            endedAt: null,
+            perceivedIntensity: null,
+          }));
+        },
+      },
+    ]);
+  }, [activeSession, sessionId, updateSession]);
+
+  const handleResetSession = useCallback(() => {
+    if (!activeSession || !selectedDay || !selectedProgram) {
+      return;
+    }
+    Alert.alert(
+      '세트 다시 불러오기',
+      '프로그램 변경 사항을 반영하려면 현재 세션 기록이 초기화됩니다. 계속할까요?',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '재생성',
+          style: 'destructive',
+          onPress: () => triggerSessionStart(true),
+        },
+      ]
+    );
+  }, [activeSession, selectedDay, selectedProgram, triggerSessionStart]);
+
+  // useEffect(() => {
+  //   if (!activeSession || !selectedDay || activeSession.status !== 'in-progress') {
+  //     mismatchPromptShownRef.current = false;
+  //     return;
+  //   }
+  //   if (sessionMatchesProgram) {
+  //     mismatchPromptShownRef.current = false;
+  //     return;
+  //   }
+  //   if (mismatchPromptShownRef.current) {
+  //     return;
+  //   }
+  //   mismatchPromptShownRef.current = true;
+  //   Alert.alert('프로그램이 수정되었어요', '세트 구성이 변경되었습니다. 최신 구성으로 다시 불러올까요?', [
+  //     { text: '나중에', style: 'cancel' },
+  //     { text: '세트 다시 불러오기', style: 'destructive', onPress: () => handleResetSession() },
+  //   ]);
+  // }, [activeSession, handleResetSession, selectedDay, sessionMatchesProgram]);
+
+  const handleSelectIntensity = useCallback(
+    (value: PerceivedIntensity) => {
+      if (!sessionId || !activeSession || activeSession.status === 'aborted') {
+        return;
+      }
+      setSelectedIntensity(value);
+      updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        perceivedIntensity: value,
+      }));
+      if (activeSession.status === 'in-progress') {
+        Alert.alert('운동을 마무리할까요?', '선택한 강도로 오늘 운동을 마무리할까요?', [
+          { text: '계속 운동', style: 'cancel' },
+          {
+            text: '세션 완료',
+            onPress: handleComplete,
+          },
+        ]);
+      }
+    },
+    [activeSession, handleComplete, sessionId, updateSession]
+  );
+
+  useEffect(() => {
+    if (!selectedProgram || !pendingPastSession) {
+      pendingPromptShownRef.current = null;
+      return;
+    }
+    if (pendingPastSession.programId !== selectedProgram.id) {
+      return;
+    }
+    if (todayInProgressSession || todayCompletedSession) {
+      return;
+    }
+    if (pendingPromptShownRef.current === pendingPastSession.id) {
+      return;
+    }
+    pendingPromptShownRef.current = pendingPastSession.id;
+    Alert.alert('이전 세션이 완료되지 않았어요', '해당 분할을 마무리하거나 다음 분할로 넘어갈 수 있어요.', [
+      {
+        text: '같은 분할 계속',
+        onPress: () => {
+          setSelectedDayId(pendingPastSession.dayId);
+          setSelectedDate(pendingPastSession.date);
+        },
+      },
+      {
+        text: '기록 완료 후 다음 분할',
+        onPress: () => {
+          completeSession(pendingPastSession.id);
+          const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
+          setSelectedDayId(nextTarget);
+          setSelectedDate(todayKey);
+        },
+      },
+      { text: '나중에', style: 'cancel' },
+    ]);
+  }, [completeSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
+
+  const handleSelectProgramFromPicker = useCallback(
+    (programId: string) => {
+      setSelectedProgramId(programId);
+      const program = programs.find((item) => item.id === programId);
+      if (program) {
+        const ordered = [...program.days].sort((a, b) => a.order - b.order);
+        const fallbackDayId = ordered[0]?.id ?? null;
+        if (fallbackDayId) {
+          setSelectedDayId(fallbackDayId);
+        }
+      } else {
+        setSelectedDayId(null);
+      }
+    },
+    [programs, setSelectedDayId, setSelectedProgramId]
+  );
+
+  const dayChangeLocked =
+    sessionForSelectedDate != null && sessionForSelectedDate.status === 'completed';
+
+  const handleSelectDayFromPicker = useCallback(
+    (dayId: string) => {
+      if (dayChangeLocked) {
+        Alert.alert('이미 완료된 세션', '완료된 날짜에서는 분할을 바꿀 수 없어요. 다른 날짜를 선택해 주세요.');
+        return;
+      }
+      if (sessionForSelectedDate && sessionForSelectedDate.dayId !== dayId) {
+        deleteSessionById(sessionForSelectedDate.id);
+      }
+      setSelectedDayId(dayId);
+      setProgramPickerVisible(false);
+      setDayPickerVisible(false);
+    },
+    [dayChangeLocked, deleteSessionById, sessionForSelectedDate, setSelectedDayId]
+  );
+
+  const scrollContentStyle = useMemo(
+    () => [styles.container, oneHandEnabled && (preferLeftHand ? styles.oneHandPaddingLeft : styles.oneHandPaddingRight)],
+    [oneHandEnabled, preferLeftHand]
+  );
+
+  const intensityHelperText = activeSession
+    ? activeSession.status === 'completed'
+      ? '완료된 세션도 언제든 강도를 수정할 수 있어요.'
+      : '선택 후 ‘세션 완료’를 누르면 오늘 운동이 마무리돼요.'
+    : '세션을 시작하면 강도를 기록할 수 있어요.';
+
+  if (programs.length === 0) {
+    return (
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyTitle}>먼저 운동 프로그램을 만들어주세요</Text>
+          <Text style={styles.emptySubtitle}>프로그램을 선택해야 기록을 시작할 수 있어요.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+      <View style={styles.content}>
+        <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={scrollContentStyle}>
+          <View style={styles.dateStandalone}>
+            <DateSelector date={selectedDate} onChange={setSelectedDate} />
+          </View>
+
+          {selectedDay ? (
+            <Pressable
+              style={styles.dayInfoBanner}
+              onPress={() => {
+                if (dayChangeLocked) {
+                  Alert.alert('이미 완료된 세션', '완료된 날짜에서는 분할을 바꿀 수 없어요. 다른 날짜를 선택해 주세요.');
+                  return;
+                }
+                if (orderedSelectedProgramDays.length > 0) {
+                  setDayPickerVisible(true);
+                }
+              }}
+            >
+              <View style={styles.dayInfoLeft}>
+                <Text style={styles.dayInfoLabel}>오늘 분할</Text>
+                {/* <Text style={styles.dayInfoPrimary}>{`Day ${selectedDay.order + 1}`}</Text> */}
+                <Text style={styles.dayInfoTitleText}>{selectedDay.title}</Text>
+                <Text style={styles.dayInfoHint}>탭하여 다른 분할로 이동</Text>
+              </View>
+              <View style={styles.dayInfoDivider} />
+              <View style={styles.dayInfoRight}>
+                <Text style={styles.dayInfoLabel}>프로그램</Text>
+                <Text style={styles.dayInfoProgram}>{selectedProgram?.name ?? '선택 필요'}</Text>
+              </View>
+            </Pressable>
+          ) : null}
+
+          {activeSession ? (
+            <WorkoutSessionSummary
+              session={activeSession}
+              onUndoCompletion={handleUndoCompletion}
+              onResetSession={!sessionMatchesProgram && activeSession.status === 'in-progress' ? handleResetSession : undefined}
+            />
+          ) : (
+            <View style={styles.section}>
+              <View style={styles.sessionPlaceholder}>
+                <Text style={styles.sessionPlaceholderText}>아직 세션이 없습니다.</Text>
+                <Text style={styles.sessionPlaceholderMeta}>
+                  {selectedDay
+                    ? `${formatDisplayDate(selectedDate)} · Day ${selectedDay.order + 1} · ${selectedDay.title}`
+                    : '오늘 진행할 분할을 선택해주세요.'}
+                </Text>
+                <Pressable
+                  style={styles.primaryButton}
+                  onPress={() => triggerSessionStart()}
+                  disabled={isStarting || !selectedDay}
+                >
+                  {isStarting ? <ActivityIndicator color="#050607" /> : <Text style={styles.primaryButtonText}>세션 시작</Text>}
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {activeSession ? (
+            <>
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>운동 기록</Text>
+                {showWarmupPrompt && warmupCandidateExercise ? (
+                  <Pressable style={styles.warmupInlinePrompt} onPress={handleStartWarmupRest}>
+                    <View style={styles.warmupInlineCircle}>
+                      <Text style={styles.warmupInlineCircleLabel}>웜업</Text>
+                    </View>
+                    <View style={styles.warmupInlineTextBlock}>
+                      <Text style={styles.warmupInlineTitle}>첫 세트 전에 준비하세요</Text>
+                      <Text style={styles.warmupInlineSubtitle}>
+                        {warmupCandidateExercise.name} · 기본 휴식 {warmupCandidateExercise.restSeconds ?? 0}s
+                      </Text>
+                    </View>
+                  </Pressable>
+                ) : null}
+                {activeSession.exerciseLogs.map((exercise, index) => (
+                  <ExerciseLogCard
+                    key={exercise.id}
+                    exercise={exercise}
+                    layout={setCircleLayout}
+                    onPressSet={handlePressSet}
+                    onLongPressSet={handleLongPressSet}
+                    onPressWeight={handleLongPressSet}
+                    registerSetRef={registerSetRef}
+                    editingSetKey={editingSetKey}
+                    activeSetKey={activeRestKey}
+                    alignment={oneHandEnabled ? (preferLeftHand ? 'left' : 'right') : 'center'}
+                    showHint={index === 0}
+                    onRemoveExercise={
+                      activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
+                    }
+                  />
+                ))}
+                {activeSession.status === 'in-progress' ? (
+                  <Pressable style={styles.addExerciseButton} onPress={handleOpenAddExerciseModal}>
+                    <Text style={styles.addExerciseButtonText}>+ 자유 운동 추가</Text>
+                    <Text style={styles.addExerciseButtonHelper}>필요한 세트를 직접 입력하고 이어서 진행하세요.</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {activeSession.status !== 'aborted' ? (
+                <IntensitySelector
+                  selected={selectedIntensity}
+                  onSelect={handleSelectIntensity}
+                  helper={intensityHelperText}
+                />
+              ) : null}
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>세션 메모</Text>
+                <TextInput
+                  style={styles.notesInput}
+                  placeholder="오늘 컨디션, 웨어러블 데이터 등을 기록하세요."
+                  placeholderTextColor="#6B7280"
+                  multiline
+                  value={activeSession.notes ?? ''}
+                  onChangeText={handleUpdateNotes}
+                />
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+
+        {activeTimeSet ? (
+          <View style={styles.timeSetBanner}>
+            <View>
+              <Text style={styles.timeSetBannerTitle}>{activeTimeSet.exerciseName}</Text>
+              <Text style={styles.timeSetBannerSubtitle}>
+                남은 시간 {formatCountdown(activeTimeSet.remaining)}
+              </Text>
+            </View>
+            <Pressable style={styles.timeSetCancelButton} onPress={handleCancelTimeSet}>
+              <Text style={styles.timeSetCancelText}>취소</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <RestTimerDock
+          restTimer={restTimer.restTimer}
+          restCompleteMessage={restTimer.restCompleteMessage}
+          onRestart={restartRestTimer}
+          onAdjust={adjustRestTimer}
+          onSkip={skipRestTimer}
+          onDismissMessage={dismissRestMessage}
+          alarmSoundEnabled={alarmSoundEnabled}
+          onToggleAlarm={() => setAlarmSoundEnabled((prev) => !prev)}
+          oneHandEnabled={oneHandEnabled}
+          preferLeftHand={preferLeftHand}
+          vibrationDurationMs={restVibrationDuration}
+          vibrationOptions={REST_VIBRATION_OPTIONS}
+          onSelectVibrationDuration={setRestVibrationDuration}
+        />
+
+        {activeSession && activeSession.status === 'in-progress' ? (
+          <View style={[styles.fabDraggable, { top: fabPosition.y, left: fabPosition.x }]} {...fabPanResponder.panHandlers}>
+            <Pressable
+              onPress={() => {
+                if (!fabIsDraggingRef.current) {
+                  handleCompleteNextPendingSet();
+                }
+              }}
+              style={[styles.fabButton, (!hasPendingSets || !activeSession) && styles.fabButtonDisabled]}
+              disabled={!hasPendingSets || !activeSession}
+            >
+              <Text
+                style={[styles.fabButtonIcon, (!hasPendingSets || !activeSession) && styles.fabButtonIconDisabled]}
+              >
+                ▶
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+
+      <DayPickerModal
+        visible={dayPickerVisible && Boolean(selectedProgram)}
+        programName={selectedProgram?.name ?? ''}
+        days={orderedSelectedProgramDays}
+        selectedDayId={selectedDayId}
+        onSelect={handleSelectDayFromPicker}
+        onClose={() => setDayPickerVisible(false)}
+      />
+      <ProgramPickerModal
+        visible={programPickerVisible}
+        programs={programs}
+        selectedProgramId={selectedProgramId}
+        selectedDayId={selectedDayId}
+        onSelectProgram={handleSelectProgramFromPicker}
+        onSelectDay={handleSelectDayFromPicker}
+        onClose={() => setProgramPickerVisible(false)}
+      />
+      <AddExerciseModal
+        visible={addExerciseVisible}
+        name={newExerciseName}
+        sets={newExerciseSets}
+        reps={newExerciseReps}
+        weight={newExerciseWeight}
+        onChangeName={setNewExerciseName}
+        onSelectSets={setNewExerciseSets}
+        onSelectReps={setNewExerciseReps}
+        onSelectWeight={setNewExerciseWeight}
+        onClose={handleCloseAddExerciseModal}
+        onSubmit={handleConfirmAddExercise}
+        recommendedExercises={allExerciseNames}
+      />
+      <SetAdjustModal
+        data={editingSetData}
+        onAdjust={handleModalAdjustMetric}
+        onChangeValue={handleModalCommitMetric}
+        onReset={handleModalResetProgress}
+        onDismiss={handleDismissEditingSet}
+      />
+    </SafeAreaView>
+  );
+};
+
+type AddExerciseModalProps = {
+  visible: boolean;
+  name: string;
+  sets: number;
+  reps: number;
+  weight: number;
+  onChangeName: (value: string) => void;
+  onSelectSets: (value: number) => void;
+  onSelectReps: (value: number) => void;
+  onSelectWeight: (value: number) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  recommendedExercises: string[];
+};
+
+const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
+  visible,
+  name,
+  sets,
+  reps,
+  weight,
+  onChangeName,
+  onSelectSets,
+  onSelectReps,
+  onSelectWeight,
+  onClose,
+  onSubmit,
+  recommendedExercises,
+}) => {
+  if (!visible) {
+    return null;
+  }
+  const canSubmit = name.trim().length > 0;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.addExerciseOverlay}>
+        <Pressable style={styles.addExerciseBackdrop} onPress={onClose} />
+        <View style={styles.addExerciseCard}>
+          <Text style={styles.addExerciseTitle}>자유 운동 추가</Text>
+          <Text style={styles.addExerciseSubtitle}>필요한 세트 구성을 입력해 오늘 기록에 추가하세요.</Text>
+
+          <View style={styles.addExerciseField}>
+            <Text style={styles.addExerciseLabel}>운동 이름</Text>
+            <TextInput
+              style={styles.addExerciseInput}
+              placeholder="예: 바벨 로우"
+              placeholderTextColor="#6B7280"
+              value={name}
+              onChangeText={onChangeName}
+            />
+            {recommendedExercises.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScroll} contentContainerStyle={styles.recommendationContainer}>
+                {recommendedExercises.map((rec) => (
+                  <Pressable
+                    key={rec}
+                    style={[styles.recommendationChip, name === rec && styles.recommendationChipActive]}
+                    onPress={() => onChangeName(rec)}
+                  >
+                    <Text style={[styles.recommendationText, name === rec && styles.recommendationTextActive]}>{rec}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+          </View>
+
+          <View style={styles.addExerciseField}>
+            <Text style={styles.addExerciseLabel}>세트 수</Text>
+            <View style={styles.addExerciseChipRow}>
+              {CHIP_OPTIONS.sets.map((option) => (
+                <Pressable
+                  key={option}
+                  style={[
+                    styles.addExerciseChip,
+                    sets === option && styles.addExerciseChipActive,
+                  ]}
+                  onPress={() => onSelectSets(option)}
+                >
+                  <Text
+                    style={[
+                      styles.addExerciseChipText,
+                      sets === option && styles.addExerciseChipTextActive,
+                    ]}
+                  >
+                    {option}세트
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          <View style={styles.addExerciseField}>
+            <Text style={styles.addExerciseLabel}>반복 횟수</Text>
+            <View style={styles.addExerciseChipRow}>
+              {CHIP_OPTIONS.reps.map((option) => (
+                <Pressable
+                  key={option}
+                  style={[
+                    styles.addExerciseChip,
+                    reps === option && styles.addExerciseChipActive,
+                  ]}
+                  onPress={() => onSelectReps(option)}
+                >
+                  <Text
+                    style={[
+                      styles.addExerciseChipText,
+                      reps === option && styles.addExerciseChipTextActive,
+                    ]}
+                  >
+                    {option}회
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          <View style={styles.addExerciseField}>
+            <Text style={styles.addExerciseLabel}>중량</Text>
+            <View style={styles.addExerciseChipRow}>
+              {CHIP_OPTIONS.weight.map((option) => (
+                <Pressable
+                  key={option}
+                  style={[
+                    styles.addExerciseChip,
+                    Math.abs(weight - option) < 0.01 && styles.addExerciseChipActive,
+                  ]}
+                  onPress={() => onSelectWeight(option)}
+                >
+                  <Text
+                    style={[
+                      styles.addExerciseChipText,
+                      Math.abs(weight - option) < 0.01 && styles.addExerciseChipTextActive,
+                    ]}
+                  >
+                    {option}kg
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          <View style={styles.addExerciseActions}>
+            <Pressable style={styles.addExerciseCancel} onPress={onClose}>
+              <Text style={styles.addExerciseCancelText}>취소</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.addExerciseSubmit, !canSubmit && styles.addExerciseSubmitDisabled]}
+              onPress={onSubmit}
+              disabled={!canSubmit}
+            >
+              <Text
+                style={[
+                  styles.addExerciseSubmitText,
+                  !canSubmit && styles.addExerciseSubmitTextDisabled,
+                ]}
+              >
+                추가
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+export default WorkoutLogScreen;

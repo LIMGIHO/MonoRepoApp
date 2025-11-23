@@ -41,11 +41,26 @@ export const LoginScreen: React.FC = () => {
     );
   }, []);
 
+  const { projectFullNameForProxy, expoProxyRedirectUri } = useMemo(() => {
+    const owner = Constants?.expoConfig?.owner;
+    const slug = Constants?.expoConfig?.slug;
+    if (owner && slug) {
+      const fullName = `@${owner}/${slug}`;
+      return {
+        projectFullNameForProxy: fullName,
+        expoProxyRedirectUri: `https://auth.expo.io/${fullName}/oauthredirect`,
+      };
+    }
+    return { projectFullNameForProxy: undefined, expoProxyRedirectUri: undefined };
+  }, []);
+
   const { loading, error, isConfigured, requestReady, signIn: googleSignIn, signInSilently, resetError } =
     useGoogleOAuth({
       config: googleAuthConfig,
       rememberedEmail: null,
       storedRefreshToken: null,
+      projectFullNameForProxy,
+      customRedirectUri: expoProxyRedirectUri,
     });
 
   const googleErrorMessage = useMemo(() => {

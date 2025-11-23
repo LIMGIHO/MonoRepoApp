@@ -18,6 +18,8 @@ export type ExerciseReference = {
   url: string;
 };
 
+export type ExerciseMetricType = 'weight' | 'reps' | 'time';
+
 export type ProgramExercise = {
   id: string;
   presetId?: string;
@@ -28,10 +30,12 @@ export type ProgramExercise = {
   setTargets?: number[];
   restSeconds: number;
   weightKg: number;
+  imageKey?: string;
   notes?: string | null;
   offlineNotes?: string | null;
   referenceResources: ExerciseReference[];
   autoIncrementKg?: number;
+  metricType?: ExerciseMetricType;
 };
 
 export type ProgramDay = {

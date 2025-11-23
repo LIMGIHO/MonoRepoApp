@@ -1,0 +1,138 @@
+import React, { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react';
+import { Alert } from 'react-native';
+
+import type {
+  ProgramDiscoveryFilter,
+  ProgramDifficulty,
+  ProgramVisibility,
+  PublishedProgramDetail,
+  PublishedProgramSummary,
+} from '../../domain/entities/sharedProgram';
+import type { PublishDraftInput } from '../services/programSharingService';
+import { createProgramSharingGateway } from '../../infrastructure/community/inMemoryProgramSharingGateway';
+import { useProgramContext } from './ProgramContext';
+
+type ProgramSharingContextValue = {
+  featured: PublishedProgramSummary[];
+  myPublished: PublishedProgramSummary[];
+  loading: boolean;
+  discoveryFilter: ProgramDiscoveryFilter;
+  setDiscoveryFilter: (updater: (prev: ProgramDiscoveryFilter) => ProgramDiscoveryFilter) => void;
+  refresh: () => Promise<void>;
+  publishProgram: (payload: PublishDraftInput) => Promise<PublishedProgramDetail | null>;
+  downloadProgram: (sharedProgramId: string) => Promise<void>;
+  fetchDetail: (sharedProgramId: string) => Promise<PublishedProgramDetail | null>;
+};
+
+const ProgramSharingContext = createContext<ProgramSharingContextValue | undefined>(undefined);
+
+export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const gateway = useMemo(() => createProgramSharingGateway(), []);
+  const { programs, createProgram } = useProgramContext();
+  const [featured, setFeatured] = useState<PublishedProgramSummary[]>([]);
+  const [myPublished, setMyPublished] = useState<PublishedProgramSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [discoveryFilter, setDiscoveryFilterState] = useState<ProgramDiscoveryFilter>({});
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [featuredPrograms, myPrograms] = await Promise.all([
+        gateway.listFeaturedPrograms(discoveryFilter),
+        gateway.listMyPrograms(),
+      ]);
+      setFeatured(featuredPrograms);
+      setMyPublished(myPrograms);
+    } finally {
+      setLoading(false);
+    }
+  }, [discoveryFilter, gateway]);
+
+  useEffect(() => {
+    refresh().catch(console.error);
+  }, [refresh]);
+
+  const publishProgram = useCallback(
+    async (payload: PublishDraftInput) => {
+      const targetProgram = programs.find((program) => program.id === payload.programId);
+      if (!targetProgram) {
+        Alert.alert('프로그램을 찾을 수 없어요', '게시하려는 프로그램을 다시 선택해 주세요.');
+        return null;
+      }
+      try {
+        const detail = await gateway.publishProgram({
+          ...payload,
+          program: targetProgram,
+        });
+        await refresh();
+        Alert.alert('게시 완료', '프로그램이 공유 목록에 추가되었어요.');
+        return detail;
+      } catch (error) {
+        Alert.alert('게시 실패', error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.');
+        return null;
+      }
+    },
+    [gateway, programs, refresh]
+  );
+
+  const downloadProgram = useCallback(
+    async (sharedProgramId: string) => {
+      try {
+        const result = await gateway.downloadProgram(sharedProgramId);
+        createProgram({
+          name: result.draft.name,
+          splitCount: result.draft.splitCount,
+          days: result.draft.days,
+        });
+        Alert.alert('다운로드 완료', `${result.detail.title}이(가) 내 프로그램 목록에 추가되었습니다.`);
+      } catch (error) {
+        Alert.alert('다운로드 실패', error instanceof Error ? error.message : '프로그램을 가져오지 못했어요.');
+      }
+    },
+    [createProgram, gateway]
+  );
+
+  const fetchDetail = useCallback(
+    async (sharedProgramId: string) => {
+      try {
+        return await gateway.getProgramDetail(sharedProgramId);
+      } catch (error) {
+        Alert.alert('프로그램 불러오기 실패', error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.');
+        return null;
+      }
+    },
+    [gateway]
+  );
+
+  const setDiscoveryFilter = useCallback(
+    (updater: (prev: ProgramDiscoveryFilter) => ProgramDiscoveryFilter) => {
+      setDiscoveryFilterState((prev) => updater(prev));
+    },
+    []
+  );
+
+  const value = useMemo<ProgramSharingContextValue>(
+    () => ({
+      featured,
+      myPublished,
+      loading,
+      discoveryFilter,
+      setDiscoveryFilter,
+      refresh,
+      publishProgram,
+      downloadProgram,
+      fetchDetail,
+    }),
+    [featured, myPublished, loading, discoveryFilter, setDiscoveryFilter, refresh, publishProgram, downloadProgram, fetchDetail]
+  );
+
+  return <ProgramSharingContext.Provider value={value}>{children}</ProgramSharingContext.Provider>;
+};
+
+export const useProgramSharingContext = (): ProgramSharingContextValue => {
+  const value = useContext(ProgramSharingContext);
+  if (!value) {
+    throw new Error('useProgramSharingContext must be used within ProgramSharingProvider');
+  }
+  return value;
+};

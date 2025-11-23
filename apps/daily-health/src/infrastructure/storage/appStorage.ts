@@ -165,4 +165,15 @@ export const AppStorage = {
     );
     return row ? (JSON.parse(row.data) as WorkoutSessionLog) : null;
   },
+
+  async clearWorkoutSessions(): Promise<void> {
+    await getDb().runAsync(`DELETE FROM ${WORKOUT_LOG_TABLE}`);
+  },
+
+  async deleteWorkoutSessionsBy(programId: string, dayId: string, logDate: string): Promise<void> {
+    await getDb().runAsync(
+      `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND dayId = ? AND logDate = ?`,
+      [programId, dayId, logDate]
+    );
+  },
 };
