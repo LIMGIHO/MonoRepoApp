@@ -2,7 +2,7 @@ import type { WorkoutProgram, ProgramDay, ProgramExercise } from './program';
 
 export type ProgramVisibility = 'public' | 'link';
 
-export type ProgramDifficulty = 'beginner' | 'intermediate' | 'advanced';
+export type ProgramDifficulty = 'beginner' | 'advanced';
 
 export type SharedProgramTag = {
   id: string;
@@ -17,7 +17,7 @@ export type SharedProgramMetadata = {
   equipment: string[];
 };
 
-export type PublishedProgramSummary = {
+export interface PublishedProgramSummary {
   id: string;
   title: string;
   authorName: string;

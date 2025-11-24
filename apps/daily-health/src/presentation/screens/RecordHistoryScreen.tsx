@@ -8,7 +8,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useProgramContext } from '../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
-import type { AppTabParamList, RootStackParamList } from '../navigation/types';
+import type { AppTabParamList, RootStackParamList, HistoryStackParamList } from '../navigation/types';
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 
 type CalendarViewMode = 'month' | 'week';
@@ -60,28 +60,26 @@ const RecordItem: React.FC<{
   onDelete: (session: WorkoutSessionLog) => void;
 }> = ({ session, onPress, onDelete }) => {
   const isCompleted = session.status === 'completed';
-  const statusLabel = session.status === 'aborted' ? '중단' : isCompleted ? '완료' : '진행 중';
+  const statusLabel = session.status === 'aborted' ? '중단' : isCompleted ? '완료' : '진행';
   return (
     <View style={styles.recordRow}>
+      <View
+        style={[
+          styles.recordStatusPill,
+          isCompleted ? styles.recordStatusPillCompleted : styles.recordStatusPillPending,
+        ]}
+      >
+        <Text style={styles.recordStatusLabel}>{statusLabel}</Text>
+      </View>
       <Pressable style={[styles.recordInfoButton, styles.recordInfo]} onPress={() => onPress(session)}>
         <Text style={styles.recordTitle}>
-          {session.dayTitle} · {session.date}
+          {session.date} · {session.dayTitle}
         </Text>
         <Text style={styles.recordProgram}>{session.programName}</Text>
       </Pressable>
-      <View style={styles.recordActions}>
-        <View
-          style={[
-            styles.recordStatusPill,
-            isCompleted ? styles.recordStatusPillCompleted : styles.recordStatusPillPending,
-          ]}
-        >
-          <Text style={styles.recordStatusLabel}>{statusLabel}</Text>
-        </View>
-        <Pressable style={styles.recordDeleteButton} onPress={() => onDelete(session)}>
-          <Text style={styles.recordDeleteText}>삭제</Text>
-        </Pressable>
-      </View>
+      <Pressable style={styles.recordDeleteButton} onPress={() => onDelete(session)}>
+        <Text style={styles.recordDeleteText}>삭제</Text>
+      </Pressable>
     </View>
   );
 };
@@ -94,8 +92,8 @@ const EmptyRecords: React.FC = () => (
 );
 
 type RecordsNavigation = CompositeNavigationProp<
-  BottomTabNavigationProp<AppTabParamList, 'History'>,
-  NativeStackNavigationProp<RootStackParamList>
+  BottomTabNavigationProp<AppTabParamList, 'Calendar'>,
+  NativeStackNavigationProp<HistoryStackParamList>
 >;
 
 export const RecordHistoryScreen: React.FC = () => {
@@ -109,9 +107,66 @@ export const RecordHistoryScreen: React.FC = () => {
   const [isImportingHistory, setIsImportingHistory] = useState(false);
 
   const sortedSessions = useMemo(
-    () => [...sessions].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
+    () => [...sessions].sort((a, b) => {
+      const dateDiff = b.date.localeCompare(a.date);
+      if (dateDiff !== 0) return dateDiff;
+      return (b.startedAt ?? 0) - (a.startedAt ?? 0);
+    }),
     [sessions]
   );
+
+  useEffect(() => {
+    console.log('[Debug] All Sessions:', JSON.stringify(sessions, null, 2));
+  }, [sessions]);
+
+  const handleCleanupDuplicates = useCallback(() => {
+    const groups: Record<string, WorkoutSessionLog[]> = {};
+    sessions.forEach(s => {
+      if (!groups[s.date]) groups[s.date] = [];
+      groups[s.date].push(s);
+    });
+
+    let toDelete: string[] = [];
+    Object.entries(groups).forEach(([date, group]) => {
+      if (group.length > 1) {
+        // Sort by status (completed=2 > aborted=1 > in-progress=0) then startedAt
+        const statusScore = (s: WorkoutSessionLog) =>
+          s.status === 'completed' ? 2 : s.status === 'aborted' ? 1 : 0;
+
+        group.sort((a, b) => {
+          const scoreA = statusScore(a);
+          const scoreB = statusScore(b);
+          if (scoreA !== scoreB) return scoreB - scoreA;
+          return (b.startedAt ?? 0) - (a.startedAt ?? 0);
+        });
+
+        // Keep the first one (best), delete the rest
+        const losers = group.slice(1);
+        losers.forEach(l => toDelete.push(l.id));
+      }
+    });
+
+    if (toDelete.length === 0) {
+      Alert.alert('정리할 중복 기록이 없습니다.');
+      return;
+    }
+
+    Alert.alert(
+      '중복 기록 정리',
+      `총 ${toDelete.length}건의 중복(진행 중 등) 기록을 삭제할까요?`,
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '삭제',
+          style: 'destructive',
+          onPress: () => {
+            toDelete.forEach(id => deleteSessionById(id));
+            Alert.alert('정리 완료');
+          }
+        }
+      ]
+    );
+  }, [sessions, deleteSessionById]);
 
   const sessionsByDate = useMemo(() => {
     const map: Record<string, WorkoutSessionLog[]> = {};
@@ -130,6 +185,11 @@ export const RecordHistoryScreen: React.FC = () => {
   const weekRow = useMemo(() => buildWeekRow(selectedDate), [selectedDate]);
   const selectedDateKey = formatDateKey(selectedDate);
   const selectedSessions = sessionsByDate[selectedDateKey] ?? [];
+
+  useEffect(() => {
+    console.log(`[Debug] Sessions for ${selectedDateKey}:`, JSON.stringify(selectedSessions, null, 2));
+  }, [selectedDateKey, selectedSessions]);
+
   const today = todayUtc();
   const handleDeleteSession = useCallback(
     (session: WorkoutSessionLog) => {
@@ -172,8 +232,7 @@ export const RecordHistoryScreen: React.FC = () => {
       });
       Alert.alert(
         'JSON 기록 불러오기 완료',
-        `총 ${result.imported}건의 기록을 불러왔어요.${result.skipped ? ` ${result.skipped}건은 건너뛰었습니다.` : ''}${
-          result.warnings.length ? '\n세부 내역은 콘솔에서 확인할 수 있어요.' : ''
+        `총 ${result.imported}건의 기록을 불러왔어요.${result.skipped ? ` ${result.skipped}건은 건너뛰었습니다.` : ''}${result.warnings.length ? '\n세부 내역은 콘솔에서 확인할 수 있어요.' : ''
         }`
       );
     } catch (error) {
@@ -191,11 +250,11 @@ export const RecordHistoryScreen: React.FC = () => {
   }, [calendarMode, selectedDate]);
 
   const handleOpenSession = (session: WorkoutSessionLog) => {
-    navigation.navigate('WorkoutLog', {
-      programId: session.programId,
-      dayId: session.dayId,
-      date: session.date,
-    });
+      navigation.navigate('WorkoutLog', {
+        programId: session.programId,
+        dayId: session.dayId,
+        date: session.date,
+      });
   };
 
   const handleSelectDate = (date: Date, openSession = false) => {
@@ -231,7 +290,7 @@ export const RecordHistoryScreen: React.FC = () => {
             handleSelectDate(date, true);
           }
         }}
-        >
+      >
         <Text style={[styles.dayLabel, isSelected && styles.dayLabelSelected]}>{label}</Text>
         {!isDimmed && isTodayFlag ? (
           <View style={styles.todayBadge}>
@@ -267,7 +326,10 @@ export const RecordHistoryScreen: React.FC = () => {
         <>
           <View style={styles.devActions}>
             <Pressable style={[styles.devButton, styles.devButtonDanger]} onPress={handleClearAllSessions}>
-              <Text style={styles.devButtonText}>전체 기록 삭제</Text>
+              <Text style={styles.devButtonText}>전체 삭제</Text>
+            </Pressable>
+            <Pressable style={[styles.devButton, styles.devButtonPrimary]} onPress={handleCleanupDuplicates}>
+              <Text style={styles.devButtonText}>중복 정리</Text>
             </Pressable>
             <Pressable
               style={[styles.devButton, styles.devButtonPrimary, isImportingHistory && styles.devButtonDisabled]}
@@ -275,7 +337,7 @@ export const RecordHistoryScreen: React.FC = () => {
               disabled={isImportingHistory}
             >
               <Text style={styles.devButtonText}>
-                {isImportingHistory ? '불러오는 중...' : 'JSON 기록 불러오기'}
+                {isImportingHistory ? '로딩 중...' : 'JSON 불러오기'}
               </Text>
             </Pressable>
           </View>
@@ -340,15 +402,15 @@ export const RecordHistoryScreen: React.FC = () => {
           </View>
           {calendarMode === 'month'
             ? monthMatrix.map((week, weekIndex) => (
-                <View key={weekIndex.toString()} style={styles.weekRow}>
-                  {week.map((day) => renderDayCell(day, day.getUTCMonth() !== focusedMonth.getUTCMonth()))}
-                </View>
-              ))
+              <View key={weekIndex.toString()} style={styles.weekRow}>
+                {week.map((day) => renderDayCell(day, day.getUTCMonth() !== focusedMonth.getUTCMonth()))}
+              </View>
+            ))
             : (
-                <View style={styles.weekRow}>
-                  {weekRow.map((day) => renderDayCell(day, false))}
-                </View>
-              )}
+              <View style={styles.weekRow}>
+                {weekRow.map((day) => renderDayCell(day, false))}
+              </View>
+            )}
         </View>
       )}
       {viewMode === 'calendar' ? (
@@ -449,9 +511,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#0F172A',
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: '#1F2937',
     gap: 12,
@@ -462,50 +524,49 @@ const styles = StyleSheet.create({
   recordInfoButton: {
     flex: 1,
   },
-  recordActions: {
-    alignItems: 'flex-end',
-    gap: 6,
-  },
   recordTitle: {
     color: '#CBD5F5',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   recordProgram: {
-    color: '#F9FAFB',
-    fontSize: 12,
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginTop: 1,
   },
   recordStatusPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
     borderWidth: 1,
+    minWidth: 44,
+    alignItems: 'center',
   },
   recordStatusPillCompleted: {
-    borderColor: '#34D399',
-    backgroundColor: '#065F46',
+    borderColor: '#059669',
+    backgroundColor: '#064E3B',
   },
   recordStatusPillPending: {
-    borderColor: '#FBBF24',
+    borderColor: '#D97706',
     backgroundColor: '#78350F',
   },
   recordStatusLabel: {
     color: '#F9FAFB',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   recordDeleteButton: {
-    marginTop: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#DC2626',
+    borderColor: '#374151',
+    backgroundColor: '#1F2937',
   },
   recordDeleteText: {
-    color: '#FCA5A5',
+    color: '#9CA3AF',
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   emptyContainer: {
     alignItems: 'center',

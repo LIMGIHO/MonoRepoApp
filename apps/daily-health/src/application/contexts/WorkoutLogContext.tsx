@@ -194,7 +194,8 @@ const shouldReplaceSession = (
 const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[] => {
   const map = new Map<string, WorkoutSessionLog>();
   sessions.forEach((session) => {
-    const key = `${session.programId}|${session.dayId}|${session.date}`;
+    // STRICT UNIQUENESS: Key by date only. One session per day.
+    const key = session.date;
     const existing = map.get(key);
     if (shouldReplaceSession(existing, session)) {
       map.set(key, session);
@@ -234,20 +235,15 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
       }
 
-      // Check for logical duplicates (same program, day, date)
+      // Check for logical duplicates (SAME DATE ONLY)
       const logicalDuplicateIndex = current.findIndex(
-        (session) =>
-          session.programId === normalized.programId &&
-          session.dayId === normalized.dayId &&
-          session.date === normalized.date
+        (session) => session.date === normalized.date
       );
 
       if (logicalDuplicateIndex >= 0) {
         const existing = current[logicalDuplicateIndex];
         // If existing is completed/aborted and new is in-progress, ignore the new one
-        // unless the new one is explicitly started later (which shouldn't happen for the same date usually without forceNew)
         if (existing.status !== 'in-progress' && normalized.status === 'in-progress') {
-          // Prevent overwriting a finished session with a stale in-progress one
           return current;
         }
         // Otherwise, replace the logical duplicate
@@ -264,20 +260,24 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const startSession = useCallback(
     async ({ program, day, date, forceNew }: StartSessionOptions): Promise<WorkoutSessionLog> => {
       const dateKey = formatDateKey(date);
+      // STRICT CHECK: Find ANY session on this date
       const existing = forceNew
         ? undefined
-        : sessions.find((session) => session.programId === program.id && session.dayId === day.id && session.date === dateKey);
+        : sessions.find((session) => session.date === dateKey);
       if (existing) {
         return existing;
       }
       if (forceNew) {
         setSessions((current) =>
           current.filter(
-            (session) =>
-              !(session.programId === program.id && session.dayId === day.id && session.date === dateKey)
+            (session) => session.date !== dateKey
           )
         );
-        AppStorage.deleteWorkoutSessionsBy(program.id, day.id, dateKey).catch(console.error);
+        // Note: This might leave orphaned files if we don't delete by ID, but AppStorage handles it by overwriting usually? 
+        // Actually AppStorage.deleteWorkoutSessionsBy uses programId/dayId. We should probably delete by Date if possible or just rely on the new session overwriting in the state.
+        // For safety, let's iterate and delete all sessions on this date from storage.
+        const sessionsToDelete = sessions.filter(s => s.date === dateKey);
+        sessionsToDelete.forEach(s => AppStorage.deleteWorkoutSession(s.id).catch(console.error));
       }
       const now = Date.now();
       const previousSessionsForDay = [...sessions]

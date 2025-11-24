@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Modal, Pressable, Text, View } from 'react-native';
 
 import styles from '../styles';
 import type { RestTimerState } from '../types';
@@ -36,6 +36,7 @@ export const RestTimerDock: React.FC<Props> = ({
   vibrationOptions,
   onSelectVibrationDuration,
 }) => {
+  const [settingsVisible, setSettingsVisible] = useState(false);
   const activeRestSeconds = restTimer?.secondsRemaining ?? 0;
   const totalDuration = restTimer?.duration ?? 0;
   const gaugeProgress = restTimer && totalDuration > 0 ? activeRestSeconds / totalDuration : 0;
@@ -62,6 +63,7 @@ export const RestTimerDock: React.FC<Props> = ({
             alignRight={oneHandEnabled && preferLeftHand}
             gaugeProgress={gaugeProgress}
             totalDuration={totalDuration}
+            onOpenSettings={() => setSettingsVisible(true)}
           />
         </View>
       ) : null}
@@ -73,59 +75,56 @@ export const RestTimerDock: React.FC<Props> = ({
           </Pressable>
         </View>
       ) : null}
-      <View
-        style={[
-          styles.alertDockHeader,
-          oneHandEnabled && (preferLeftHand ? styles.alertDockAlignRight : styles.alertDockAlignLeft),
-        ]}
-      >
-        <Text style={[styles.alertDockTitle, oneHandEnabled && preferLeftHand && styles.alertDockTextRight]}>휴식 알림</Text>
-        <Text style={[styles.alertDockHelper, oneHandEnabled && preferLeftHand && styles.alertDockTextRight]}>
-          기본은 진동이며, 필요 시 알람음을 함께 재생할 수 있어요.
-        </Text>
-        <Pressable
-          style={[
-            styles.alertCheckbox,
-            alarmSoundEnabled && styles.alertCheckboxChecked,
-            oneHandEnabled && preferLeftHand ? styles.alertCheckboxRightAligned : styles.alertCheckboxLeftAligned,
-          ]}
-          onPress={onToggleAlarm}
-        >
-          <View style={[styles.alertCheckboxBox, alarmSoundEnabled && styles.alertCheckboxBoxChecked]} />
-          <Text
-            style={[
-              styles.alertCheckboxLabel,
-              oneHandEnabled && preferLeftHand ? styles.alertDockTextRight : undefined,
-            ]}
-          >
-            알람음 강제 재생
-          </Text>
-        </Pressable>
-        <View style={styles.vibrationRow}>
-          <Text style={[styles.alertCheckboxLabel, styles.vibrationLabel]}>진동 시간</Text>
-          <View style={styles.vibrationChips}>
-            {vibrationOptions.map((option) => (
+
+      <Modal visible={settingsVisible} transparent animationType="fade" onRequestClose={() => setSettingsVisible(false)}>
+        <Pressable style={styles.timerSettingsOverlay} onPress={() => setSettingsVisible(false)}>
+          <Pressable style={styles.timerSettingsCard} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.timerSettingsTitle}>타이머 설정</Text>
+
+            <View style={styles.timerSettingsSection}>
+              <Text style={styles.timerSettingsLabel}>진동 시간</Text>
+              <View style={styles.vibrationChips}>
+                {vibrationOptions.map((option) => (
+                  <Pressable
+                    key={option}
+                    style={[
+                      styles.vibrationChip,
+                      vibrationDurationMs === option && styles.vibrationChipActive,
+                    ]}
+                    onPress={() => onSelectVibrationDuration(option)}
+                  >
+                    <Text
+                      style={[
+                        styles.vibrationChipLabel,
+                        vibrationDurationMs === option && styles.vibrationChipLabelActive,
+                      ]}
+                    >
+                      {option / 1000}s
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.timerSettingsSection}>
               <Pressable
-                key={option}
                 style={[
-                  styles.vibrationChip,
-                  vibrationDurationMs === option && styles.vibrationChipActive,
+                  styles.alertCheckbox,
+                  alarmSoundEnabled && styles.alertCheckboxChecked,
                 ]}
-                onPress={() => onSelectVibrationDuration(option)}
+                onPress={onToggleAlarm}
               >
-                <Text
-                  style={[
-                    styles.vibrationChipLabel,
-                    vibrationDurationMs === option && styles.vibrationChipLabelActive,
-                  ]}
-                >
-                  {option / 1000}s
-                </Text>
+                <View style={[styles.alertCheckboxBox, alarmSoundEnabled && styles.alertCheckboxBoxChecked]} />
+                <Text style={styles.alertCheckboxLabel}>알람음</Text>
               </Pressable>
-            ))}
-          </View>
-        </View>
-      </View>
+            </View>
+
+            <Pressable style={styles.timerSettingsClose} onPress={() => setSettingsVisible(false)}>
+              <Text style={styles.timerSettingsCloseText}>닫기</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -139,6 +138,7 @@ const TimerContent = ({
   alignRight,
   gaugeProgress,
   totalDuration,
+  onOpenSettings,
 }: {
   restTimer: RestTimerState;
   activeRestSeconds: number;
@@ -148,10 +148,16 @@ const TimerContent = ({
   alignRight: boolean;
   gaugeProgress: number;
   totalDuration: number;
+  onOpenSettings: () => void;
 }) => (
   <>
     <View style={[styles.restTimerLeft, alignRight && styles.restTimerLeftOpposite]}>
-      <Text style={[styles.restTimerLabel, alignRight && styles.restTimerLabelOpposite]}>{restTimer.exerciseName}</Text>
+      <View style={[styles.restTimerLabelRow, alignRight && styles.restTimerLabelRowRight]}>
+        <Text style={[styles.restTimerLabel, alignRight && styles.restTimerLabelOpposite]}>{restTimer.exerciseName}</Text>
+        <Pressable style={styles.timerSettingsButton} onPress={onOpenSettings}>
+          <Text style={styles.timerSettingsButtonText}>⚙</Text>
+        </Pressable>
+      </View>
       <View style={styles.restTimerGaugeTrack}>
         <View style={[styles.restTimerGaugeFill, { width: `${Math.min(100, Math.max(0, gaugeProgress * 100))}%` }]} />
       </View>

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
   Alert,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   Text,
@@ -39,11 +39,12 @@ import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
 import { DEFAULT_WEIGHT_INCREMENT, INTENSITY_LABELS } from './utils/constants';
-import { clamp, makeSetKey, formatDisplayDate, formatCountdown } from './utils/helpers';
+import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
+const VIBRATION_STORAGE_KEY = 'daily-health/rest-vibration-duration';
 
 type NextTarget = { exerciseId: string; setId: string } | null;
 type ActiveTimeSetState = {
@@ -192,11 +193,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [dayPickerVisible, setDayPickerVisible] = useState(false);
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
   const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration);
-  const initialFabY = Math.max(120, windowHeight - 200);
-  const [fabPosition, setFabPosition] = useState(() => ({ x: 24, y: initialFabY }));
-  const fabDragStartRef = useRef({ x: 24, y: initialFabY });
-  const fabIsDraggingRef = useRef(false);
-  const fabInitializedRef = useRef(false);
   const completionPromptShownRef = useRef(false);
   const pendingPromptShownRef = useRef<string | null>(null);
   const mismatchPromptShownRef = useRef(false);
@@ -255,6 +251,20 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [activeSession?.id, activeSession?.status]);
 
+  useEffect(() => {
+    AsyncStorage.getItem(VIBRATION_STORAGE_KEY)
+      .then((stored) => {
+        if (!stored) {
+          return;
+        }
+        const parsed = Number.parseInt(stored, 10);
+        if (REST_VIBRATION_OPTIONS.includes(parsed as any)) {
+          setRestVibrationDuration(parsed);
+        }
+      })
+      .catch(console.error);
+  }, []);
+
   const hasPendingSets = useMemo(() => {
     if (!activeSession) {
       return false;
@@ -279,7 +289,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const oneHandSettings = selectedProgram?.settings.oneHand ?? null;
   const oneHandEnabled = oneHandSettings?.enabled ?? false;
   const preferLeftHand = oneHandEnabled && oneHandSettings?.primaryHand === 'left';
-  const lastHandSideRef = useRef<'left' | 'right'>(preferLeftHand ? 'left' : 'right');
 
   const registerSetRef = useCallback((key: string, node: View | null) => {
     if (node) {
@@ -306,21 +315,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       scrollInnerHandle,
       () => { },
       (_x, y) => {
-        scrollView.scrollTo({ y: Math.max(0, y - 140), animated: true });
+        const offset = windowHeight ? windowHeight / 2 - 100 : 140;
+        scrollView.scrollTo({ y: Math.max(0, y - offset), animated: true });
       }
     );
-  }, []);
-
-  useEffect(() => {
-    if (!fabInitializedRef.current || lastHandSideRef.current !== (preferLeftHand ? 'left' : 'right')) {
-      const initialX = preferLeftHand ? 24 : Math.max(24, windowWidth - 88);
-      const initialY = Math.max(120, windowHeight - 200);
-      setFabPosition({ x: initialX, y: initialY });
-      fabDragStartRef.current = { x: initialX, y: initialY };
-      fabInitializedRef.current = true;
-      lastHandSideRef.current = preferLeftHand ? 'left' : 'right';
-    }
-  }, [preferLeftHand, windowHeight, windowWidth]);
+  }, [windowHeight]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -345,6 +344,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       setDayPickerVisible(false);
     }
   }, [programs.length]);
+
+  const handleSelectVibrationDuration = useCallback((value: number) => {
+    setRestVibrationDuration(value);
+    AsyncStorage.setItem(VIBRATION_STORAGE_KEY, String(value)).catch(console.error);
+  }, []);
 
   useEffect(() => {
     if (!activeSession) {
@@ -843,54 +847,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     handlePressSet(candidate.exerciseId, candidate.setId);
   }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet]);
 
-  const fabPanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_evt, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-        onMoveShouldSetPanResponderCapture: (_evt, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-        onPanResponderGrant: () => {
-          fabIsDraggingRef.current = true;
-          fabDragStartRef.current = { ...fabPosition };
-        },
-        onPanResponderMove: (_evt, gesture) => {
-          const padding = 12;
-          const minX = padding;
-          const maxX = windowWidth - 64 - padding;
-          const minY = 80;
-          const maxY = windowHeight - 64 - padding;
-          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
-          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
-          setFabPosition({ x: nextX, y: nextY });
-        },
-        onPanResponderRelease: (_evt, gesture) => {
-          const padding = 12;
-          const minX = padding;
-          const maxX = windowWidth - 64 - padding;
-          const minY = 80;
-          const maxY = windowHeight - 64 - padding;
-          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
-          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
-          setFabPosition({ x: nextX, y: nextY });
-          fabDragStartRef.current = { x: nextX, y: nextY };
-          fabIsDraggingRef.current = false;
-        },
-        onPanResponderTerminate: (_evt, gesture) => {
-          const padding = 12;
-          const minX = padding;
-          const maxX = windowWidth - 64 - padding;
-          const minY = 80;
-          const maxY = windowHeight - 64 - padding;
-          const nextX = clamp(fabDragStartRef.current.x + gesture.dx, minX, maxX);
-          const nextY = clamp(fabDragStartRef.current.y + gesture.dy, minY, maxY);
-          setFabPosition({ x: nextX, y: nextY });
-          fabDragStartRef.current = { x: nextX, y: nextY };
-          fabIsDraggingRef.current = false;
-        },
-      }),
-    [windowHeight, windowWidth, fabPosition]
-  );
-
   const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
     setEditingSet((prev) => {
       if (prev && prev.exerciseId === exerciseId && prev.setId === setId) {
@@ -1178,9 +1134,39 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       : '선택 후 ‘세션 완료’를 누르면 오늘 운동이 마무리돼요.'
     : '세션을 시작하면 강도를 기록할 수 있어요.';
 
+  const sessionQuickStats = useMemo(() => {
+    if (!activeSession) {
+      return null;
+    }
+    const isAborted = activeSession.status === 'aborted';
+    const startLabel = formatTimeHM(activeSession.startedAt);
+    const endLabel = isAborted
+      ? '-'
+      : activeSession.endedAt != null
+        ? formatTimeHM(activeSession.endedAt)
+        : activeSession.status === 'in-progress'
+          ? '진행 중'
+          : '-';
+    const durationSeconds =
+      !isAborted && activeSession.endedAt != null
+        ? Math.max(0, Math.round((activeSession.endedAt - activeSession.startedAt) / 1000))
+        : activeSession.status === 'in-progress'
+          ? Math.max(0, Math.round((Date.now() - activeSession.startedAt) / 1000))
+          : 0;
+    const durationLabel = isAborted ? '-' : durationSeconds > 0 ? formatCountdown(durationSeconds) : '-';
+    return {
+      status: activeSession.status,
+      start: startLabel,
+      end: endLabel,
+      duration: durationLabel,
+      volume: `${Math.round(activeSession.stats.totalVolumeKg)}kg`,
+      sets: `${activeSession.stats.completedSets}/${activeSession.stats.totalSets}`,
+    };
+  }, [activeSession]);
+
   if (programs.length === 0) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyTitle}>먼저 운동 프로그램을 만들어주세요</Text>
           <Text style={styles.emptySubtitle}>프로그램을 선택해야 기록을 시작할 수 있어요.</Text>
@@ -1190,9 +1176,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <View style={styles.content}>
-        <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={scrollContentStyle}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={scrollContentStyle}
+          contentInsetAdjustmentBehavior="never"
+        >
           <View style={styles.dateStandalone}>
             <DateSelector date={selectedDate} onChange={setSelectedDate} />
           </View>
@@ -1210,27 +1201,69 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
               }}
             >
-              <View style={styles.dayInfoLeft}>
-                <Text style={styles.dayInfoLabel}>오늘 분할</Text>
-                {/* <Text style={styles.dayInfoPrimary}>{`Day ${selectedDay.order + 1}`}</Text> */}
-                <Text style={styles.dayInfoTitleText}>{selectedDay.title}</Text>
-                <Text style={styles.dayInfoHint}>탭하여 다른 분할로 이동</Text>
+              <View style={styles.dayInfoMergedBox}>
+                {activeSession ? (
+                  <View style={styles.dateStatusRow}>
+                    <View
+                      style={[
+                        styles.dateStatusDot,
+                        activeSession.status === 'in-progress' && styles.dateStatusDotInProgress,
+                        activeSession.status === 'completed' && styles.dateStatusDotCompleted,
+                        activeSession.status === 'aborted' && styles.dateStatusDotAborted,
+                      ]}
+                    />
+                    <Text style={styles.dateStatusLabel}>
+                      {activeSession.status === 'completed'
+                        ? '완료된 세션'
+                        : activeSession.status === 'aborted'
+                          ? '중단된 세션'
+                          : '진행 중 세션'}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.dayInfoLeft}>
+                  <Text style={styles.dayInfoLabel}>오늘 분할</Text>
+                  <Text style={styles.dayInfoTitleText}>{selectedDay.title}</Text>
+                  <Text style={styles.dayInfoHint}>탭하여 다른 분할로 이동</Text>
+                </View>
+                <View style={styles.dayInfoChipRow}>
+                  <View style={styles.dayInfoChip}>
+                    <Text style={styles.dayInfoChipText}>{formatDisplayDate(selectedDate)}</Text>
+                  </View>
+                  <View style={styles.dayInfoChip}>
+                    <Text style={styles.dayInfoChipText}>{`Day ${selectedDay.order + 1}`}</Text>
+                  </View>
+                </View>
               </View>
-              <View style={styles.dayInfoDivider} />
-              <View style={styles.dayInfoRight}>
-                <Text style={styles.dayInfoLabel}>프로그램</Text>
-                <Text style={styles.dayInfoProgram}>{selectedProgram?.name ?? '선택 필요'}</Text>
-              </View>
+
+              {activeSession && sessionQuickStats ? (
+                <View style={styles.dayInfoRightGrid}>
+                  <View style={styles.dayInfoStat}>
+                    <Text style={styles.dayInfoStatLabel}>시작</Text>
+                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.start}</Text>
+                  </View>
+                  <View style={styles.dayInfoStat}>
+                    <Text style={styles.dayInfoStatLabel}>완료</Text>
+                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.end}</Text>
+                  </View>
+                  <View style={styles.dayInfoStat}>
+                    <Text style={styles.dayInfoStatLabel}>수행 시간</Text>
+                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.duration}</Text>
+                  </View>
+                  <View style={styles.dayInfoStat}>
+                    <Text style={styles.dayInfoStatLabel}>총 볼륨</Text>
+                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.volume}</Text>
+                  </View>
+                  <View style={styles.dayInfoStat}>
+                    <Text style={styles.dayInfoStatLabel}>완료 세트</Text>
+                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.sets}</Text>
+                  </View>
+                </View>
+              ) : null}
             </Pressable>
           ) : null}
 
-          {activeSession ? (
-            <WorkoutSessionSummary
-              session={activeSession}
-              onUndoCompletion={handleUndoCompletion}
-              onResetSession={!sessionMatchesProgram && activeSession.status === 'in-progress' ? handleResetSession : undefined}
-            />
-          ) : (
+          {activeSession ? null : (
             <View style={styles.section}>
               <View style={styles.sessionPlaceholder}>
                 <Text style={styles.sessionPlaceholderText}>아직 세션이 없습니다.</Text>
@@ -1341,24 +1374,26 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           preferLeftHand={preferLeftHand}
           vibrationDurationMs={restVibrationDuration}
           vibrationOptions={REST_VIBRATION_OPTIONS}
-          onSelectVibrationDuration={setRestVibrationDuration}
+          onSelectVibrationDuration={handleSelectVibrationDuration}
         />
 
         {activeSession && activeSession.status === 'in-progress' ? (
-          <View style={[styles.fabDraggable, { top: fabPosition.y, left: fabPosition.x }]} {...fabPanResponder.panHandlers}>
+          <View style={styles.bottomActionBar}>
             <Pressable
-              onPress={() => {
-                if (!fabIsDraggingRef.current) {
-                  handleCompleteNextPendingSet();
-                }
-              }}
-              style={[styles.fabButton, (!hasPendingSets || !activeSession) && styles.fabButtonDisabled]}
+              onPress={handleCompleteNextPendingSet}
+              style={[
+                styles.bottomActionButton,
+                (!hasPendingSets || !activeSession) && styles.bottomActionButtonDisabled,
+              ]}
               disabled={!hasPendingSets || !activeSession}
             >
               <Text
-                style={[styles.fabButtonIcon, (!hasPendingSets || !activeSession) && styles.fabButtonIconDisabled]}
+                style={[
+                  styles.bottomActionButtonText,
+                  (!hasPendingSets || !activeSession) && styles.bottomActionButtonTextDisabled,
+                ]}
               >
-                ▶
+                다음 세트 완료
               </Text>
             </Pressable>
           </View>

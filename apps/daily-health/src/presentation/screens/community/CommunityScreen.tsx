@@ -21,6 +21,7 @@ export const CommunityScreen: React.FC = () => {
     refresh,
   } = useProgramSharingContext();
   const [publishVisible, setPublishVisible] = useState(false);
+
   const programOptions = useMemo(
     () =>
       programs
@@ -60,6 +61,8 @@ export const CommunityScreen: React.FC = () => {
             <Text style={styles.fabIcon}>+</Text>
           </Pressable>
         </View>
+
+        {/* Publish Modal */}
         <Modal
           visible={publishVisible}
           transparent
@@ -81,6 +84,7 @@ export const CommunityScreen: React.FC = () => {
             </View>
           </View>
         </Modal>
+
       </View>
     </SafeAreaView>
   );

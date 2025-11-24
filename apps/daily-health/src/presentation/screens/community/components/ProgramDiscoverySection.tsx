@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 
 import type { ProgramDifficulty, PublishedProgramSummary } from '../../../../domain/entities/sharedProgram';
 import { communityStyles as styles } from '../communityStyles';
+import { ProgramBoardItem } from './ProgramBoardItem';
 
 const difficultyOptions: Array<{ label: string; value: ProgramDifficulty }> = [
   { label: '초급', value: 'beginner' },
-  { label: '중급', value: 'intermediate' },
   { label: '고급', value: 'advanced' },
 ];
 
@@ -71,26 +71,11 @@ export const ProgramDiscoverySection: React.FC<Props> = ({
       <Text style={styles.emptyHint}>조건에 맞는 게시물이 없습니다.</Text>
     ) : (
       featured.map((program) => (
-        <View key={program.id} style={styles.boardCard}>
-          <View style={styles.boardCardHeader}>
-            <Text style={styles.boardTitle}>{program.title}</Text>
-            <View style={styles.boardBadgeRow}>
-              <Text style={styles.boardDifficulty}>{difficultyOptions.find((d) => d.value === program.difficulty)?.label ?? '난이도'}</Text>
-              <Text style={styles.boardVisibility}>{program.visibility === 'public' ? '전체 공개' : '링크 공유'}</Text>
-            </View>
-          </View>
-          <Text style={styles.boardMeta}>
-            {program.authorName} · {program.tags.slice(0, 3).map((tag) => `#${tag.label}`).join(' ')}
-          </Text>
-          <View style={styles.boardStatsRow}>
-            <Text style={styles.boardStat}>{program.downloads} 다운로드</Text>
-            <Text style={styles.boardStat}>{program.likes} 좋아요</Text>
-            <Text style={styles.boardStat}>{program.previewDays}일 루틴</Text>
-          </View>
-          <Pressable style={styles.boardButton} onPress={() => onDownload(program.id)}>
-            <Text style={styles.boardButtonText}>내 루틴에 추가</Text>
-          </Pressable>
-        </View>
+        <ProgramBoardItem
+          key={program.id}
+          item={program}
+          onPress={() => onDownload(program.id)}
+        />
       ))
     )}
   </View>

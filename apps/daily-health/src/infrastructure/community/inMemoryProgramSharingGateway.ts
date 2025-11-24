@@ -41,55 +41,52 @@ const createSummary = (
   ...input,
 });
 
-const SAMPLE_PROGRAMS: PublishedProgramDetail[] = [
+const mockPublishedPrograms: PublishedProgramDetail[] = [
   {
     ...createSummary({
-      id: 'shared-strong-beginner',
-      title: 'Strong Beginner 6주 구성',
-      authorName: '윤지훈 트레이너',
-      authorAvatarUrl: null,
-      createdAt: Date.now() - 1000 * 60 * 60 * 24 * 6,
+      id: 'shared-1',
+      title: '5x5 스트렝스 기초',
+      authorName: '헬스초보',
+      createdAt: Date.now() - 10000000,
       difficulty: 'beginner',
       visibility: 'public',
-      tags: [SAMPLE_TAGS[0], SAMPLE_TAGS[4]],
+      tags: [SAMPLE_TAGS[0], SAMPLE_TAGS[1]],
     }),
-    description: '기초 근비대를 빠르게 만들기 위한 6주 템플릿입니다.',
+    description: '스트렝스 훈련의 정석, 5x5 프로그램입니다. 초보자에게 강력 추천합니다.',
     language: 'ko',
     metadata: {
-      focus: '전체적인 근비대 + 컨디셔닝',
-      durationWeeks: 6,
-      preferredLanguages: ['ko', 'en'],
-      equipment: ['바벨', '덤벨', '벤치'],
+      focus: '스트렝스',
+      durationWeeks: 4,
+      preferredLanguages: ['ko'],
+      equipment: ['바벨', '랙'],
     },
     previewWorkouts: [
-      { dayTitle: 'Day 1 · 전신', exercises: ['스쿼트 5x5', '벤치프레스 4x8', '랫풀다운 4x10', '플랭크 3x45s'] },
-      { dayTitle: 'Day 2 · 상체', exercises: ['풀업 5세트', '덤벨 벤치 4세트', '페이스풀 3세트'] },
-      { dayTitle: 'Day 3 · 하체', exercises: ['데드리프트 5x3', '런지 4x10', '레그레이즈 3x15'] },
+      { dayTitle: 'Day 1 · A 루틴', exercises: ['스쿼트 5x5', '벤치프레스 5x5', '바벨로우 5x5'] },
+      { dayTitle: 'Day 2 · B 루틴', exercises: ['스쿼트 5x5', '오버헤드프레스 5x5', '데드리프트 1x5'] },
     ],
   },
   {
     ...createSummary({
-      id: 'shared-upper-lower',
-      title: 'Upper/Lower Minimal Plan',
-      authorName: 'Daily Health Lab',
-      authorAvatarUrl: null,
-      createdAt: Date.now() - 1000 * 60 * 60 * 24 * 12,
-      difficulty: 'intermediate',
+      id: 'shared-2',
+      title: '3분할 보디빌딩',
+      authorName: '근육맨',
+      createdAt: Date.now() - 5000000,
+      difficulty: 'advanced',
       visibility: 'public',
-      tags: [SAMPLE_TAGS[1], SAMPLE_TAGS[2], SAMPLE_TAGS[3]],
+      tags: [SAMPLE_TAGS[0], SAMPLE_TAGS[3]],
     }),
-    description: '상하체 4일 분할로 구성된 심플 루틴입니다.',
-    language: 'en',
+    description: '가슴/등/하체 3분할로 진행하는 근비대 프로그램입니다.',
+    language: 'ko',
     metadata: {
-      focus: '근력 + 근지구력',
+      focus: '근비대',
       durationWeeks: 8,
-      preferredLanguages: ['en'],
-      equipment: ['바벨', '덤벨'],
+      preferredLanguages: ['ko'],
+      equipment: ['덤벨', '머신'],
     },
     previewWorkouts: [
-      { dayTitle: 'Day 1 · Upper A', exercises: ['벤치프레스', '바벨로우', '오버헤드프레스', '친업'] },
-      { dayTitle: 'Day 2 · Lower A', exercises: ['백 스쿼트', '루마니안 데드리프트', '행잉레그레이즈'] },
-      { dayTitle: 'Day 3 · Upper B', exercises: ['인클라인 덤벨프레스', '시팅 케이블로우', '페이스풀'] },
+      { dayTitle: 'Day 1 · 가슴/삼두', exercises: ['벤치프레스', '인클라인 덤벨프레스', '케이블 푸쉬다운'] },
+      { dayTitle: 'Day 2 · 등/이두', exercises: ['풀업', '바벨로우', '바벨컬'] },
+      { dayTitle: 'Day 3 · 하체/어깨', exercises: ['스쿼트', '레그프레스', '밀리터리프레스'] },
     ],
   },
 ];
@@ -124,7 +121,7 @@ const convertDetailToProgram = (detail: PublishedProgramDetail): WorkoutProgram 
 };
 
 export class InMemoryProgramSharingGateway implements ProgramSharingGateway {
-  private featured: PublishedProgramDetail[] = [...SAMPLE_PROGRAMS];
+  private featured: PublishedProgramDetail[] = [...mockPublishedPrograms];
 
   private myPrograms: PublishedProgramDetail[] = [];
 

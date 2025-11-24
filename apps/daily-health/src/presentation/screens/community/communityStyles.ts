@@ -99,6 +99,20 @@ export const communityStyles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
+  secondaryButton: {
+    marginTop: 12,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#111827',
+  },
+  secondaryButtonText: {
+    color: '#E5E7EB',
+    fontSize: 15,
+    fontWeight: '700',
+  },
   selectorButton: {
     borderRadius: 12,
     borderWidth: 1,
@@ -117,18 +131,7 @@ export const communityStyles = StyleSheet.create({
     color: '#94A3B8',
     fontSize: 12,
   },
-  secondaryButton: {
-    marginTop: 12,
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#1F2937',
-  },
-  secondaryButtonText: {
-    color: '#F9FAFB',
-    fontWeight: '600',
-  },
+
   emptyHint: {
     color: '#94A3B8',
     fontSize: 13,
@@ -368,6 +371,64 @@ export const communityStyles = StyleSheet.create({
     color: '#9CA3AF',
     fontSize: 16,
     fontWeight: '700',
+  },
+
+  // Detail Modal Styles
+  detailCard: {
+    width: '90%',
+    maxHeight: '80%',
+    backgroundColor: '#1F2937',
+    borderRadius: 20,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  detailScrollContent: {
+    padding: 24,
+  },
+  detailTitle: {
+    color: '#F9FAFB',
+    fontSize: 24,
+    fontWeight: '800',
+    marginBottom: 12,
+  },
+  detailMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  difficultyBadge: {
+    backgroundColor: '#374151',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  difficultyBadgeText: {
+    color: '#E5E7EB',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  detailAuthor: {
+    color: '#9CA3AF',
+    fontSize: 14,
+  },
+  detailTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 20,
+  },
+  detailTag: {
+    color: '#60A5FA',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  detailDescription: {
+    color: '#D1D5DB',
+    fontSize: 16,
+    lineHeight: 24,
+    marginBottom: 24,
   },
   fabContainer: {
     position: 'absolute',

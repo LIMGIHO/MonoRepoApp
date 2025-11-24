@@ -96,14 +96,26 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   }, [restTimer?.exerciseId, restTimer?.setId, restTimer?.expiresAt, setRestTimer]);
 
   const playAlarmSound = useCallback(() => {
-    [0, 280, 560].forEach((delay) => {
-      setTimeout(() => {
-        try {
-          NativeSoundManager?.playTouchSound?.();
-        } catch {
-          // ignore
-        }
-      }, delay);
+    const fire = () => {
+      try {
+        NativeSoundManager?.playTouchSound?.();
+      } catch {
+        // ignore
+      }
+      try {
+        NativeSoundManager?.playInputClick?.();
+      } catch {
+        // ignore
+      }
+      try {
+        // common system sound ids (iOS) for alert/click; ignored on unsupported platforms
+        NativeSoundManager?.playSystemSound?.(1104);
+      } catch {
+        // ignore
+      }
+    };
+    [0, 260, 520].forEach((delay) => {
+      setTimeout(fire, delay);
     });
   }, []);
 

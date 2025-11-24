@@ -14,13 +14,20 @@
           "name": "벤치 프레스",
           "sets": 5,
           "reps": 12,
-          "setTargets": [12, 12, 12, 12, 12],
+          "setTargets": [
+            12,
+            12,
+            12,
+            12,
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 47.5,
           "notes": "대흉근과 삼두, 어깨 전면을 중심으로 하는 상체 복합 운동",
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 2.5
+          "autoIncrementKg": 2.5,
+          "imageKey": "bench-press"
         },
         {
           "id": "exercise_w1n3w1i8xe",
@@ -28,13 +35,17 @@
           "name": "오버헤드 프레스",
           "sets": 2,
           "reps": 12,
-          "setTargets": [12, 12],
+          "setTargets": [
+            12,
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 25,
           "notes": null,
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 2.5
+          "autoIncrementKg": 2.5,
+          "imageKey": "overhead-press"
         },
         {
           "id": "exercise_kyur8ojuo6",
@@ -42,13 +53,18 @@
           "name": "딥스",
           "sets": 3,
           "reps": 5,
-          "setTargets": [5, 5, 5],
+          "setTargets": [
+            5,
+            5,
+            5
+          ],
           "restSeconds": 120,
           "weightKg": 0,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "dips"
         },
         {
           "id": "exercise_dc0k4blb9o",
@@ -56,13 +72,18 @@
           "name": "클로즈그립벤치",
           "sets": 3,
           "reps": 5,
-          "setTargets": [5, 5, 5],
+          "setTargets": [
+            5,
+            5,
+            5
+          ],
           "restSeconds": 120,
           "weightKg": 40,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "close-grip-bench-press"
         },
         {
           "id": "exercise_yzxkq7mqdf",
@@ -70,13 +91,18 @@
           "name": "케이블푸쉬다운",
           "sets": 3,
           "reps": 12,
-          "setTargets": [12, 12, 12],
+          "setTargets": [
+            12,
+            12,
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 17.5,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "cable-pushdown"
         },
         {
           "id": "exercise_hnufgcniie",
@@ -84,13 +110,16 @@
           "name": "사레레",
           "sets": 1,
           "reps": 10,
-          "setTargets": [12],
+          "setTargets": [
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 10,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "side-lateral-raise"
         }
       ]
     },
@@ -105,13 +134,20 @@
           "name": "P바벨 로우",
           "sets": 5,
           "reps": 12,
-          "setTargets": [12, 12, 12, 12, 12],
+          "setTargets": [
+            12,
+            12,
+            12,
+            12,
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 40,
           "notes": null,
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 2.5
+          "autoIncrementKg": 2.5,
+          "imageKey": "barbell-row"
         },
         {
           "id": "exercise_y3a7wips7m",
@@ -119,13 +155,19 @@
           "name": "풀업",
           "sets": 4,
           "reps": 8,
-          "setTargets": [6, 5, 5, 5],
+          "setTargets": [
+            6,
+            5,
+            5,
+            5
+          ],
           "restSeconds": 120,
           "weightKg": 0,
           "notes": "광배근과 상완근을 강화하는 체중 운동",
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "pull"
         },
         {
           "id": "exercise_e0wj77r2bv",
@@ -133,13 +175,18 @@
           "name": "바벨컬",
           "sets": 3,
           "reps": 12,
-          "setTargets": [12, 12, 12],
+          "setTargets": [
+            12,
+            12,
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 12.5,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "pull"
         },
         {
           "id": "exercise_c1nqt1roqs",
@@ -147,13 +194,17 @@
           "name": "플랭크",
           "sets": 2,
           "reps": 60,
-          "setTargets": [60, 60],
+          "setTargets": [
+            60,
+            60
+          ],
           "restSeconds": 60,
           "weightKg": 0,
           "notes": null,
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "default"
         },
         {
           "id": "exercise_4mfeplsrq3",
@@ -161,13 +212,16 @@
           "name": "행잉와이퍼",
           "sets": 1,
           "reps": 10,
-          "setTargets": [12],
+          "setTargets": [
+            12
+          ],
           "restSeconds": 120,
           "weightKg": 0,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "default"
         }
       ]
     },
@@ -182,13 +236,20 @@
           "name": "바벨 스쿼트",
           "sets": 5,
           "reps": 11,
-          "setTargets": [11, 11, 11, 11, 11],
+          "setTargets": [
+            11,
+            11,
+            11,
+            11,
+            11
+          ],
           "restSeconds": 120,
           "weightKg": 75,
           "notes": "하체 전반과 코어를 강화하는 복합 운동",
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 2.5
+          "autoIncrementKg": 2.5,
+          "imageKey": "legs"
         },
         {
           "id": "exercise_4pc3qvujir",
@@ -196,13 +257,17 @@
           "name": "데드리프트",
           "sets": 2,
           "reps": 11,
-          "setTargets": [11, 11],
+          "setTargets": [
+            11,
+            11
+          ],
           "restSeconds": 120,
           "weightKg": 85,
           "notes": "대둔근, 햄스트링, 등 전체를 사용하는 고강도 복합 운동",
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 2.5
+          "autoIncrementKg": 2.5,
+          "imageKey": "legs"
         },
         {
           "id": "exercise_tjpm9bvf3f",
@@ -210,13 +275,17 @@
           "name": "행잉레그레이즈",
           "sets": 2,
           "reps": 20,
-          "setTargets": [20, 21],
+          "setTargets": [
+            20,
+            21
+          ],
           "restSeconds": 120,
           "weightKg": 0,
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0
+          "autoIncrementKg": 0,
+          "imageKey": "default"
         }
       ]
     }
@@ -231,7 +300,11 @@
       "autoStart": true,
       "defaultSeconds": 90,
       "backgroundNotifications": true,
-      "extensionSeconds": [30, 60, 120]
+      "extensionSeconds": [
+        30,
+        60,
+        120
+      ]
     },
     "oneHand": {
       "enabled": true,

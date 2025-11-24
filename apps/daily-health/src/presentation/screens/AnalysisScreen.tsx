@@ -168,21 +168,83 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
 
   const weeklyVolumePoints = [...weeklyVolume.entries()]
     .sort((a, b) => (a[0] > b[0] ? 1 : -1))
-    .slice(-6)
     .map(([label, value]) => ({ label: label.slice(5).replace('-', '/'), value }));
   const weeklyVolumeMax = weeklyVolumePoints.reduce((max, point) => Math.max(max, point.value), 1);
 
   const dailyVolumeTrend = [...dailyVolume.entries()]
     .sort((a, b) => (a[0] > b[0] ? 1 : -1))
-    .slice(-10)
-    .map(([label, value]) => ({ label: label.slice(5).replace('-', '/'), value }));
-  const dailyThreeLiftTrend = [...dailyThreeLift.entries()]
-    .sort((a, b) => (a[0] > b[0] ? 1 : -1))
-    .slice(-10)
-    .map(([label, lifts]) => ({
-      label: label.slice(5).replace('-', '/'),
-      value: lifts.squat + lifts.bench + lifts.deadlift,
-    }));
+    .map(([label, value]) => ({ label: label.slice(5).replace('-', '/'), value }))
+    .filter((item) => item.value > 0);
+  // Calculate Weekly 3-Lift Total with carry-over
+  const sortedAllSessions = [...sessions].sort((a, b) => {
+    const timeA = a.startedAt ?? parseDateKey(a.date).getTime();
+    const timeB = b.startedAt ?? parseDateKey(b.date).getTime();
+    return timeA - timeB;
+  });
+  const weeklyBests = new Map<string, { squat: number; bench: number; deadlift: number }>();
+  const allWeeks: string[] = [];
+
+  // 1. Group by week and find max for that week
+  sortedAllSessions.forEach((session) => {
+    const sessionDate = parseDateKey(session.date);
+    const weekKey = formatDateKey(startOfWeek(sessionDate));
+
+    if (!weeklyBests.has(weekKey)) {
+      weeklyBests.set(weekKey, { squat: 0, bench: 0, deadlift: 0 });
+      allWeeks.push(weekKey);
+    }
+    const weekBest = weeklyBests.get(weekKey)!;
+
+    session.exerciseLogs?.forEach((exercise) => {
+      const bestEstimate =
+        exercise.setLogs?.reduce((max, set) => {
+          const reps = safeNumber(set.actualReps ?? set.targetReps);
+          const weight = safeNumber(set.actualWeightKg ?? set.targetWeightKg);
+          if (weight <= 0 || reps <= 0) {
+            return max;
+          }
+          return Math.max(max, estimateOneRepMax(weight, reps));
+        }, 0) ?? 0;
+
+      if (bestEstimate > 0) {
+        Object.entries(LIFT_KEYWORDS).forEach(([key, pattern]) => {
+          if (pattern.test(exercise.name)) {
+            weekBest[key as keyof typeof weekBest] = Math.max(
+              weekBest[key as keyof typeof weekBest],
+              bestEstimate
+            );
+          }
+        });
+      }
+    });
+  });
+
+  // 2. Generate trend points with carry-over
+  const currentCapacity = { squat: 0, bench: 0, deadlift: 0 };
+  const dailyThreeLiftTrend: ChartPoint[] = [];
+
+  // Sort weeks chronologically
+  allWeeks.sort();
+
+  allWeeks.forEach((weekKey) => {
+    const weekBest = weeklyBests.get(weekKey)!;
+    const weekDate = parseDateKey(weekKey); // Use parseDateKey to get a Date object from weekKey
+    const timestamp = weekDate.getTime();
+
+    // Update capacity if performed in this week
+    if (weekBest.squat > 0) currentCapacity.squat = weekBest.squat;
+    if (weekBest.bench > 0) currentCapacity.bench = weekBest.bench;
+    if (weekBest.deadlift > 0) currentCapacity.deadlift = weekBest.deadlift;
+
+    // Only add to trend if within window
+    if (timestamp >= cutoff) {
+      const total = currentCapacity.squat + currentCapacity.bench + currentCapacity.deadlift;
+      if (total > 0) {
+        const label = weekKey.slice(5).replace('-', '/');
+        dailyThreeLiftTrend.push({ label, value: total });
+      }
+    }
+  });
 
   return {
     recentWindowDays,
@@ -233,6 +295,22 @@ const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue }) => {
     .join(' ');
   const topLabel = formatValue ? formatValue(maxValue) : `${Math.round(maxValue)}`;
   const midLabel = formatValue ? formatValue(maxValue / 2) : `${Math.round(maxValue / 2)}`;
+
+  // Show representative labels (divide into 6 parts -> 7 labels)
+  const labels: string[] = [];
+  if (data.length <= 7) {
+    data.forEach((d) => labels.push(d.label));
+  } else {
+    const parts = 6;
+    for (let i = 0; i <= parts; i++) {
+      const index = Math.round((i / parts) * (data.length - 1));
+      const label = data[index].label;
+      if (labels[labels.length - 1] !== label) {
+        labels.push(label);
+      }
+    }
+  }
+
   return (
     <View style={styles.trendChartWrapper}>
       <View style={styles.trendChartInner}>
@@ -248,9 +326,9 @@ const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue }) => {
         </View>
       </View>
       <View style={styles.trendLabelRow}>
-        {data.map((point) => (
-          <Text key={point.label} style={styles.trendLabel}>
-            {point.label}
+        {labels.map((label, index) => (
+          <Text key={`${label}-${index}`} style={styles.trendLabel}>
+            {label}
           </Text>
         ))}
       </View>
@@ -293,38 +371,40 @@ export const AnalysisScreen: React.FC = () => {
           <>
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>주간 볼륨</Text>
-              <View style={styles.volumeChartRow}>
-                {metrics.weeklyVolume.length === 0 ? (
-                  <Text style={styles.emptyHint}>최근 기록이 부족해요.</Text>
-                ) : (
-                  metrics.weeklyVolume.map((point) => (
-                    <View key={point.label} style={styles.volumeBarWrapper}>
-                      <View style={styles.volumeBarBackground}>
-                        <View
-                          style={[
-                            styles.volumeBarFill,
-                            { height: `${Math.max(8, (point.value / metrics.weeklyVolumeMax) * 100)}%` },
-                          ]}
-                        />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={styles.volumeChartRow}>
+                  {metrics.weeklyVolume.length === 0 ? (
+                    <Text style={styles.emptyHint}>최근 기록이 부족해요.</Text>
+                  ) : (
+                    metrics.weeklyVolume.map((point) => (
+                      <View key={point.label} style={styles.volumeBarWrapper}>
+                        <View style={styles.volumeBarBackground}>
+                          <View
+                            style={[
+                              styles.volumeBarFill,
+                              { height: `${Math.max(8, (point.value / metrics.weeklyVolumeMax) * 100)}%` },
+                            ]}
+                          />
+                        </View>
+                        <Text style={styles.volumeBarValue}>{formatVolume(point.value)}</Text>
+                        <Text style={styles.volumeBarLabel}>{point.label}</Text>
                       </View>
-                      <Text style={styles.volumeBarValue}>{formatVolume(point.value)}</Text>
-                      <Text style={styles.volumeBarLabel}>{point.label}</Text>
-                    </View>
-                  ))
-                )}
-              </View>
+                    ))
+                  )}
+                </View>
+              </ScrollView>
             </View>
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>일별 볼륨 추세</Text>
               <TrendChart data={metrics.dailyVolumeTrend} formatValue={formatVolume} />
-              <Text style={styles.chartHelperText}>최근 일자의 총 볼륨 변화를 선형 그래프로 표현했습니다.</Text>
+              <Text style={styles.chartHelperText}>운동을 수행한 날짜들의 총 볼륨 변화입니다. (휴식일 제외)</Text>
             </View>
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>3대 중량 추세</Text>
               <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} />
-              <Text style={styles.chartHelperText}>스쿼트/벤치/데드 최고 중량 합계를 일자별로 확인할 수 있어요.</Text>
+              <Text style={styles.chartHelperText}>주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산)</Text>
             </View>
           </>
         ) : (
@@ -348,7 +428,7 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 4,
     paddingBottom: 8,
     borderBottomWidth: 1,
     borderColor: '#0D1424',
@@ -407,13 +487,14 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   volumeBarWrapper: {
-    flex: 1,
+    width: 32,
+    marginRight: 6,
     alignItems: 'center',
   },
   volumeBarBackground: {
-    width: '60%',
+    width: '100%',
     height: 70,
-    borderRadius: 8,
+    borderRadius: 4,
     backgroundColor: '#0F172A',
     borderWidth: 1,
     borderColor: '#1F2937',
@@ -422,18 +503,18 @@ const styles = StyleSheet.create({
   },
   volumeBarFill: {
     width: '100%',
-    borderRadius: 8,
+    borderRadius: 4,
     backgroundColor: '#3B82F6',
   },
   volumeBarValue: {
     marginTop: 6,
     color: '#F9FAFB',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
   },
   volumeBarLabel: {
     marginTop: 2,
-    fontSize: 11,
+    fontSize: 10,
     color: '#94A3B8',
   },
   emptyHint: {

@@ -11,7 +11,7 @@ import { useProgramContext } from '../../../application/contexts/ProgramContext'
 import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
 import type { ProgramDay, ProgramExercise, WorkoutProgram } from '../../../domain/entities/program';
 import { createId } from '../../../utils/id';
-import type { AppTabParamList, RootStackParamList } from '../../navigation/types';
+import type { AppTabParamList, RootStackParamList, HomeStackParamList, HistoryStackParamList, WorkoutStackParamList } from '../../navigation/types';
 import { HeroCard } from './components/HeroCard';
 import { ProgramListHeader } from './components/ProgramListHeader';
 import { ProgramListEmptyState } from './components/ProgramListEmptyState';
@@ -20,8 +20,8 @@ import { LogPickerModal } from './components/LogPickerModal';
 import defaultProgramTemplate from '../../../../backups/3-split-endurance-program.json';
 
 type HomeScreenNavigation = CompositeNavigationProp<
-  BottomTabNavigationProp<AppTabParamList, 'Home'>,
-  NativeStackNavigationProp<RootStackParamList>
+  NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
+  CompositeNavigationProp<NativeStackNavigationProp<RootStackParamList>, BottomTabNavigationProp<AppTabParamList, 'Home'>>
 >;
 
 const getTodayKey = () => {
@@ -256,7 +256,10 @@ export const ProgramListScreen: React.FC = () => {
   const handleOpenWorkoutLog = useCallback(
     (programId?: string, dayId?: string, options?: { autoStart?: boolean; date?: string }) => {
       setLogPickerVisible(false);
-      navigation.navigate('WorkoutLog', { programId, dayId, date: options?.date, autoStart: options?.autoStart });
+      navigation.navigate('Workout', {
+        screen: 'WorkoutLog',
+        params: { programId, dayId, date: options?.date, autoStart: options?.autoStart },
+      });
     },
     [navigation]
   );
@@ -355,7 +358,7 @@ export const ProgramListScreen: React.FC = () => {
   ]);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <HeroCard
         userName={user?.name}
         recentWorkoutName={recentWorkoutName}
@@ -404,7 +407,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#050607',
     paddingHorizontal: 20,
-    paddingTop: 12,
   },
   headerLogoutButton: {
     marginRight: 12,

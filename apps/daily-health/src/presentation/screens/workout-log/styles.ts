@@ -28,9 +28,10 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   container: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 4,
     paddingBottom: 140,
-    gap: 24,
+    gap: 3,
   },
   oneHandPaddingLeft: {
     paddingRight: 48,
@@ -41,27 +42,58 @@ export const styles = StyleSheet.create({
     paddingRight: 20,
   },
   dateStandalone: {
+    marginBottom: 0,
+    marginTop: -8,
+  },
+  dateStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginBottom: 4,
+  },
+  dateStatusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#10B981',
+  },
+  dateStatusDotInProgress: {
+    backgroundColor: '#10B981',
+  },
+  dateStatusDotCompleted: {
+    backgroundColor: '#3B82F6',
+  },
+  dateStatusDotAborted: {
+    backgroundColor: '#F59E0B',
+  },
+  dateStatusLabel: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    fontWeight: '600',
   },
   dayInfoBanner: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     justifyContent: 'space-between',
     backgroundColor: '#0F172A',
     borderRadius: 20,
-    padding: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#1F2937',
-    marginBottom: 12,
+    marginBottom: 10,
+    gap: 10,
+  },
+  dayInfoMergedBox: {
+    flex: 0.95,
+    backgroundColor: '#0B1220',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    padding: 10,
+    justifyContent: 'space-between',
   },
   dayInfoLeft: {
-    flex: 1,
-    gap: 4,
-  },
-  dayInfoRight: {
-    flex: 1,
-    alignItems: 'flex-end',
-    gap: 4,
+    gap: 2,
   },
   dayInfoLabel: {
     color: '#94A3B8',
@@ -77,24 +109,57 @@ export const styles = StyleSheet.create({
   dayInfoTitleText: {
     color: '#E5E7EB',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   dayInfoHint: {
-    marginTop: 4,
+    marginTop: 2,
     color: '#9CA3AF',
-    fontSize: 12,
+    fontSize: 11,
   },
-  dayInfoDivider: {
-    width: 1,
-    height: 48,
-    backgroundColor: '#1F2937',
-    marginHorizontal: 16,
+  dayInfoChipRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+    marginTop: 4,
   },
-  dayInfoProgram: {
-    color: '#F9FAFB',
-    fontSize: 16,
+  dayInfoChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  dayInfoChipText: {
+    color: '#E5E7EB',
+    fontSize: 11,
     fontWeight: '700',
-    textAlign: 'right',
+  },
+  dayInfoRightGrid: {
+    flex: 1.25,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  dayInfoStat: {
+    flexBasis: '31%',
+    flexGrow: 1,
+    backgroundColor: '#0B1220',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  dayInfoStatLabel: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginBottom: 2,
+  },
+  dayInfoStatValue: {
+    color: '#F9FAFB',
+    fontSize: 14,
+    fontWeight: '700',
   },
   section: {
     gap: 12,
@@ -310,11 +375,11 @@ export const styles = StyleSheet.create({
   },
   exerciseCard: {
     backgroundColor: '#0B1220',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 12,
+    padding: 6,
     borderWidth: 1,
     borderColor: '#1F2937',
-    marginBottom: 16,
+    marginBottom: 1,
   },
   exerciseCardAlignLeft: {
     alignItems: 'flex-start',
@@ -326,24 +391,24 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
+    gap: 8,
+    marginBottom: 8,
   },
   exerciseHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     flex: 1,
   },
   exerciseImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#1F2937',
   },
   exerciseTitle: {
     color: '#F9FAFB',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
   },
   exerciseHeaderRight: {
@@ -390,8 +455,8 @@ export const styles = StyleSheet.create({
   },
   setCircleLabel: {
     color: '#9CA3AF',
-    fontSize: 11,
-    marginBottom: 4,
+    fontSize: 10,
+    marginBottom: 3,
   },
   setCircleButton: {
     borderWidth: 2,
@@ -539,17 +604,19 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
   restTimerCard: {
-    marginTop: 12,
-    borderRadius: 16,
-    padding: 16,
+    marginTop: 4,
+    borderRadius: 12,
+    padding: 8,
     borderWidth: 1,
     borderColor: '#1F2937',
     backgroundColor: '#0B162A',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
-    alignSelf: 'stretch',
+    gap: 8,
+    maxWidth: 420,
+    width: '100%',
+    alignSelf: 'center',
   },
   restTimerCardLeft: {
     alignSelf: 'flex-start',
@@ -595,7 +662,8 @@ export const styles = StyleSheet.create({
     marginTop: 2,
   },
   restTimerLeft: {
-    flex: 1,
+    flexShrink: 1,
+    maxWidth: 220,
   },
   restTimerLeftOpposite: {
     alignItems: 'flex-end',
@@ -603,7 +671,7 @@ export const styles = StyleSheet.create({
   restTimerLabel: {
     color: '#9CA3AF',
     fontSize: 12,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   restTimerLabelOpposite: {
     textAlign: 'right',
@@ -630,11 +698,11 @@ export const styles = StyleSheet.create({
     fontSize: 14,
   },
   restTimerGaugeTrack: {
-    height: 6,
-    borderRadius: 3,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: '#1F2937',
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 2,
     width: '100%',
     alignSelf: 'stretch',
   },
@@ -645,8 +713,8 @@ export const styles = StyleSheet.create({
   restTimerGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    width: 160,
-    gap: 6,
+    width: 140,
+    gap: 3,
   },
   restTimerGridLeftAligned: {
     justifyContent: 'flex-start',
@@ -655,14 +723,19 @@ export const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   restTimerGridButton: {
-    width: 77,
-    paddingVertical: 8,
-    borderRadius: 10,
+    width: 68,
+    paddingVertical: 4,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: '#1F2937',
     backgroundColor: '#111827',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  restTimerControlText: {
+    color: '#F9FAFB',
+    fontSize: 11,
+    fontWeight: '700',
   },
   restTimerPrimary: {
     borderColor: '#2563EB',
@@ -672,10 +745,23 @@ export const styles = StyleSheet.create({
     borderColor: '#EF4444',
     backgroundColor: '#7F1D1D',
   },
-  restTimerControlText: {
-    color: '#F9FAFB',
-    fontSize: 13,
-    fontWeight: '700',
+  restTimerSettingsToggleRow: {
+    display: 'none',
+  },
+  restTimerSettingsToggle: {
+    display: 'none',
+  },
+  restTimerSettingsToggleText: {
+    display: 'none',
+  },
+  restTimerSettingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    rowGap: 4,
+    width: '100%',
+    marginTop: 4,
   },
   timeSetBanner: {
     marginTop: 12,
@@ -861,12 +947,13 @@ export const styles = StyleSheet.create({
     marginLeft: 12,
   },
   alertDock: {
-    padding: 16,
+    padding: 12,
+    paddingBottom: 6,
     borderTopWidth: 1,
     borderColor: '#111827',
     backgroundColor: '#050607',
     zIndex: 200,
-    width: '100%',
+    alignItems: 'center',
   },
   alertDockLeft: {
     alignItems: 'flex-start',
@@ -877,6 +964,20 @@ export const styles = StyleSheet.create({
   alertDockHeader: {
     marginBottom: 8,
     width: '100%',
+  },
+  alertDockHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  alertInlineControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
   alertDockAlignLeft: {
     alignItems: 'flex-start',
@@ -931,21 +1032,23 @@ export const styles = StyleSheet.create({
   alertDockTextRight: {
     textAlign: 'right',
   },
-  vibrationRow: {
-    marginTop: 10,
-    width: '100%',
+  vibrationInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
   },
   vibrationLabel: {
-    marginBottom: 6,
+    marginBottom: 0,
   },
   vibrationChips: {
     flexDirection: 'row',
     gap: 8,
   },
   vibrationChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#1F2937',
     backgroundColor: '#0B1220',
@@ -956,38 +1059,34 @@ export const styles = StyleSheet.create({
   },
   vibrationChipLabel: {
     color: '#9CA3AF',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
   },
   vibrationChipLabelActive: {
     color: '#FDE68A',
   },
-  fabDraggable: {
-    position: 'absolute',
-    zIndex: 500,
+  bottomActionBar: {
+    padding: 12,
+    paddingBottom: 16,
+    backgroundColor: '#050607',
   },
-  fabButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#27AE60',
+  bottomActionButton: {
+    width: '100%',
+    borderRadius: 16,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8,
-    elevation: 8,
+    backgroundColor: '#27AE60',
   },
-  fabButtonDisabled: {
+  bottomActionButtonDisabled: {
     backgroundColor: '#1F2937',
   },
-  fabButtonIcon: {
+  bottomActionButtonText: {
     color: '#04120B',
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
   },
-  fabButtonIconDisabled: {
+  bottomActionButtonTextDisabled: {
     color: '#9CA3AF',
   },
   setModalOverlay: {
@@ -1248,6 +1347,67 @@ export const styles = StyleSheet.create({
     color: '#93C5FD',
     fontSize: 12,
     fontWeight: '700',
+  },
+  restTimerLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+    width: '100%',
+  },
+  restTimerLabelRowRight: {
+    flexDirection: 'row-reverse',
+  },
+  timerSettingsButton: {
+    padding: 2,
+    marginLeft: 6,
+  },
+  timerSettingsButtonText: {
+    color: '#9CA3AF',
+    fontSize: 14,
+  },
+  timerSettingsOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  timerSettingsCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    width: '100%',
+    maxWidth: 320,
+  },
+  timerSettingsTitle: {
+    color: '#F9FAFB',
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 16,
+  },
+  timerSettingsSection: {
+    marginBottom: 16,
+  },
+  timerSettingsLabel: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  timerSettingsClose: {
+    backgroundColor: '#1F2937',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  timerSettingsCloseText: {
+    color: '#E5E7EB',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
 

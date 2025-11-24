@@ -23,20 +23,94 @@ import { WorkoutLogScreen } from './src/presentation/screens/WorkoutLogScreen';
 import { RecordHistoryScreen } from './src/presentation/screens/RecordHistoryScreen';
 import { AnalysisScreen } from './src/presentation/screens/AnalysisScreen';
 import { CommunityScreen } from './src/presentation/screens/CommunityScreen';
-import type { AppTabParamList, RootStackParamList } from './src/presentation/navigation/types';
+import type {
+  AppTabParamList,
+  RootStackParamList,
+  HomeStackParamList,
+  HistoryStackParamList,
+  WorkoutStackParamList,
+} from './src/presentation/navigation/types';
 import { ProgramSharingProvider } from './src/application/contexts/ProgramSharingContext';
+import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
+const HomeStack = createNativeStackNavigator<HomeStackParamList>();
+const HistoryStack = createNativeStackNavigator<HistoryStackParamList>();
+const WorkoutStack = createNativeStackNavigator<WorkoutStackParamList>();
 
 const TabIcon = ({ name, color }: { name: React.ComponentProps<typeof FontAwesome5>['name']; color: string }) => (
   <FontAwesome5 name={name} size={20} color={color} />
 );
 
+const HomeStackNavigator: React.FC = () => (
+  <HomeStack.Navigator
+    screenOptions={{
+      headerStyle: { backgroundColor: '#050607' },
+      headerTitleStyle: { color: '#FFFFFF' },
+      headerTintColor: '#E0E7FF',
+      contentStyle: { backgroundColor: '#050607' },
+    }}
+  >
+    <HomeStack.Screen name="ProgramListHome" component={ProgramListScreen} options={{ title: '홈' }} />
+  </HomeStack.Navigator>
+);
+
+const HistoryStackNavigator: React.FC = () => (
+  <HistoryStack.Navigator
+    screenOptions={{
+      headerStyle: { backgroundColor: '#050607' },
+      headerTitleStyle: { color: '#FFFFFF' },
+      headerTintColor: '#E0E7FF',
+      contentStyle: { backgroundColor: '#050607' },
+    }}
+  >
+    <HistoryStack.Screen name="RecordHistory" component={RecordHistoryScreen} options={{ title: '캘린더' }} />
+    <HistoryStack.Screen name="WorkoutLog" component={WorkoutLogScreen} options={{ title: '운동 기록' }} />
+  </HistoryStack.Navigator>
+);
+
+const WorkoutStackNavigator: React.FC = () => {
+  const { sessions } = useWorkoutLogContext();
+  const inProgress = useMemo(
+    () =>
+      [...sessions]
+        .filter((s) => s.status === 'in-progress')
+        .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0] ?? null,
+    [sessions]
+  );
+  const initialParams = inProgress
+    ? {
+        programId: inProgress.programId,
+        dayId: inProgress.dayId,
+        date: inProgress.date,
+      }
+    : undefined;
+
+  return (
+    <WorkoutStack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: '#050607' },
+        headerTitleStyle: { color: '#FFFFFF' },
+        headerTintColor: '#E0E7FF',
+        contentStyle: { backgroundColor: '#050607' },
+      }}
+    >
+      <WorkoutStack.Screen
+        name="WorkoutLog"
+        component={WorkoutLogScreen}
+        options={{ title: '운동 기록' }}
+        initialParams={initialParams}
+      />
+    </WorkoutStack.Navigator>
+  );
+};
+
 const MainTabNavigator: React.FC = () => (
   <Tab.Navigator
     initialRouteName="Home"
     screenOptions={{
+      headerShown: false,
       headerStyle: { backgroundColor: '#050607' },
       headerTitleStyle: { color: '#FFFFFF' },
       headerTintColor: '#E0E7FF',
@@ -47,18 +121,26 @@ const MainTabNavigator: React.FC = () => (
   >
     <Tab.Screen
       name="Home"
-      component={ProgramListScreen}
+      component={HomeStackNavigator}
       options={{
         title: '홈',
         tabBarIcon: ({ color }) => <TabIcon name="home" color={color} />,
       }}
     />
     <Tab.Screen
-      name="History"
-      component={RecordHistoryScreen}
+      name="Calendar"
+      component={HistoryStackNavigator}
       options={{
-        title: '기록/캘린더',
-        tabBarIcon: ({ color }) => <TabIcon name="book" color={color} />,
+        title: '캘린더',
+        tabBarIcon: ({ color }) => <TabIcon name="calendar" color={color} />,
+      }}
+    />
+    <Tab.Screen
+      name="Workout"
+      component={WorkoutStackNavigator}
+      options={{
+        title: '운동 기록',
+        tabBarIcon: ({ color }) => <TabIcon name="dumbbell" color={color} />,
       }}
     />
     <Tab.Screen
@@ -103,11 +185,10 @@ const RootNavigator: React.FC = () => {
             })}
           />
           <Stack.Screen
-            name="WorkoutLog"
-            component={WorkoutLogScreen}
-            options={{ title: '운동 기록' }}
+            name="ProfileSettings"
+            component={ProfileSettingsScreen}
+            options={{ title: '프로필 관리' }}
           />
-          <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ title: '프로필 관리' }} />
           <Stack.Screen
             name="AccessibilitySettings"
             component={AccessibilitySettingsScreen}
