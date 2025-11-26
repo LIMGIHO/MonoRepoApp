@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
+import { useNavigation } from '@react-navigation/native';
 
 import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
+import SwipeableTabContainer from '../components/SwipeableTabContainer';
 
 const createUtcDate = (year: number, month: number, day: number): Date => new Date(Date.UTC(year, month, day));
 const parseDateKey = (value: string): Date => {
@@ -346,27 +348,28 @@ export const AnalysisScreen: React.FC = () => {
   );
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.screenTitle}>운동 분석</Text>
-            <Text style={styles.screenSubtitle}>최근 {metrics?.recentWindowDays ?? 0}일 기록 요약</Text>
+    <SwipeableTabContainer currentTab="Analysis" navigation={tabNavigation}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={styles.screenTitle}>운동 분석</Text>
+              <Text style={styles.screenSubtitle}>최근 {metrics?.recentWindowDays ?? 0}일 기록 요약</Text>
+            </View>
+            <View style={styles.periodRow}>
+              {PERIOD_OPTIONS.map((option) => (
+                <Pressable
+                  key={option.id}
+                  style={[styles.periodChip, period === option.id && styles.periodChipActive]}
+                  onPress={() => setPeriod(option.id)}
+                >
+                  <Text style={[styles.periodChipLabel, period === option.id && styles.periodChipLabelActive]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-          <View style={styles.periodRow}>
-            {PERIOD_OPTIONS.map((option) => (
-              <Pressable
-                key={option.id}
-                style={[styles.periodChip, period === option.id && styles.periodChipActive]}
-                onPress={() => setPeriod(option.id)}
-              >
-                <Text style={[styles.periodChipLabel, period === option.id && styles.periodChipLabelActive]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
         {metrics ? (
           <>
             <View style={styles.section}>

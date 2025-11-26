@@ -18,6 +18,7 @@ import { ProgramListEmptyState } from './components/ProgramListEmptyState';
 import { ProgramCardList } from './components/ProgramCardList';
 import { LogPickerModal } from './components/LogPickerModal';
 import defaultProgramTemplate from '../../../../backups/3-split-endurance-program.json';
+import { SwipeableTabContainer } from '../../components/SwipeableTabContainer';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -178,16 +179,27 @@ export const ProgramListScreen: React.FC = () => {
     [todaySessions]
   );
 
-  const pendingPastSession = useMemo(
-    () =>
-      sortedSessionsForProgram.find((session) => session.status === 'in-progress' && session.date !== todayKey) ?? null,
-    [sortedSessionsForProgram, todayKey]
-  );
-
   const latestCompletedSession = useMemo(
     () => sortedSessionsForProgram.find((session) => session.status === 'completed') ?? null,
     [sortedSessionsForProgram]
   );
+
+  const pendingPastSession = useMemo(() => {
+    const candidate = sortedSessionsForProgram.find(
+      (session) => session.status === 'in-progress' && session.date !== todayKey
+    ) ?? null;
+
+    if (!candidate) {
+      return null;
+    }
+
+    // If there's a completed session after this pending session, ignore the pending one
+    if (latestCompletedSession && latestCompletedSession.date > candidate.date) {
+      return null;
+    }
+
+    return candidate;
+  }, [sortedSessionsForProgram, todayKey, latestCompletedSession]);
 
   const getFirstDayId = useCallback((program?: WorkoutProgram) => {
     if (!program || program.days.length === 0) {
@@ -358,41 +370,43 @@ export const ProgramListScreen: React.FC = () => {
   ]);
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
-      <HeroCard
-        userName={user?.name}
-        recentWorkoutName={recentWorkoutName}
-        recentDayDescriptor={recentDayDescriptor}
-        recentDateLabel={recentDateLabel}
-        nextDayDescriptor={nextDayDescriptor}
-        onStart={handleOpenLogPicker}
-      />
-
-      <ProgramListHeader
-        onCloneBackup={handleCloneBackupProgram}
-        onCreate={handleCreate}
-        isGuest={isGuest}
-      />
-
-      {sortedPrograms.length === 0 ? (
-        <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />
-      ) : (
-        <ProgramCardList
-          programs={sortedPrograms}
-          onOpenProgram={handleOpenProgram}
-          onDuplicate={handleDuplicate}
-          onDelete={handleRemove}
-          onLog={handleOpenWorkoutLog}
+    <SwipeableTabContainer currentTab="Home" navigation={(navigation.getParent?.() as any) ?? (navigation as any)}>
+      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+        <HeroCard
+          userName={user?.name}
+          recentWorkoutName={recentWorkoutName}
+          recentDayDescriptor={recentDayDescriptor}
+          recentDateLabel={recentDateLabel}
+          nextDayDescriptor={nextDayDescriptor}
+          onStart={handleOpenLogPicker}
         />
-      )}
 
-      <LogPickerModal
-        visible={logPickerVisible}
-        programs={sortedPrograms}
-        onSelectProgram={(programId) => handleOpenWorkoutLog(programId)}
-        onRequestClose={() => setLogPickerVisible(false)}
-      />
-    </SafeAreaView>
+        <ProgramListHeader
+          onCloneBackup={handleCloneBackupProgram}
+          onCreate={handleCreate}
+          isGuest={isGuest}
+        />
+
+        {sortedPrograms.length === 0 ? (
+          <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />
+        ) : (
+          <ProgramCardList
+            programs={sortedPrograms}
+            onOpenProgram={handleOpenProgram}
+            onDuplicate={handleDuplicate}
+            onDelete={handleRemove}
+            onLog={handleOpenWorkoutLog}
+          />
+        )}
+
+        <LogPickerModal
+          visible={logPickerVisible}
+          programs={sortedPrograms}
+          onSelectProgram={(programId) => handleOpenWorkoutLog(programId)}
+          onRequestClose={() => setLogPickerVisible(false)}
+        />
+      </SafeAreaView>
+    </SwipeableTabContainer>
   );
 };
 

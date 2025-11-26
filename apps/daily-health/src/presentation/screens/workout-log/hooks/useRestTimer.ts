@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import { Vibration } from 'react-native';
-import NativeSoundManager from 'react-native/Libraries/Components/Sound/NativeSoundManager';
+import { Audio } from 'expo-av';
 
 import type { WorkoutExerciseLog } from '../../../../domain/entities/workoutLog';
 import type { RestTimerState } from '../types';
@@ -62,7 +62,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     setRestTimerState((current) => {
       const next = typeof value === 'function' ? (value as (prev: RestTimerState | null) => RestTimerState | null)(current) : value;
       persistedRestTimer = next ? { ...next } : null;
-      persistRestTimerState(next).catch(() => {});
+      persistRestTimerState(next).catch(() => { });
       return next;
     });
   }, []);
@@ -78,7 +78,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
 
   useEffect(() => {
     if (!restTimer) {
-      return () => {};
+      return () => { };
     }
     const interval = setInterval(() => {
       setRestTimer((prev) => {
@@ -95,28 +95,27 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     return () => clearInterval(interval);
   }, [restTimer?.exerciseId, restTimer?.setId, restTimer?.expiresAt, setRestTimer]);
 
-  const playAlarmSound = useCallback(() => {
-    const fire = () => {
-      try {
-        NativeSoundManager?.playTouchSound?.();
-      } catch {
-        // ignore
-      }
-      try {
-        NativeSoundManager?.playInputClick?.();
-      } catch {
-        // ignore
-      }
-      try {
-        // common system sound ids (iOS) for alert/click; ignored on unsupported platforms
-        NativeSoundManager?.playSystemSound?.(1104);
-      } catch {
-        // ignore
-      }
-    };
-    [0, 260, 520].forEach((delay) => {
-      setTimeout(fire, delay);
-    });
+  const playAlarmSound = useCallback(async () => {
+    try {
+      // Set audio mode for playback (required for simulator/emulator)
+      await Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+
+      const { sound } = await Audio.Sound.createAsync(
+        require('../../../../../assets/rest-alarm.wav'),
+        { shouldPlay: true }
+      );
+      // Unload sound after it finishes playing
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.didJustFinish) {
+          sound.unloadAsync().catch(() => { });
+        }
+      });
+    } catch (error) {
+      console.warn('[RestTimer] Failed to play alarm sound', error);
+    }
   }, []);
 
   useEffect(() => {
@@ -205,13 +204,13 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
             persistedRestTimer = restored;
             setRestTimerState(restored);
           } else {
-            AsyncStorage.removeItem(REST_TIMER_STORAGE_KEY).catch(() => {});
+            AsyncStorage.removeItem(REST_TIMER_STORAGE_KEY).catch(() => { });
           }
         } catch {
-          AsyncStorage.removeItem(REST_TIMER_STORAGE_KEY).catch(() => {});
+          AsyncStorage.removeItem(REST_TIMER_STORAGE_KEY).catch(() => { });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };

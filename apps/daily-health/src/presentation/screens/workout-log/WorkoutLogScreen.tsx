@@ -41,10 +41,12 @@ import styles from './styles';
 import { DEFAULT_WEIGHT_INCREMENT, INTENSITY_LABELS } from './utils/constants';
 import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
+import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
 const VIBRATION_STORAGE_KEY = 'daily-health/rest-vibration-duration';
+const ALARM_SOUND_STORAGE_KEY = 'daily-health/alarm-sound-enabled';
 
 type NextTarget = { exerciseId: string; setId: string } | null;
 type ActiveTimeSetState = {
@@ -168,6 +170,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     routeDate,
   });
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const tabNavigation = (navigation.getParent?.() as any) ?? (navigation as any);
   const setCircleLayout = useMemo<SetCircleLayout>(
     () => ({
       columns: 5,
@@ -186,7 +189,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const scrollRef = useRef<ScrollView | null>(null);
   const setRefs = useRef<Record<string, View | null>>({});
   const [isStarting, setIsStarting] = useState(false);
-  const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(false);
+  const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(true);
   const [editingSet, setEditingSet] = useState<EditingSetState>(null);
   const [selectedIntensity, setSelectedIntensity] = useState<PerceivedIntensity | null>(null);
   const [programPickerVisible, setProgramPickerVisible] = useState(false);
@@ -260,6 +263,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         const parsed = Number.parseInt(stored, 10);
         if (REST_VIBRATION_OPTIONS.includes(parsed as any)) {
           setRestVibrationDuration(parsed);
+        }
+      })
+      .catch(console.error);
+
+    AsyncStorage.getItem(ALARM_SOUND_STORAGE_KEY)
+      .then((stored) => {
+        if (stored !== null) {
+          setAlarmSoundEnabled(stored === 'true');
         }
       })
       .catch(console.error);
@@ -839,13 +850,20 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!activeSession) {
       return;
     }
+
+    // If warmup should be shown, start warmup first before completing any set
+    if (showWarmupPrompt) {
+      handleStartWarmupRest();
+      return;
+    }
+
     const candidate = findNextPendingAfter(lastSelectedSetRef.current) ?? findFirstPendingSet();
     if (!candidate) {
       Alert.alert('모든 세트를 완료했어요', '남아있는 세트가 없습니다.');
       return;
     }
     handlePressSet(candidate.exerciseId, candidate.setId);
-  }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet]);
+  }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet, showWarmupPrompt, handleStartWarmupRest]);
 
   const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
     setEditingSet((prev) => {
@@ -1062,6 +1080,10 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (todayInProgressSession || todayCompletedSession) {
       return;
     }
+    // Don't show popup if there's a completed session after the pending one
+    if (latestCompletedSession && latestCompletedSession.date > pendingPastSession.date) {
+      return;
+    }
     if (pendingPromptShownRef.current === pendingPastSession.id) {
       return;
     }
@@ -1085,7 +1107,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       },
       { text: '나중에', style: 'cancel' },
     ]);
-  }, [completeSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
+  }, [completeSession, latestCompletedSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
 
   const handleSelectProgramFromPicker = useCallback(
     (programId: string) => {
@@ -1164,18 +1186,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, [activeSession]);
 
-  if (programs.length === 0) {
-    return (
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>먼저 운동 프로그램을 만들어주세요</Text>
-          <Text style={styles.emptySubtitle}>프로그램을 선택해야 기록을 시작할 수 있어요.</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  return (
+  const content = (
     <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <View style={styles.content}>
         <ScrollView
@@ -1369,7 +1380,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           onSkip={skipRestTimer}
           onDismissMessage={dismissRestMessage}
           alarmSoundEnabled={alarmSoundEnabled}
-          onToggleAlarm={() => setAlarmSoundEnabled((prev) => !prev)}
+          onToggleAlarm={() => {
+            setAlarmSoundEnabled((prev) => {
+              const next = !prev;
+              AsyncStorage.setItem(ALARM_SOUND_STORAGE_KEY, String(next)).catch(console.error);
+              return next;
+            });
+          }}
           oneHandEnabled={oneHandEnabled}
           preferLeftHand={preferLeftHand}
           vibrationDurationMs={restVibrationDuration}
@@ -1393,7 +1410,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   (!hasPendingSets || !activeSession) && styles.bottomActionButtonTextDisabled,
                 ]}
               >
-                다음 세트 완료
+                {showWarmupPrompt ? '웜업 휴식' : '다음 세트 완료'}
               </Text>
             </Pressable>
           </View>
@@ -1439,6 +1456,20 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         onDismiss={handleDismissEditingSet}
       />
     </SafeAreaView>
+  );
+
+  if (programs.length === 0) {
+    return (
+      <SwipeableTabContainer currentTab="Workout" navigation={tabNavigation}>
+        {content}
+      </SwipeableTabContainer>
+    );
+  }
+
+  return (
+    <SwipeableTabContainer currentTab="Workout" navigation={tabNavigation}>
+      {content}
+    </SwipeableTabContainer>
   );
 };
 

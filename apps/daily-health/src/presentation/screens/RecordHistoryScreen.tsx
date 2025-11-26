@@ -10,6 +10,7 @@ import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogConte
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
 import type { AppTabParamList, RootStackParamList, HistoryStackParamList } from '../navigation/types';
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
+import { SwipeableTabContainer } from '../components/SwipeableTabContainer';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -307,8 +308,11 @@ export const RecordHistoryScreen: React.FC = () => {
     );
   };
 
+  const tabNavigation = (navigation.getParent?.() as any) ?? (navigation as any);
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SwipeableTabContainer currentTab="Calendar" navigation={tabNavigation}>
+      <SafeAreaView style={styles.container}>
       <View style={styles.toggleRow}>
         {(['calendar', 'list'] as const).map((mode) => (
           <Pressable
@@ -429,7 +433,8 @@ export const RecordHistoryScreen: React.FC = () => {
           )}
         </View>
       ) : null}
-    </SafeAreaView>
+      </SafeAreaView>
+    </SwipeableTabContainer>
   );
 };
 
