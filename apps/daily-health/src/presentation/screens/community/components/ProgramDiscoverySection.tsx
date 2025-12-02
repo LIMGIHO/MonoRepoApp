@@ -19,6 +19,7 @@ type Props = {
   onToggleDifficulty: (value: ProgramDifficulty) => void;
   onRefresh: () => void;
   onDownload: (programId: string) => void;
+  onLike: (programId: string) => void;
 };
 
 export const ProgramDiscoverySection: React.FC<Props> = ({
@@ -30,6 +31,7 @@ export const ProgramDiscoverySection: React.FC<Props> = ({
   onToggleDifficulty,
   onRefresh,
   onDownload,
+  onLike,
 }) => (
   <View style={styles.boardContainer}>
     <View style={styles.boardHeaderRow}>
@@ -75,6 +77,7 @@ export const ProgramDiscoverySection: React.FC<Props> = ({
           key={program.id}
           item={program}
           onPress={() => onDownload(program.id)}
+          onLike={() => onLike(program.id)}
         />
       ))
     )}

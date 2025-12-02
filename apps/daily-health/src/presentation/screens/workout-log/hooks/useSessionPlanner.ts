@@ -80,10 +80,11 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
     );
   }, [selectedProgram, sessions]);
 
-  const sessionForSelectedDate = useMemo(
-    () => sessionsForProgram.find((session) => session.date === selectedDateState) ?? null,
-    [selectedDateState, sessionsForProgram]
-  );
+  const sessionForSelectedDate = useMemo(() => {
+    // Find ANY session on the selected date, regardless of program
+    const anySession = sessions.find((session) => session.date === selectedDateState) ?? null;
+    return anySession;
+  }, [selectedDateState, sessions]);
 
   const todaySessions = useMemo(
     () => sessionsForProgram.filter((session) => session.date === todayKey),
@@ -103,7 +104,9 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
   );
   const pendingPastSession = useMemo(() => {
     const candidate =
-      sessionsForProgram.find((session) => session.status === 'in-progress' && session.date !== todayKey) ?? null;
+      sessionsForProgram.find(
+        (session) => session.status === 'in-progress' && session.date !== todayKey && session.date < todayKey
+      ) ?? null;
     if (!candidate) {
       return null;
     }

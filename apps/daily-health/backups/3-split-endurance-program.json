@@ -167,7 +167,7 @@
           "offlineNotes": null,
           "referenceResources": [],
           "autoIncrementKg": 0,
-          "imageKey": "pull"
+          "imageKey": "pull-up"
         },
         {
           "id": "exercise_e0wj77r2bv",
@@ -204,7 +204,7 @@
           "offlineNotes": null,
           "referenceResources": [],
           "autoIncrementKg": 0,
-          "imageKey": "default"
+          "imageKey": "plank"
         },
         {
           "id": "exercise_4mfeplsrq3",
@@ -249,7 +249,7 @@
           "offlineNotes": null,
           "referenceResources": [],
           "autoIncrementKg": 2.5,
-          "imageKey": "legs"
+          "imageKey": "squat"
         },
         {
           "id": "exercise_4pc3qvujir",
@@ -267,7 +267,7 @@
           "offlineNotes": null,
           "referenceResources": [],
           "autoIncrementKg": 2.5,
-          "imageKey": "legs"
+          "imageKey": "deadlift"
         },
         {
           "id": "exercise_tjpm9bvf3f",
@@ -285,7 +285,7 @@
           "offlineNotes": "",
           "referenceResources": [],
           "autoIncrementKg": 0,
-          "imageKey": "default"
+          "imageKey": "hanging-leg-raise"
         }
       ]
     }

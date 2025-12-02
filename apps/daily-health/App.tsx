@@ -128,19 +128,19 @@ const MainTabNavigator: React.FC = () => (
       }}
     />
     <Tab.Screen
-      name="Calendar"
-      component={HistoryStackNavigator}
-      options={{
-        title: '캘린더',
-        tabBarIcon: ({ color }) => <TabIcon name="calendar" color={color} />,
-      }}
-    />
-    <Tab.Screen
       name="Workout"
       component={WorkoutStackNavigator}
       options={{
         title: '운동 기록',
         tabBarIcon: ({ color }) => <TabIcon name="dumbbell" color={color} />,
+      }}
+    />
+    <Tab.Screen
+      name="Calendar"
+      component={HistoryStackNavigator}
+      options={{
+        title: '캘린더',
+        tabBarIcon: ({ color }) => <TabIcon name="calendar" color={color} />,
       }}
     />
     <Tab.Screen

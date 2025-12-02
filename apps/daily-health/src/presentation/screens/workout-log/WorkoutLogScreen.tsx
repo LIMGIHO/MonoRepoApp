@@ -38,7 +38,7 @@ import SetAdjustModal from './modals/SetAdjustModal';
 import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
-import { DEFAULT_WEIGHT_INCREMENT, INTENSITY_LABELS } from './utils/constants';
+import { INTENSITY_LABELS } from './utils/constants';
 import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
@@ -170,7 +170,18 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     routeDate,
   });
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const tabNavigation = (navigation.getParent?.() as any) ?? (navigation as any);
+  const resolveTabNavigation = (nav: any) => {
+    let cursor = nav;
+    for (let i = 0; i < 3; i += 1) {
+      const routeNames = cursor?.getState?.()?.routeNames;
+      if (Array.isArray(routeNames) && routeNames.includes('Home')) {
+        return cursor;
+      }
+      cursor = cursor?.getParent?.();
+    }
+    return nav;
+  };
+  const tabNavigation = resolveTabNavigation(navigation as any);
   const setCircleLayout = useMemo<SetCircleLayout>(
     () => ({
       columns: 5,
@@ -240,8 +251,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!selectedProgram || !selectedDayId) {
       return undefined;
     }
-    return getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
-  }, [getSessionFor, selectedDate, selectedDayId, selectedProgram]);
+    // First try to get session from the currently selected program
+    const sessionFromCurrentProgram = getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
+    if (sessionFromCurrentProgram) {
+      return sessionFromCurrentProgram;
+    }
+    // If no session from current program, check if ANY session exists on this date
+    const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
+    return anySessionOnDate;
+  }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
   const sessionId = activeSession?.id ?? null;
 
   useEffect(() => {
@@ -586,45 +604,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [activeSession, getNextSetTarget]
   );
 
-  const handleAdjustSetMetric = useCallback(
-    (exerciseId: string, setId: string, field: 'actualWeightKg' | 'actualReps', delta: number) => {
-      if (!sessionId) {
-        return;
-      }
-      updateSession(sessionId, (session: WorkoutSessionLog) => ({
-        ...session,
-        exerciseLogs: session.exerciseLogs.map((exercise: WorkoutExerciseLog) => {
-          if (exercise.id !== exerciseId) {
-            return exercise;
-          }
-          const weightStep =
-            Number.isFinite(exercise.weightIncrementKg ?? NaN) && (exercise.weightIncrementKg ?? 0) > 0
-              ? (exercise.weightIncrementKg ?? DEFAULT_WEIGHT_INCREMENT)
-              : DEFAULT_WEIGHT_INCREMENT;
-          return {
-            ...exercise,
-            setLogs: exercise.setLogs.map((set: WorkoutSetLog) => {
-              if (set.id !== setId) {
-                return set;
-              }
-              if (field === 'actualWeightKg') {
-                const nextValue = Math.max(0, Math.round((set.actualWeightKg + weightStep * delta) * 10) / 10);
-                return { ...set, actualWeightKg: nextValue };
-              }
-              return { ...set, actualReps: Math.max(0, set.actualReps + delta) };
-            }),
-          };
-        }),
-      }));
-    },
-    [sessionId, updateSession]
-  );
-
   const handleResetSetProgress = useCallback(
     (exerciseId: string, setId: string) => {
       if (!sessionId) {
         return;
       }
+      // 초기화 후 다음 진행 순서를 다시 계산하도록 참조를 비워둔다.
+      lastSelectedSetRef.current = null;
       updateSession(sessionId, (session: WorkoutSessionLog) => ({
         ...session,
         exerciseLogs: session.exerciseLogs.map((exercise: WorkoutExerciseLog) => {
@@ -873,16 +859,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return { exerciseId, setId };
     });
   }, []);
-
-  const handleModalAdjustMetric = useCallback(
-    (field: 'actualWeightKg' | 'actualReps', delta: number) => {
-      if (!editingSet) {
-        return;
-      }
-      handleAdjustSetMetric(editingSet.exerciseId, editingSet.setId, field, delta);
-    },
-    [editingSet, handleAdjustSetMetric]
-  );
 
   const handleModalCommitMetric = useCallback(
     (field: 'actualWeightKg' | 'actualReps', value: number) => {
@@ -1327,6 +1303,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                     onRemoveExercise={
                       activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
                     }
+                    barbellWeight={selectedProgram?.settings?.equipment?.barbellWeight}
+                    availablePlates={selectedProgram?.settings?.equipment?.availablePlates}
                   />
                 ))}
                 {activeSession.status === 'in-progress' ? (
@@ -1354,6 +1332,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   onChangeText={handleUpdateNotes}
                 />
               </View>
+              {activeSession.status === 'completed' ? (
+                <View style={styles.section}>
+                  <Pressable style={styles.undoButton} onPress={handleUndoCompletion}>
+                    <Text style={styles.undoButtonText}>완료 취소</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </>
           ) : null}
         </ScrollView>
@@ -1450,21 +1435,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       />
       <SetAdjustModal
         data={editingSetData}
-        onAdjust={handleModalAdjustMetric}
         onChangeValue={handleModalCommitMetric}
         onReset={handleModalResetProgress}
         onDismiss={handleDismissEditingSet}
       />
     </SafeAreaView>
   );
-
-  if (programs.length === 0) {
-    return (
-      <SwipeableTabContainer currentTab="Workout" navigation={tabNavigation}>
-        {content}
-      </SwipeableTabContainer>
-    );
-  }
 
   return (
     <SwipeableTabContainer currentTab="Workout" navigation={tabNavigation}>

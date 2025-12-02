@@ -18,7 +18,8 @@ const createUtcDate = (year: number, month: number, day: number): Date => new Da
 
 const todayUtc = (): Date => {
   const now = new Date();
-  return createUtcDate(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // Use local time to determine "Today", but create it as a UTC date for consistency with the calendar logic
+  return createUtcDate(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
 const formatDateKey = (date: Date): string => date.toISOString().slice(0, 10);
@@ -117,7 +118,7 @@ export const RecordHistoryScreen: React.FC = () => {
   );
 
   useEffect(() => {
-    console.log('[Debug] All Sessions:', JSON.stringify(sessions, null, 2));
+    // console.log('[Debug] All Sessions:', JSON.stringify(sessions, null, 2));
   }, [sessions]);
 
   const handleCleanupDuplicates = useCallback(() => {
@@ -187,9 +188,9 @@ export const RecordHistoryScreen: React.FC = () => {
   const selectedDateKey = formatDateKey(selectedDate);
   const selectedSessions = sessionsByDate[selectedDateKey] ?? [];
 
-  useEffect(() => {
-    console.log(`[Debug] Sessions for ${selectedDateKey}:`, JSON.stringify(selectedSessions, null, 2));
-  }, [selectedDateKey, selectedSessions]);
+  // useEffect(() => {
+  //   console.log(`[Debug] Sessions for ${selectedDateKey}:`, JSON.stringify(selectedSessions, null, 2));
+  // }, [selectedDateKey, selectedSessions]);
 
   const today = todayUtc();
   const handleDeleteSession = useCallback(
@@ -251,11 +252,14 @@ export const RecordHistoryScreen: React.FC = () => {
   }, [calendarMode, selectedDate]);
 
   const handleOpenSession = (session: WorkoutSessionLog) => {
-      navigation.navigate('WorkoutLog', {
+    tabNavigation?.navigate('Workout', {
+      screen: 'WorkoutLog',
+      params: {
         programId: session.programId,
         dayId: session.dayId,
         date: session.date,
-      });
+      },
+    });
   };
 
   const handleSelectDate = (date: Date, openSession = false) => {
@@ -276,7 +280,8 @@ export const RecordHistoryScreen: React.FC = () => {
     const key = formatDateKey(date);
     const dailySessions = sessionsByDate[key] ?? [];
     const completedCount = dailySessions.filter((session) => session.status === 'completed').length;
-    const pendingCount = dailySessions.length - completedCount;
+    const inProgressCount = dailySessions.filter((session) => session.status === 'in-progress').length;
+    const abortedCount = dailySessions.filter((session) => session.status === 'aborted').length;
     const isSelected = isSameDay(date, selectedDate);
     const isTodayFlag = isSameDay(date, today);
 
@@ -298,141 +303,162 @@ export const RecordHistoryScreen: React.FC = () => {
             <Text style={styles.todayBadgeText}>오늘</Text>
           </View>
         ) : null}
-        {!isDimmed && (completedCount > 0 || pendingCount > 0) ? (
+        {!isDimmed && (completedCount > 0 || inProgressCount > 0 || abortedCount > 0) ? (
           <View style={styles.dayDotRow}>
+            {inProgressCount > 0 ? <View style={[styles.dayDot, styles.dayDotInProgress]} /> : null}
             {completedCount > 0 ? <View style={[styles.dayDot, styles.dayDotCompleted]} /> : null}
-            {pendingCount > 0 ? <View style={[styles.dayDot, styles.dayDotPending]} /> : null}
+            {abortedCount > 0 ? <View style={[styles.dayDot, styles.dayDotAborted]} /> : null}
           </View>
         ) : null}
       </Pressable>
     );
   };
 
-  const tabNavigation = (navigation.getParent?.() as any) ?? (navigation as any);
+  const resolveTabNavigation = (nav: any) => {
+    let cursor = nav;
+    for (let i = 0; i < 3; i += 1) {
+      const routeNames = cursor?.getState?.()?.routeNames;
+      if (Array.isArray(routeNames) && routeNames.includes('Home')) {
+        return cursor;
+      }
+      cursor = cursor?.getParent?.();
+    }
+    return nav;
+  };
+  const tabNavigation = resolveTabNavigation(navigation as any);
 
   return (
     <SwipeableTabContainer currentTab="Calendar" navigation={tabNavigation}>
       <SafeAreaView style={styles.container}>
-      <View style={styles.toggleRow}>
-        {(['calendar', 'list'] as const).map((mode) => (
-          <Pressable
-            key={mode}
-            style={[styles.toggleButton, viewMode === mode && styles.toggleButtonActive]}
-            onPress={() => setViewMode(mode)}
-          >
-            <Text style={[styles.toggleLabel, viewMode === mode && styles.toggleLabelActive]}>
-              {mode === 'calendar' ? '캘린더' : '목록 보기'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      {viewMode === 'list' ? (
-        <>
-          <View style={styles.devActions}>
-            <Pressable style={[styles.devButton, styles.devButtonDanger]} onPress={handleClearAllSessions}>
-              <Text style={styles.devButtonText}>전체 삭제</Text>
-            </Pressable>
-            <Pressable style={[styles.devButton, styles.devButtonPrimary]} onPress={handleCleanupDuplicates}>
-              <Text style={styles.devButtonText}>중복 정리</Text>
-            </Pressable>
+        <View style={styles.toggleRow}>
+          {(['calendar', 'list'] as const).map((mode) => (
             <Pressable
-              style={[styles.devButton, styles.devButtonPrimary, isImportingHistory && styles.devButtonDisabled]}
-              onPress={handleImportJsonHistory}
-              disabled={isImportingHistory}
+              key={mode}
+              style={[styles.toggleButton, viewMode === mode && styles.toggleButtonActive]}
+              onPress={() => setViewMode(mode)}
             >
-              <Text style={styles.devButtonText}>
-                {isImportingHistory ? '로딩 중...' : 'JSON 불러오기'}
+              <Text style={[styles.toggleLabel, viewMode === mode && styles.toggleLabelActive]}>
+                {mode === 'calendar' ? '캘린더' : '목록 보기'}
               </Text>
             </Pressable>
-          </View>
-          <FlatList
-            contentContainerStyle={sortedSessions.length === 0 ? styles.emptyPadding : styles.listContent}
-            data={sortedSessions}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <RecordItem session={item} onPress={handleOpenSession} onDelete={handleDeleteSession} />
-            )}
-            ListEmptyComponent={<EmptyRecords />}
-          />
-        </>
-      ) : (
-        <View style={styles.calendarContainer}>
-          <View style={styles.calendarHeader}>
-            <Pressable style={styles.calendarNavButton} onPress={() => {
-              if (calendarMode === 'month') {
-                setFocusedMonth(addMonths(focusedMonth, -1));
-              } else {
-                setSelectedDate((current) => addDays(current, -7));
-              }
-            }}>
-              <Text style={styles.calendarNavText}>◀︎</Text>
-            </Pressable>
-            <View style={styles.calendarTitleWrapper}>
-              <Text style={styles.calendarTitle}>
-                {calendarMode === 'month'
-                  ? `${focusedMonth.getUTCFullYear()}년 ${focusedMonth.getUTCMonth() + 1}월`
-                  : `${weekStart.getUTCFullYear()}년 ${weekStart.getUTCMonth() + 1}월 ${weekStart.getUTCDate()}일 ~ ${weekEnd.getUTCMonth() + 1}월 ${weekEnd.getUTCDate()}일`}
-              </Text>
-              <View style={styles.calendarModeRow}>
-                {(['month', 'week'] as const).map((mode) => (
-                  <Pressable
-                    key={mode}
-                    style={[styles.calendarModeButton, calendarMode === mode && styles.calendarModeButtonActive]}
-                    onPress={() => setCalendarMode(mode)}
-                  >
-                    <Text style={[styles.calendarModeLabel, calendarMode === mode && styles.calendarModeLabelActive]}>
-                      {mode === 'month' ? '월간' : '주간'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-            <Pressable style={styles.calendarNavButton} onPress={() => {
-              if (calendarMode === 'month') {
-                setFocusedMonth(addMonths(focusedMonth, 1));
-              } else {
-                setSelectedDate((current) => addDays(current, 7));
-              }
-            }}>
-              <Text style={styles.calendarNavText}>▶︎</Text>
-            </Pressable>
-          </View>
-          <View style={styles.weekdayRow}>
-            {['월', '화', '수', '목', '금', '토', '일'].map((label) => (
-              <Text key={label} style={styles.weekdayLabel}>
-                {label}
-              </Text>
-            ))}
-          </View>
-          {calendarMode === 'month'
-            ? monthMatrix.map((week, weekIndex) => (
-              <View key={weekIndex.toString()} style={styles.weekRow}>
-                {week.map((day) => renderDayCell(day, day.getUTCMonth() !== focusedMonth.getUTCMonth()))}
-              </View>
-            ))
-            : (
-              <View style={styles.weekRow}>
-                {weekRow.map((day) => renderDayCell(day, false))}
-              </View>
-            )}
+          ))}
         </View>
-      )}
-      {viewMode === 'calendar' ? (
-        <View style={styles.selectionSummary}>
-          <Text style={styles.selectionTitle}>선택 날짜: {selectedDateKey}</Text>
-          {selectedSessions.length > 0 ? (
-            selectedSessions.map((session) => (
-              <Pressable key={session.id} style={styles.selectionCard} onPress={() => handleOpenSession(session)}>
-                <Text style={styles.selectionProgram}>{session.programName}</Text>
-                <Text style={styles.selectionDay}>{session.dayTitle}</Text>
-                <Text style={styles.selectionStatus}>{session.status === 'completed' ? '완료' : '진행 중'}</Text>
+        {viewMode === 'list' ? (
+          <>
+            <View style={styles.devActions}>
+              <Pressable style={[styles.devButton, styles.devButtonDanger]} onPress={handleClearAllSessions}>
+                <Text style={styles.devButtonText}>전체 삭제</Text>
               </Pressable>
-            ))
-          ) : (
-            <Text style={styles.selectionEmpty}>해당 날짜에는 기록이 없어요.</Text>
-          )}
-        </View>
-      ) : null}
+              <Pressable style={[styles.devButton, styles.devButtonPrimary]} onPress={handleCleanupDuplicates}>
+                <Text style={styles.devButtonText}>중복 정리</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.devButton, styles.devButtonPrimary, isImportingHistory && styles.devButtonDisabled]}
+                onPress={handleImportJsonHistory}
+                disabled={isImportingHistory}
+              >
+                <Text style={styles.devButtonText}>
+                  {isImportingHistory ? '로딩 중...' : 'JSON 불러오기'}
+                </Text>
+              </Pressable>
+            </View>
+            <FlatList
+              contentContainerStyle={sortedSessions.length === 0 ? styles.emptyPadding : styles.listContent}
+              data={sortedSessions}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <RecordItem session={item} onPress={handleOpenSession} onDelete={handleDeleteSession} />
+              )}
+              ListEmptyComponent={<EmptyRecords />}
+            />
+          </>
+        ) : (
+          <View style={styles.calendarContainer}>
+            <View style={styles.calendarHeader}>
+              <Pressable style={styles.calendarNavButton} onPress={() => {
+                if (calendarMode === 'month') {
+                  setFocusedMonth(addMonths(focusedMonth, -1));
+                } else {
+                  setSelectedDate((current) => addDays(current, -7));
+                }
+              }}>
+                <Text style={styles.calendarNavText}>◀︎</Text>
+              </Pressable>
+              <View style={styles.calendarTitleWrapper}>
+                <Text style={styles.calendarTitle}>
+                  {calendarMode === 'month'
+                    ? `${focusedMonth.getUTCFullYear()}년 ${focusedMonth.getUTCMonth() + 1}월`
+                    : `${weekStart.getUTCFullYear()}년 ${weekStart.getUTCMonth() + 1}월 ${weekStart.getUTCDate()}일 ~ ${weekEnd.getUTCMonth() + 1}월 ${weekEnd.getUTCDate()}일`}
+                </Text>
+                <View style={styles.calendarModeRow}>
+                  {(['month', 'week'] as const).map((mode) => (
+                    <Pressable
+                      key={mode}
+                      style={[styles.calendarModeButton, calendarMode === mode && styles.calendarModeButtonActive]}
+                      onPress={() => setCalendarMode(mode)}
+                    >
+                      <Text style={[styles.calendarModeLabel, calendarMode === mode && styles.calendarModeLabelActive]}>
+                        {mode === 'month' ? '월간' : '주간'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              <Pressable style={styles.calendarNavButton} onPress={() => {
+                if (calendarMode === 'month') {
+                  setFocusedMonth(addMonths(focusedMonth, 1));
+                } else {
+                  setSelectedDate((current) => addDays(current, 7));
+                }
+              }}>
+                <Text style={styles.calendarNavText}>▶︎</Text>
+              </Pressable>
+            </View>
+            <View style={styles.weekdayRow}>
+              {['월', '화', '수', '목', '금', '토', '일'].map((label) => (
+                <Text key={label} style={styles.weekdayLabel}>
+                  {label}
+                </Text>
+              ))}
+            </View>
+            {calendarMode === 'month'
+              ? monthMatrix.map((week, weekIndex) => (
+                <View key={weekIndex.toString()} style={styles.weekRow}>
+                  {week.map((day) => renderDayCell(day, day.getUTCMonth() !== focusedMonth.getUTCMonth()))}
+                </View>
+              ))
+              : (
+                <View style={styles.weekRow}>
+                  {weekRow.map((day) => renderDayCell(day, false))}
+                </View>
+              )}
+          </View>
+        )}
+        {viewMode === 'calendar' ? (
+          <View style={styles.selectionSummary}>
+            <Text style={styles.selectionTitle}>선택 날짜: {selectedDateKey}</Text>
+            {selectedSessions.length > 0 ? (
+              selectedSessions.map((session) => (
+                <Pressable key={session.id} style={styles.selectionCard} onPress={() => handleOpenSession(session)}>
+                  <Text style={styles.selectionProgram}>{session.programName}</Text>
+                  <Text style={styles.selectionDay}>{session.dayTitle}</Text>
+                  <Text
+                    style={[
+                      styles.selectionStatus,
+                      session.status === 'completed'
+                        ? styles.selectionStatusCompleted
+                        : styles.selectionStatusInProgress,
+                    ]}
+                  >
+                    {session.status === 'completed' ? '완료' : '진행 중'}
+                  </Text>
+                </Pressable>
+              ))
+            ) : (
+              <Text style={styles.selectionEmpty}>해당 날짜에는 기록이 없어요.</Text>
+            )}
+          </View>
+        ) : null}
       </SafeAreaView>
     </SwipeableTabContainer>
   );
@@ -717,8 +743,11 @@ const styles = StyleSheet.create({
   dayDotCompleted: {
     backgroundColor: '#34D399',
   },
-  dayDotPending: {
+  dayDotInProgress: {
     backgroundColor: '#F97316',
+  },
+  dayDotAborted: {
+    backgroundColor: '#9CA3AF',
   },
   selectionSummary: {
     paddingHorizontal: 16,
@@ -748,9 +777,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   selectionStatus: {
-    color: '#34D399',
     marginTop: 4,
     fontSize: 12,
+    fontWeight: '700',
+  },
+  selectionStatusCompleted: {
+    color: '#34D399',
+  },
+  selectionStatusInProgress: {
+    color: '#F97316',
   },
   selectionEmpty: {
     color: '#9CA3AF',

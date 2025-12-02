@@ -220,6 +220,22 @@ export class InMemoryProgramSharingGateway implements ProgramSharingGateway {
     }));
   }
 
+  likeProgram(programId: string): Promise<void> {
+    const program = this.featured.find((p) => p.id === programId) || this.myPrograms.find((p) => p.id === programId);
+    if (program) {
+      program.likes += 1;
+    }
+    return Promise.resolve();
+  }
+
+  unlikeProgram(programId: string): Promise<void> {
+    const program = this.featured.find((p) => p.id === programId) || this.myPrograms.find((p) => p.id === programId);
+    if (program) {
+      program.likes = Math.max(0, program.likes - 1);
+    }
+    return Promise.resolve();
+  }
+
   private toSummary(detail: PublishedProgramDetail): PublishedProgramSummary {
     const { description: _description, metadata: _metadata, previewWorkouts: _preview, ...summary } = detail;
     return summary;

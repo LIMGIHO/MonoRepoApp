@@ -66,18 +66,6 @@ export const EXERCISE_PRESETS: PresetExercise[] = [
     equipment: 'barbell',
   },
   {
-    id: 'leg-press',
-    name: '레그프레스',
-    primaryMuscle: '하체',
-    equipment: 'machine',
-  },
-  {
-    id: 'lunge',
-    name: '런지',
-    primaryMuscle: '하체',
-    equipment: 'dumbbell',
-  },
-  {
     id: 'hip-thrust',
     name: '힙 쓰러스트',
     primaryMuscle: '둔근',

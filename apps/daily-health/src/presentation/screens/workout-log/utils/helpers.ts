@@ -10,10 +10,28 @@ export const formatDisplayDate = (dateKey: string): string => {
 
 export const getTodayKey = (): string => {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+
+  try {
+    // Use Intl.DateTimeFormat which reliably uses the system's timezone
+    // en-CA format is YYYY-MM-DD
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+
+    return formatter.format(now);
+  } catch (e) {
+    // Fallback to offset method
+    const offsetMs = now.getTimezoneOffset() * 60 * 1000;
+    const localDate = new Date(now.getTime() - offsetMs);
+
+    const year = localDate.getUTCFullYear();
+    const month = String(localDate.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(localDate.getUTCDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+  }
 };
 
 export const formatCountdown = (seconds: number): string => {

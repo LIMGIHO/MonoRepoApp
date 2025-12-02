@@ -41,7 +41,7 @@ const intensityScoreMap: Record<string, number> = {
   extreme: 9,
 };
 
-type ChartPoint = { label: string; value: number };
+type ChartPoint = { label: string; value: number; key?: string };
 type LiftHighlight = { name: string; weight: number };
 
 type AnalysisMetrics = {
@@ -170,12 +170,12 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
 
   const weeklyVolumePoints = [...weeklyVolume.entries()]
     .sort((a, b) => (a[0] > b[0] ? 1 : -1))
-    .map(([label, value]) => ({ label: label.slice(5).replace('-', '/'), value }));
+    .map(([dateKey, value]) => ({ label: dateKey.slice(5).replace('-', '/'), value, key: dateKey }));
   const weeklyVolumeMax = weeklyVolumePoints.reduce((max, point) => Math.max(max, point.value), 1);
 
   const dailyVolumeTrend = [...dailyVolume.entries()]
     .sort((a, b) => (a[0] > b[0] ? 1 : -1))
-    .map(([label, value]) => ({ label: label.slice(5).replace('-', '/'), value }))
+    .map(([dateKey, value]) => ({ label: dateKey.slice(5).replace('-', '/'), value, key: dateKey }))
     .filter((item) => item.value > 0);
   // Calculate Weekly 3-Lift Total with carry-over
   const sortedAllSessions = [...sessions].sort((a, b) => {
@@ -243,7 +243,7 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       const total = currentCapacity.squat + currentCapacity.bench + currentCapacity.deadlift;
       if (total > 0) {
         const label = weekKey.slice(5).replace('-', '/');
-        dailyThreeLiftTrend.push({ label, value: total });
+        dailyThreeLiftTrend.push({ label, value: total, key: weekKey });
       }
     }
   });
@@ -340,12 +340,25 @@ const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue }) => {
 
 export const AnalysisScreen: React.FC = () => {
   const { sessions } = useWorkoutLogContext();
+  const navigation = useNavigation();
   const [period, setPeriod] = useState('1M');
   const selectedPeriod = PERIOD_OPTIONS.find((option) => option.id === period) ?? PERIOD_OPTIONS[0];
   const metrics = useMemo(
     () => computeAnalysisMetrics(sessions, selectedPeriod.days),
     [sessions, selectedPeriod.days]
   );
+  const resolveTabNavigation = (nav: any) => {
+    let cursor = nav;
+    for (let i = 0; i < 3; i += 1) {
+      const routeNames = cursor?.getState?.()?.routeNames;
+      if (Array.isArray(routeNames) && routeNames.includes('Home')) {
+        return cursor;
+      }
+      cursor = cursor?.getParent?.();
+    }
+    return nav;
+  };
+  const tabNavigation = resolveTabNavigation(navigation as any);
 
   return (
     <SwipeableTabContainer currentTab="Analysis" navigation={tabNavigation}>
@@ -370,54 +383,55 @@ export const AnalysisScreen: React.FC = () => {
               ))}
             </View>
           </View>
-        {metrics ? (
-          <>
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>주간 볼륨</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={styles.volumeChartRow}>
-                  {metrics.weeklyVolume.length === 0 ? (
-                    <Text style={styles.emptyHint}>최근 기록이 부족해요.</Text>
-                  ) : (
-                    metrics.weeklyVolume.map((point) => (
-                      <View key={point.label} style={styles.volumeBarWrapper}>
-                        <View style={styles.volumeBarBackground}>
-                          <View
-                            style={[
-                              styles.volumeBarFill,
-                              { height: `${Math.max(8, (point.value / metrics.weeklyVolumeMax) * 100)}%` },
-                            ]}
-                          />
+          {metrics ? (
+            <>
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>주간 볼륨</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.volumeChartRow}>
+                    {metrics.weeklyVolume.length === 0 ? (
+                      <Text style={styles.emptyHint}>최근 기록이 부족해요.</Text>
+                    ) : (
+                      metrics.weeklyVolume.map((point) => (
+                        <View key={point.key ?? point.label} style={styles.volumeBarWrapper}>
+                          <View style={styles.volumeBarBackground}>
+                            <View
+                              style={[
+                                styles.volumeBarFill,
+                                { height: `${Math.max(8, (point.value / metrics.weeklyVolumeMax) * 100)}%` },
+                              ]}
+                            />
+                          </View>
+                          <Text style={styles.volumeBarValue}>{formatVolume(point.value)}</Text>
+                          <Text style={styles.volumeBarLabel}>{point.label}</Text>
                         </View>
-                        <Text style={styles.volumeBarValue}>{formatVolume(point.value)}</Text>
-                        <Text style={styles.volumeBarLabel}>{point.label}</Text>
-                      </View>
-                    ))
-                  )}
-                </View>
-              </ScrollView>
-            </View>
+                      ))
+                    )}
+                  </View>
+                </ScrollView>
+              </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>일별 볼륨 추세</Text>
-              <TrendChart data={metrics.dailyVolumeTrend} formatValue={formatVolume} />
-              <Text style={styles.chartHelperText}>운동을 수행한 날짜들의 총 볼륨 변화입니다. (휴식일 제외)</Text>
-            </View>
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>일별 볼륨 추세</Text>
+                <TrendChart data={metrics.dailyVolumeTrend} formatValue={formatVolume} />
+                <Text style={styles.chartHelperText}>운동을 수행한 날짜들의 총 볼륨 변화입니다. (휴식일 제외)</Text>
+              </View>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>3대 중량 추세</Text>
-              <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} />
-              <Text style={styles.chartHelperText}>주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산)</Text>
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>3대 중량 추세</Text>
+                <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} />
+                <Text style={styles.chartHelperText}>주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산)</Text>
+              </View>
+            </>
+          ) : (
+            <View style={styles.placeholderCard}>
+              <Text style={styles.placeholderTitle}>아직 분석할 데이터가 없어요</Text>
+              <Text style={styles.placeholderSubtitle}>운동을 기록하면 지표와 그래프가 자동으로 생성됩니다.</Text>
             </View>
-          </>
-        ) : (
-          <View style={styles.placeholderCard}>
-            <Text style={styles.placeholderTitle}>아직 분석할 데이터가 없어요</Text>
-            <Text style={styles.placeholderSubtitle}>운동을 기록하면 지표와 그래프가 자동으로 생성됩니다.</Text>
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </SwipeableTabContainer>
   );
 };
 

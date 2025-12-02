@@ -55,16 +55,16 @@ export const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#10B981',
+    backgroundColor: '#F97316',
   },
   dateStatusDotInProgress: {
-    backgroundColor: '#10B981',
+    backgroundColor: '#F97316',
   },
   dateStatusDotCompleted: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#34D399',
   },
   dateStatusDotAborted: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#9CA3AF',
   },
   dateStatusLabel: {
     color: '#9CA3AF',
@@ -401,9 +401,9 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   exerciseImage: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#1F2937',
   },
   exerciseTitle: {
@@ -512,6 +512,34 @@ export const styles = StyleSheet.create({
   },
   setCircleWeightDisabled: {
     color: '#94A3B8',
+  },
+  setCirclePlateText: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  plateSummaryText: {
+    color: '#60A5FA',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  plateCalculatorBanner: {
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  plateCalculatorLabel: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  plateCalculatorText: {
+    color: '#E5E7EB',
+    fontSize: 14,
+    fontWeight: '600',
   },
   setHintText: {
     color: '#9CA3AF',

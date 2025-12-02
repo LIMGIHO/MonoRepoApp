@@ -107,12 +107,16 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
         require('../../../../../assets/rest-alarm.wav'),
         { shouldPlay: true }
       );
-      // Unload sound after it finishes playing
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          sound.unloadAsync().catch(() => { });
-        }
-      });
+
+      // 두 번 재생: 첫 번째 후 1초 쉬고 재생
+      setTimeout(() => {
+        sound.replayAsync().catch(() => { });
+      }, 1000);
+
+      // Unload sound after the second playback should have finished
+      setTimeout(() => {
+        sound.unloadAsync().catch(() => { });
+      }, 3000);
     } catch (error) {
       console.warn('[RestTimer] Failed to play alarm sound', error);
     }
@@ -184,6 +188,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+    Vibration.cancel();
     setRestCompleteMessage(null);
   }, []);
 

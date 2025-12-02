@@ -24,6 +24,8 @@ export interface ProgramSharingGateway {
   publishProgram(payload: PublishProgramPayload): Promise<PublishedProgramDetail>;
   updatePublishedProgram(payload: ProgramShareUpdatePayload): Promise<PublishedProgramDetail>;
   downloadProgram(programId: string): Promise<ProgramDownloadResult>;
+  likeProgram(programId: string): Promise<void>;
+  unlikeProgram(programId: string): Promise<void>;
 }
 
 export type PublishDraftInput = {

@@ -63,10 +63,16 @@ export type ProgramOneHandSettings = {
   primaryHand: 'left' | 'right';
 };
 
+export type ProgramEquipmentSettings = {
+  barbellWeight: number;
+  availablePlates: number[];
+};
+
 export type ProgramSettings = {
   feedback: ProgramFeedbackSettings;
   rest: ProgramRestSettings;
   oneHand: ProgramOneHandSettings;
+  equipment: ProgramEquipmentSettings;
   autoProgressionEnabled: boolean;
 };
 

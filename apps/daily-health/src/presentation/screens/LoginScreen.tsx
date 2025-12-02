@@ -41,26 +41,12 @@ export const LoginScreen: React.FC = () => {
     );
   }, []);
 
-  const { projectFullNameForProxy, expoProxyRedirectUri } = useMemo(() => {
-    const owner = Constants?.expoConfig?.owner;
-    const slug = Constants?.expoConfig?.slug;
-    if (owner && slug) {
-      const fullName = `@${owner}/${slug}`;
-      return {
-        projectFullNameForProxy: fullName,
-        expoProxyRedirectUri: `https://auth.expo.io/${fullName}/oauthredirect`,
-      };
-    }
-    return { projectFullNameForProxy: undefined, expoProxyRedirectUri: undefined };
-  }, []);
 
   const { loading, error, isConfigured, requestReady, signIn: googleSignIn, signInSilently, resetError } =
     useGoogleOAuth({
       config: googleAuthConfig,
       rememberedEmail: null,
       storedRefreshToken: null,
-      projectFullNameForProxy,
-      customRedirectUri: expoProxyRedirectUri,
     });
 
   const googleErrorMessage = useMemo(() => {
@@ -154,7 +140,7 @@ export const LoginScreen: React.FC = () => {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Daily Health</Text>
+          <Text style={styles.title}>Health Dog</Text>
           <Text style={styles.subtitle}>
             맞춤 운동 프로그램과 기록을{'\n'}
             한 곳에서 관리하세요.
@@ -162,7 +148,7 @@ export const LoginScreen: React.FC = () => {
         </View>
 
         <View style={styles.illustration}>
-          <Image source={require('../../../assets/icon.png')} style={styles.logo} />
+          <Image source={require('../../../assets/main.png')} style={styles.logo} />
         </View>
 
         <View style={styles.buttonSection}>
@@ -233,9 +219,10 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   logo: {
-    width: 120,
-    height: 120,
-    borderRadius: 24,
+    width: 200,
+    height: 200,
+    borderRadius: 28,
+    resizeMode: 'contain',
   },
   buttonSection: {
     gap: 12,

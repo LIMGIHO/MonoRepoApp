@@ -173,6 +173,10 @@ const cloneSettings = (settings: ProgramSettings): ProgramSettings => ({
     enabled: settings.oneHand.enabled,
     primaryHand: settings.oneHand.primaryHand,
   },
+  equipment: {
+    barbellWeight: settings.equipment.barbellWeight,
+    availablePlates: [...settings.equipment.availablePlates],
+  },
   autoProgressionEnabled: settings.autoProgressionEnabled,
 });
 
@@ -415,10 +419,10 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         exercises: day.exercises.map((exercise) =>
           exercise.id === exerciseId
             ? {
-                ...exercise,
-                metricType,
-                weightKg: metricType === 'weight' ? exercise.weightKg : 0,
-              }
+              ...exercise,
+              metricType,
+              weightKg: metricType === 'weight' ? exercise.weightKg : 0,
+            }
             : exercise
         ),
       }));
@@ -458,7 +462,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         duplicate.id = createId('exercise');
         duplicate.customId = duplicate.customId ? createId('custom') : duplicate.customId;
         duplicate.name = `${duplicate.name} 복사`;
-         duplicateExerciseId = duplicate.id;
+        duplicateExerciseId = duplicate.id;
         return {
           ...day,
           exercises: moveItem([...day.exercises], index, index + 1).map((exercise, idx) =>
@@ -1290,46 +1294,53 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         )}
 
         <View style={styles.settingsCard}>
-          <Text style={styles.sectionTitle}>세트 진행 피드백</Text>
-          <ToggleRow
-            label="음성 안내 활성화"
-            description="세트 완료 시 간단한 음성 피드백을 재생합니다."
-            value={settings.feedback.voiceCues}
-            onValueChange={(value) =>
+          <Text style={styles.sectionTitle}>장비 설정</Text>
+          <NumericStepper
+            label="바벨 무게(kg)"
+            value={settings.equipment.barbellWeight}
+            min={0}
+            step={0.5}
+            orientation="vertical"
+            size="compact"
+            onChange={(value) =>
               updateSettings((prev) => ({
                 ...prev,
-                feedback: { ...prev.feedback, voiceCues: value },
+                equipment: {
+                  ...prev.equipment,
+                  barbellWeight: Math.max(0, Math.round(value * 2) / 2), // 0.5 단위 반올림
+                },
               }))
             }
           />
-          <ToggleRow
-            label="햅틱 피드백 활성화"
-            description="세트 완료 및 휴식 종료 시 햅틱을 제공합니다."
-            value={settings.feedback.haptics}
-            onValueChange={(value) =>
-              updateSettings((prev) => ({
-                ...prev,
-                feedback: { ...prev.feedback, haptics: value },
-              }))
-            }
-          />
-          <View style={styles.subSection}>
-            <Text style={styles.subSectionLabel}>햅틱 강도</Text>
-            <OptionPills
-              value={settings.feedback.hapticIntensity}
-              onChange={(value) =>
-                updateSettings((prev) => ({
-                  ...prev,
-                  feedback: { ...prev.feedback, hapticIntensity: value as ProgramSettings['feedback']['hapticIntensity'] },
-                }))
-              }
-              options={[
-                { value: 'light', label: '라이트' },
-                { value: 'medium', label: '중간' },
-                { value: 'strong', label: '강함' },
-              ]}
-            />
+          <View style={styles.barbellPresetRow}>
+            {[20, 15.5, 10, 7.5].map((preset) => (
+              <Pressable
+                key={preset}
+                style={[
+                  styles.barbellPresetButton,
+                  settings.equipment.barbellWeight === preset && styles.barbellPresetButtonActive,
+                ]}
+                onPress={() =>
+                  updateSettings((prev) => ({
+                    ...prev,
+                    equipment: { ...prev.equipment, barbellWeight: preset },
+                  }))
+                }
+              >
+                <Text
+                  style={[
+                    styles.barbellPresetText,
+                    settings.equipment.barbellWeight === preset && styles.barbellPresetTextActive,
+                  ]}
+                >
+                  {preset}kg
+                </Text>
+              </Pressable>
+            ))}
           </View>
+          <Text style={styles.helperText}>
+            원판 계산기에 사용될 바벨의 무게를 설정합니다.
+          </Text>
         </View>
 
         <View style={styles.settingsCard}>
@@ -1629,6 +1640,32 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontSize: 12,
     marginTop: 4,
+  },
+  barbellPresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  barbellPresetButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0B1220',
+  },
+  barbellPresetButtonActive: {
+    borderColor: '#3B82F6',
+    backgroundColor: 'rgba(59,130,246,0.12)',
+  },
+  barbellPresetText: {
+    color: '#E5E7EB',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  barbellPresetTextActive: {
+    color: '#BFDBFE',
   },
   textInput: {
     backgroundColor: '#0E1B33',

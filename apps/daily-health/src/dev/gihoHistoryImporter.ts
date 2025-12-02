@@ -52,8 +52,14 @@ type DayKind = 'upper-front' | 'upper-back' | 'lower';
 
 type ImportBaseOptions = {
   programs: WorkoutProgram[];
-  startSession: (options: { program: WorkoutProgram; day: ProgramDay; date?: string; forceNew?: boolean }) => Promise<WorkoutSessionLog>;
-  updateSession: (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => void;
+  startSession: (options: {
+    program: WorkoutProgram;
+    day: ProgramDay;
+    date?: string;
+    forceNew?: boolean;
+    initialStatus?: 'completed' | 'in-progress' | 'aborted';
+  }) => Promise<WorkoutSessionLog>;
+  updateSession: (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => Promise<void>;
 };
 
 type ImportCsvOptions = ImportBaseOptions & {
@@ -182,8 +188,8 @@ const sanitizeSessionFromJson = (value: unknown): ParsedSession | null => {
   const side = raw.side === 'right' ? 'right' : 'left';
   const exercises = Array.isArray(raw.exercises)
     ? raw.exercises
-        .map(sanitizeExerciseFromJson)
-        .filter((exercise): exercise is RawExercise => Boolean(exercise))
+      .map(sanitizeExerciseFromJson)
+      .filter((exercise): exercise is RawExercise => Boolean(exercise))
     : [];
   return {
     date,
@@ -264,6 +270,24 @@ const buildExerciseLogs = (rawExercises: RawExercise[], baseSession: WorkoutSess
       exerciseLogs[0].note = noteTokens.join(' / ');
     }
 
+    const fallbackImageKey =
+      base?.imageKey ??
+      (() => {
+        const n = normalizeName(exercise.name);
+        if (n.includes('벤치프레스')) return 'bench-press';
+        if (n.includes('바벨로우')) return 'barbell-row';
+        if (n.includes('바벨프레스') || n.includes('오버헤드')) return 'overhead-press';
+        if (n.includes('풀업') || n.includes('친업')) return 'pull-up';
+        if (n.includes('스쿼트')) return 'squat';
+        if (n.includes('데드리프트')) return 'deadlift';
+        if (n.includes('행잉레그레이즈')) return 'hanging-leg-raise';
+        if (n.includes('플랭크')) return 'plank';
+        if (n.includes('런지')) return 'legs';
+        if (n.includes('이두')) return 'pull';
+        if (n.includes('삼두')) return 'push';
+        return 'default';
+      })();
+
     return {
       id: createId('exercise-log'),
       programExerciseId: base?.programExerciseId ?? `imported-${createId('exercise')}`,
@@ -271,7 +295,7 @@ const buildExerciseLogs = (rawExercises: RawExercise[], baseSession: WorkoutSess
       notes: noteTokens.length && numericSets.length ? noteTokens.join(' / ') : null,
       restSeconds,
       weightIncrementKg: null,
-      imageKey: 'default',
+      imageKey: fallbackImageKey,
       metricType: 'weight',
       setLogs: exerciseLogs,
     };
@@ -298,8 +322,8 @@ const importParsedSessions = async ({
 
   const orderedDays = [...targetProgram.days].sort((a, b) => a.order - b.order);
   const dayByKind: Partial<Record<DayKind, ProgramDay>> = {
-    'upper-front': orderedDays.find((day) => day.title.includes('앞')), 
-    'upper-back': orderedDays.find((day) => day.title.includes('뒤') || day.title.includes('후')), 
+    'upper-front': orderedDays.find((day) => day.title.includes('앞')),
+    'upper-back': orderedDays.find((day) => day.title.includes('뒤') || day.title.includes('후')),
     lower: orderedDays.find((day) => day.title.includes('하체')),
   };
 
@@ -326,9 +350,15 @@ const importParsedSessions = async ({
     }
 
     try {
-      const startedSession = await startSession({ program: targetProgram, day: targetDay, date: sessionData.date, forceNew: true });
+      const startedSession = await startSession({
+        program: targetProgram,
+        day: targetDay,
+        date: sessionData.date,
+        forceNew: true,
+        initialStatus: 'completed',
+      });
       const startTime = new Date(`${sessionData.date}T06:00:00`).getTime();
-      updateSession(startedSession.id, (session) => {
+      await updateSession(startedSession.id, (session) => {
         const exerciseLogs = buildExerciseLogs(sessionData.exercises, session);
         const estimatedMinutes = Math.max(45, exerciseLogs.length * 5);
         return {

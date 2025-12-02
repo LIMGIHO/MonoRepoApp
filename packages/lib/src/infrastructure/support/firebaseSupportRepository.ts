@@ -1,21 +1,13 @@
-import { getApps, initializeApp } from 'firebase/app';
-import { addDoc, collection, getFirestore, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { Platform } from 'react-native';
 
 import type {
   SupportTicketPayload,
   SupportTicketRepository,
 } from '../../domain/support/types';
+import { getFirebaseFirestore } from '../firebase/app';
 
-const firebaseConfig = {
-  apiKey: 'AIzaSyDoCIRSVL7r4mvW9TgcKgv9Y-RgI1btilo',
-  authDomain: 'merblfilter.firebaseapp.com',
-  projectId: 'merblfilter',
-  appId: '1:293351787524:android:4eee7c2aecc543fc663951',
-};
-
-const firebaseApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const firestore = getFirestore(firebaseApp);
+const firestore = getFirebaseFirestore();
 
 async function save(payload: SupportTicketPayload) {
   const docRef = await addDoc(collection(firestore, 'tickets'), {

@@ -7,9 +7,10 @@ import { communityStyles as styles } from '../communityStyles';
 type Props = {
     item: PublishedProgramSummary;
     onPress: () => void;
+    onLike: () => void;
 };
 
-export const ProgramBoardItem: React.FC<Props> = ({ item, onPress }) => {
+export const ProgramBoardItem: React.FC<Props> = ({ item, onPress, onLike }) => {
     const difficultyLabel = item.difficulty === 'beginner' ? '초급' : '고급';
 
     return (
@@ -25,6 +26,9 @@ export const ProgramBoardItem: React.FC<Props> = ({ item, onPress }) => {
             </Text>
             <View style={styles.boardStatsRow}>
                 <Text style={styles.boardStat}>📥 {item.downloads}</Text>
+                <Pressable onPress={(e) => { e.stopPropagation(); onLike(); }} hitSlop={8}>
+                    <Text style={styles.boardStat}>❤️ {item.likes}</Text>
+                </Pressable>
                 <Text style={styles.boardStat}>📅 {new Date(item.createdAt).toLocaleDateString()}</Text>
             </View>
         </Pressable>

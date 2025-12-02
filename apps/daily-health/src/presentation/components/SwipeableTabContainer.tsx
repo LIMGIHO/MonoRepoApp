@@ -1,7 +1,8 @@
 import React, { useMemo, useRef } from 'react';
 import { View, PanResponder, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 
-const TAB_ORDER = ['Home', 'Calendar', 'Workout', 'Analysis', 'Community'] as const;
+// Tab swipe 순서를 Home → Workout → Calendar → Analysis → Community로 변경
+const TAB_ORDER = ['Home', 'Workout', 'Calendar', 'Analysis', 'Community'] as const;
 
 type TabKey = typeof TAB_ORDER[number];
 

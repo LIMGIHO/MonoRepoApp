@@ -10,6 +10,7 @@ import type {
   WearableMetrics,
   PerceivedIntensity,
 } from '../../domain/entities/workoutLog';
+import { PRESET_IMAGE_KEYS } from '../../domain/exerciseImageKeys';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { createId } from '../../utils/id';
 
@@ -18,14 +19,15 @@ type StartSessionOptions = {
   day: ProgramDay;
   date?: string;
   forceNew?: boolean;
+  initialStatus?: WorkoutSessionStatus;
 };
 
 type WorkoutLogContextValue = {
   sessions: WorkoutSessionLog[];
   startSession: (options: StartSessionOptions) => Promise<WorkoutSessionLog>;
-  updateSession: (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => void;
-  completeSession: (sessionId: string) => void;
-  abortSession: (sessionId: string) => void;
+  updateSession: (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => Promise<void>;
+  completeSession: (sessionId: string) => Promise<void>;
+  abortSession: (sessionId: string) => Promise<void>;
   getSessionFor: (programId: string, dayId: string, date: string) => WorkoutSessionLog | undefined;
   clearSessions: () => void;
   deleteSessionById: (sessionId: string) => void;
@@ -48,6 +50,24 @@ const normalizeWeight = (value?: number | null, fallback = 0): number => {
 
 const normalizeIncrement = (value?: number | null): number =>
   Number.isFinite(value) && (value as number) > 0 ? Math.round((value as number) * 10) / 10 : 0;
+
+const normalizeImageKey = (params: { key?: string | null; presetId?: string | null }): string => {
+  const { key, presetId } = params;
+  const cleaned = (key ?? '').replace(/_/g, '-').trim();
+  if (!cleaned && presetId) {
+    const mapped = PRESET_IMAGE_KEYS[presetId];
+    if (mapped) {
+      return mapped;
+    }
+  }
+  if (!cleaned) {
+    return 'default';
+  }
+  if (PRESET_IMAGE_KEYS[cleaned]) {
+    return PRESET_IMAGE_KEYS[cleaned];
+  }
+  return cleaned;
+};
 
 const resolveSetTargets = (exercise: ProgramExercise): number[] => {
   const targets = exercise.setTargets ?? [];
@@ -88,7 +108,7 @@ const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWei
     restSeconds: exercise.restSeconds,
     weightIncrementKg: metricType === 'weight' ? normalizeIncrement(exercise.autoIncrementKg) : null,
     metricType,
-    imageKey: exercise.imageKey ?? 'default',
+    imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
     setLogs: createSetLogs(metricType, targets, normalizedBaseWeight),
   };
 };
@@ -154,7 +174,7 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
       Number.isFinite(exercise.weightIncrementKg ?? NaN) && (exercise.weightIncrementKg ?? 0) > 0
         ? Math.round((exercise.weightIncrementKg ?? 0) * 10) / 10
         : null,
-    imageKey: exercise.imageKey ?? 'default',
+    imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: (exercise as any).presetId }),
     metricType: exercise.metricType ?? 'weight',
     setLogs: exercise.setLogs.map((set) => ({
       ...set,
@@ -222,11 +242,11 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       .catch(console.error);
   }, []);
 
-  const saveSession = useCallback((session: WorkoutSessionLog) => {
-    AppStorage.saveWorkoutSession(session).catch(console.error);
+  const saveSession = useCallback(async (session: WorkoutSessionLog) => {
+    await AppStorage.saveWorkoutSession(session).catch(console.error);
   }, []);
 
-  const upsertSession = useCallback((updated: WorkoutSessionLog) => {
+  const upsertSession = useCallback(async (updated: WorkoutSessionLog) => {
     const normalized = normalizeSession(updated);
     setSessions((current) => {
       const exists = current.some((session) => session.id === normalized.id);
@@ -254,11 +274,11 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       return [normalized, ...current].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
     });
-    saveSession(normalized);
+    await saveSession(normalized);
   }, [saveSession]);
 
   const startSession = useCallback(
-    async ({ program, day, date, forceNew }: StartSessionOptions): Promise<WorkoutSessionLog> => {
+    async ({ program, day, date, forceNew, initialStatus }: StartSessionOptions): Promise<WorkoutSessionLog> => {
       const dateKey = formatDateKey(date);
       // STRICT CHECK: Find ANY session on this date
       const existing = forceNew
@@ -347,8 +367,8 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dayTitle: day.title,
         date: dateKey,
         startedAt: now,
-        endedAt: null,
-        status: 'in-progress',
+        endedAt: initialStatus === 'completed' ? now : null,
+        status: initialStatus ?? 'in-progress',
         notes: null,
         exerciseLogs,
         stats: {
@@ -365,31 +385,36 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         },
         perceivedIntensity: null,
       };
-      upsertSession(session);
+      await upsertSession(session);
       return session;
     },
     [sessions, upsertSession]
   );
 
   const updateSession = useCallback(
-    (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => {
+    async (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => {
+      let updatedSession: WorkoutSessionLog | undefined;
       setSessions((current) => {
         const target = current.find((session) => session.id === sessionId);
         if (!target) {
           return current;
         }
         const updated = normalizeSession(updater({ ...target }));
-        saveSession(updated);
+        updatedSession = updated;
         const next = current.map((session) => (session.id === sessionId ? updated : session));
         return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
       });
+
+      if (updatedSession) {
+        await saveSession(updatedSession);
+      }
     },
     [saveSession]
   );
 
   const finishSession = useCallback(
-    (sessionId: string, status: WorkoutSessionStatus) => {
-      updateSession(sessionId, (session) => ({
+    async (sessionId: string, status: WorkoutSessionStatus) => {
+      await updateSession(sessionId, (session) => ({
         ...session,
         status,
         endedAt: Date.now(),
@@ -399,15 +424,15 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const completeSession = useCallback(
-    (sessionId: string) => {
-      finishSession(sessionId, 'completed');
+    async (sessionId: string) => {
+      await finishSession(sessionId, 'completed');
     },
     [finishSession]
   );
 
   const abortSession = useCallback(
-    (sessionId: string) => {
-      finishSession(sessionId, 'aborted');
+    async (sessionId: string) => {
+      await finishSession(sessionId, 'aborted');
     },
     [finishSession]
   );

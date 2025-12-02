@@ -369,8 +369,20 @@ export const ProgramListScreen: React.FC = () => {
     sortedPrograms,
   ]);
 
+  const resolveTabNavigation = (nav: any) => {
+    let cursor = nav;
+    for (let i = 0; i < 3; i += 1) {
+      if (cursor?.getState?.()?.routeNames?.includes?.('Home')) {
+        return cursor;
+      }
+      cursor = cursor?.getParent?.();
+    }
+    return nav;
+  };
+  const tabNavigation = resolveTabNavigation(navigation as any);
+
   return (
-    <SwipeableTabContainer currentTab="Home" navigation={(navigation.getParent?.() as any) ?? (navigation as any)}>
+    <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
       <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
         <HeroCard
           userName={user?.name}

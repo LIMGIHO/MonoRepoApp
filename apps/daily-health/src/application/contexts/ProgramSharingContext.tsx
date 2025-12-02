@@ -9,8 +9,9 @@ import type {
   PublishedProgramSummary,
 } from '../../domain/entities/sharedProgram';
 import type { PublishDraftInput } from '../services/programSharingService';
-import { createProgramSharingGateway } from '../../infrastructure/community/inMemoryProgramSharingGateway';
+import { FirebaseProgramSharingGateway } from '../../infrastructure/community/FirebaseProgramSharingGateway';
 import { useProgramContext } from './ProgramContext';
+import { useAuthContext } from './AuthContext';
 
 type ProgramSharingContextValue = {
   featured: PublishedProgramSummary[];
@@ -22,12 +23,18 @@ type ProgramSharingContextValue = {
   publishProgram: (payload: PublishDraftInput) => Promise<PublishedProgramDetail | null>;
   downloadProgram: (sharedProgramId: string) => Promise<void>;
   fetchDetail: (sharedProgramId: string) => Promise<PublishedProgramDetail | null>;
+  likeProgram: (programId: string) => Promise<void>;
+  unlikeProgram: (programId: string) => Promise<void>;
 };
 
 const ProgramSharingContext = createContext<ProgramSharingContextValue | undefined>(undefined);
 
 export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const gateway = useMemo(() => createProgramSharingGateway(), []);
+  const { user } = useAuthContext();
+  const gateway = useMemo(
+    () => new FirebaseProgramSharingGateway(() => user),
+    [user?.id, user?.name, user?.avatar]
+  );
   const { programs, createProgram } = useProgramContext();
   const [featured, setFeatured] = useState<PublishedProgramSummary[]>([]);
   const [myPublished, setMyPublished] = useState<PublishedProgramSummary[]>([]);
@@ -54,6 +61,11 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
 
   const publishProgram = useCallback(
     async (payload: PublishDraftInput) => {
+      if (!user) {
+        Alert.alert('로그인이 필요해요', '프로그램을 게시하려면 로그인해 주세요.');
+        return null;
+      }
+
       const targetProgram = programs.find((program) => program.id === payload.programId);
       if (!targetProgram) {
         Alert.alert('프로그램을 찾을 수 없어요', '게시하려는 프로그램을 다시 선택해 주세요.');
@@ -72,7 +84,7 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
         return null;
       }
     },
-    [gateway, programs, refresh]
+    [gateway, programs, refresh, user]
   );
 
   const downloadProgram = useCallback(
@@ -111,6 +123,48 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
     []
   );
 
+  const likeProgram = useCallback(
+    async (programId: string) => {
+      if (!user) {
+        Alert.alert('로그인이 필요해요', '좋아요는 로그인 후 이용해 주세요.');
+        return;
+      }
+
+      try {
+        await gateway.likeProgram(programId);
+        // Optimistic update for featured list
+        setFeatured((prev) =>
+          prev.map((p) => (p.id === programId ? { ...p, likes: p.likes + 1 } : p))
+        );
+      } catch (error) {
+        console.error(error);
+        Alert.alert('오류', '좋아요를 반영하지 못했어요.');
+      }
+    },
+    [gateway, user]
+  );
+
+  const unlikeProgram = useCallback(
+    async (programId: string) => {
+      if (!user) {
+        Alert.alert('로그인이 필요해요', '좋아요는 로그인 후 이용해 주세요.');
+        return;
+      }
+
+      try {
+        await gateway.unlikeProgram(programId);
+        // Optimistic update for featured list
+        setFeatured((prev) =>
+          prev.map((p) => (p.id === programId ? { ...p, likes: Math.max(0, p.likes - 1) } : p))
+        );
+      } catch (error) {
+        console.error(error);
+        Alert.alert('오류', '좋아요 취소를 반영하지 못했어요.');
+      }
+    },
+    [gateway, user]
+  );
+
   const value = useMemo<ProgramSharingContextValue>(
     () => ({
       featured,
@@ -122,8 +176,22 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
       publishProgram,
       downloadProgram,
       fetchDetail,
+      likeProgram,
+      unlikeProgram,
     }),
-    [featured, myPublished, loading, discoveryFilter, setDiscoveryFilter, refresh, publishProgram, downloadProgram, fetchDetail]
+    [
+      featured,
+      myPublished,
+      loading,
+      discoveryFilter,
+      setDiscoveryFilter,
+      refresh,
+      publishProgram,
+      downloadProgram,
+      fetchDetail,
+      likeProgram,
+      unlikeProgram,
+    ]
   );
 
   return <ProgramSharingContext.Provider value={value}>{children}</ProgramSharingContext.Provider>;

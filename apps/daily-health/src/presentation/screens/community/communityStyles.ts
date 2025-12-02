@@ -5,6 +5,32 @@ export const communityStyles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#050607',
   },
+  tabContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  tabButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  tabButtonActive: {
+    backgroundColor: '#2563EB33',
+    borderColor: '#3B82F6',
+  },
+  tabLabel: {
+    color: '#9CA3AF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  tabLabelActive: {
+    color: '#F9FAFB',
+  },
   scrollContent: {
     padding: 20,
     gap: 18,

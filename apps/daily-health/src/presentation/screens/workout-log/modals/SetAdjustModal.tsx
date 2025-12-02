@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, Text, TextInput, View } from 'react-native';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
@@ -6,15 +6,20 @@ import styles from '../styles';
 
 type Props = {
   data: { exercise: WorkoutExerciseLog; setLog: WorkoutSetLog } | null;
-  onAdjust: (field: 'actualWeightKg' | 'actualReps', delta: number) => void;
   onChangeValue: (field: 'actualWeightKg' | 'actualReps', value: number) => void;
   onReset: () => void;
   onDismiss: () => void;
 };
 
-export const SetAdjustModal: React.FC<Props> = ({ data, onAdjust, onChangeValue, onReset, onDismiss }) => {
+export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, onDismiss }) => {
   const [weightInput, setWeightInput] = useState(() => data?.setLog.actualWeightKg.toFixed(1) ?? '0.0');
   const [repsInput, setRepsInput] = useState(() => String(data?.setLog.actualReps ?? 0));
+
+  const weightStep = useMemo(() => {
+    if (!data) return 1;
+    const increment = data.exercise.weightIncrementKg ?? null;
+    return increment && increment > 0 ? increment : 1;
+  }, [data]);
 
   useEffect(() => {
     if (!data) {
@@ -49,10 +54,30 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onAdjust, onChangeValue,
     }
   };
 
+  const handleAdjustLocalWeight = (delta: number) => {
+    const parsed = Number.parseFloat(weightInput.replace(',', '.'));
+    const base = Number.isFinite(parsed) ? parsed : data?.setLog.actualWeightKg ?? 0;
+    const next = Math.max(0, Math.round((base + weightStep * delta) * 10) / 10);
+    setWeightInput(next.toFixed(1));
+  };
+
+  const handleAdjustLocalReps = (delta: number) => {
+    const parsed = Number.parseInt(repsInput, 10);
+    const base = Number.isFinite(parsed) ? parsed : data?.setLog.actualReps ?? 0;
+    const next = Math.max(0, base + delta);
+    setRepsInput(String(next));
+  };
+
+  const handleCommitAndClose = () => {
+    handleCommitWeight();
+    handleCommitReps();
+    onDismiss();
+  };
+
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDismiss}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={handleCommitAndClose}>
       <View style={styles.setModalOverlay}>
-        <Pressable style={styles.setModalBackdrop} onPress={onDismiss} />
+        <Pressable style={styles.setModalBackdrop} onPress={handleCommitAndClose} />
         <View style={styles.setModalCard}>
           <View style={styles.setModalHeader}>
             <View>
@@ -67,18 +92,19 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onAdjust, onChangeValue,
             <View style={styles.setModalMetric}>
               <Text style={styles.setModalMetricLabel}>중량 (kg)</Text>
               <View style={styles.setModalControls}>
-                <Pressable style={styles.setModalButton} onPress={() => onAdjust('actualWeightKg', -1)}>
+                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalWeight(-1)}>
                   <Text style={styles.setModalButtonText}>-</Text>
                 </Pressable>
                 <TextInput
                   style={styles.setModalValueInput}
                   keyboardType="decimal-pad"
                   value={weightInput}
+                  selectTextOnFocus
                   onChangeText={setWeightInput}
                   onSubmitEditing={handleCommitWeight}
                   onBlur={handleCommitWeight}
                 />
-                <Pressable style={styles.setModalButton} onPress={() => onAdjust('actualWeightKg', 1)}>
+                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalWeight(1)}>
                   <Text style={styles.setModalButtonText}>+</Text>
                 </Pressable>
               </View>
@@ -86,18 +112,19 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onAdjust, onChangeValue,
             <View style={styles.setModalMetric}>
               <Text style={styles.setModalMetricLabel}>반복 (회)</Text>
               <View style={styles.setModalControls}>
-                <Pressable style={styles.setModalButton} onPress={() => onAdjust('actualReps', -1)}>
+                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(-1)}>
                   <Text style={styles.setModalButtonText}>-</Text>
                 </Pressable>
                 <TextInput
                   style={styles.setModalValueInput}
                   keyboardType="number-pad"
                   value={repsInput}
+                  selectTextOnFocus
                   onChangeText={setRepsInput}
                   onSubmitEditing={handleCommitReps}
                   onBlur={handleCommitReps}
                 />
-                <Pressable style={styles.setModalButton} onPress={() => onAdjust('actualReps', 1)}>
+                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(1)}>
                   <Text style={styles.setModalButtonText}>+</Text>
                 </Pressable>
               </View>
@@ -107,7 +134,7 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onAdjust, onChangeValue,
             <Pressable style={[styles.setModalActionButton, styles.setModalResetButton]} onPress={onReset}>
               <Text style={styles.setModalActionText}>진행 회수 초기화</Text>
             </Pressable>
-            <Pressable style={[styles.setModalActionButton, styles.setModalCloseButton]} onPress={onDismiss}>
+            <Pressable style={[styles.setModalActionButton, styles.setModalCloseButton]} onPress={handleCommitAndClose}>
               <Text style={styles.setModalActionText}>닫기</Text>
             </Pressable>
           </View>

@@ -10,6 +10,7 @@ import type {
   ProgramFeedbackSettings,
   ProgramRestSettings,
   ProgramOneHandSettings,
+  ProgramEquipmentSettings,
 } from '../../domain/entities/program';
 import { createId } from '../../utils/id';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
@@ -45,10 +46,16 @@ const DEFAULT_ONE_HAND_SETTINGS: ProgramOneHandSettings = {
   primaryHand: 'right',
 };
 
+const DEFAULT_EQUIPMENT_SETTINGS: ProgramEquipmentSettings = {
+  barbellWeight: 20,
+  availablePlates: [20, 10, 5, 2.5, 1.25],
+};
+
 const DEFAULT_SETTINGS: ProgramSettings = {
   feedback: DEFAULT_FEEDBACK_SETTINGS,
   rest: DEFAULT_REST_SETTINGS,
   oneHand: DEFAULT_ONE_HAND_SETTINGS,
+  equipment: DEFAULT_EQUIPMENT_SETTINGS,
   autoProgressionEnabled: true,
 };
 
@@ -152,9 +159,9 @@ const createPresetExercise = (
 
 const buildFiveByFiveProgram = (): WorkoutProgram => {
   const now = Date.now();
-  const heavySquatDay: ProgramDay = {
+  const workoutA: ProgramDay = {
     id: createId('day'),
-    title: 'Day 1 · Heavy Squat',
+    title: 'Workout A',
     order: 0,
     exercises: [
       createPresetExercise('squat', {
@@ -162,197 +169,59 @@ const buildFiveByFiveProgram = (): WorkoutProgram => {
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '정식 5x5 루틴의 메인 스쿼트. 세션마다 2.5kg 증량을 목표.',
+        notes: '스쿼트 5x5. 세션마다 2.5kg 증량.',
       }),
       createPresetExercise('bench-press', {
-        restSeconds: 150,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2,
-        notes: '가슴 메인 컴파운드 5x5. 성공 시 2kg 상향.',
-      }),
-      createPresetExercise('barbell-row', {
-        restSeconds: 120,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 1.5,
-        notes: '상체 당김 메인 5x5. 상체 45° 각도 유지.',
-      }),
-      createPresetExercise('plank', {
-        sets: 3,
-        reps: 45,
-        restSeconds: 60,
-        notes: '코어 고정 45초 × 3세트.',
-      }),
-    ],
-  };
-
-  const heavyPullDay: ProgramDay = {
-    id: createId('day'),
-    title: 'Day 2 · Heavy Pull',
-    order: 1,
-    exercises: [
-      createPresetExercise('deadlift', {
         restSeconds: 180,
         sets: 5,
         reps: 5,
-        autoIncrementKg: 5,
-        notes: '5x5 데드리프트. 주차마다 2.5~5kg 증량.',
-      }),
-      createPresetExercise('overhead-press', {
-        restSeconds: 150,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 1,
-        notes: '어깨·삼두 중심 프레스 5x5.',
-      }),
-      createPresetExercise('pull-up', {
-        restSeconds: 90,
-        sets: 5,
-        reps: 5,
-        notes: '체중 풀업 5x5. 필요 시 랫풀다운으로 대체.',
-      }),
-      createPresetExercise('leg-raise', {
-        sets: 3,
-        reps: 12,
-        restSeconds: 60,
-        notes: '복근 보강 12회 × 3세트.',
-      }),
-    ],
-  };
-
-  const lowerVolumeDay: ProgramDay = {
-    id: createId('day'),
-    title: 'Day 3 · Lower Volume',
-    order: 2,
-    exercises: [
-      createPresetExercise('front-squat', {
-        restSeconds: 120,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 1.5,
-        notes: '메인 대비 80~85% 중량으로 폼·볼륨 확보.',
-      }),
-      createPresetExercise('romanian-deadlift', {
-        restSeconds: 120,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2,
-        notes: '햄스트링·둔근 5x5 볼륨.',
-      }),
-      createPresetExercise('leg-press', {
-        restSeconds: 90,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 5,
-        notes: '무릎 부담을 낮춘 보강용 5x5.',
-      }),
-      createPresetExercise('lunge', {
-        restSeconds: 90,
-        sets: 4,
-        reps: 8,
-        notes: '각 다리 8회 컨트롤. 균형 유지.',
-      }),
-    ],
-  };
-
-  const upperVolumeDay: ProgramDay = {
-    id: createId('day'),
-    title: 'Day 4 · Upper Volume',
-    order: 3,
-    exercises: [
-      createPresetExercise('bench-press', {
-        restSeconds: 120,
-        sets: 5,
-        reps: 5,
-        name: '벤치프레스(볼륨)',
-        autoIncrementKg: 1.5,
-        notes: 'Heavy day 대비 90% 중량, 템포 3-1-1.',
-      }),
-      createPresetExercise('incline-bench', {
-        restSeconds: 120,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 1.5,
-        notes: '상부 가슴 보강 5x5.',
+        autoIncrementKg: 2.5,
+        notes: '벤치프레스 5x5. 세션마다 2.5kg 증량.',
       }),
       createPresetExercise('barbell-row', {
-        restSeconds: 90,
+        restSeconds: 180,
         sets: 5,
         reps: 5,
-        name: '바벨 로우(볼륨)',
-        autoIncrementKg: 1,
-        notes: '탑 포지션 1초 정지 후 하강.',
-      }),
-      createPresetExercise('shoulder-lateral-raise', {
-        restSeconds: 60,
-        sets: 4,
-        reps: 12,
-        notes: '어깨 보강 12회 × 4세트.',
-      }),
-      createPresetExercise('tricep-pushdown', {
-        restSeconds: 60,
-        sets: 4,
-        reps: 12,
-        notes: '삼두 마무리 12회 × 4세트.',
-      }),
-      createPresetExercise('bicep-curl', {
-        restSeconds: 60,
-        sets: 4,
-        reps: 10,
-        notes: '바벨 컬 10회 × 4세트. 팔꿈치 고정.',
+        autoIncrementKg: 2.5,
+        notes: '바벨 로우 5x5. 세션마다 2.5kg 증량.',
       }),
     ],
   };
 
-  const powerCoreDay: ProgramDay = {
+  const workoutB: ProgramDay = {
     id: createId('day'),
-    title: 'Day 5 · Power & Core',
-    order: 4,
+    title: 'Workout B',
+    order: 1,
     exercises: [
       createPresetExercise('squat', {
-        restSeconds: 120,
+        restSeconds: 180,
         sets: 5,
         reps: 5,
-        name: '스쿼트(테크닉)',
-        autoIncrementKg: 1.5,
-        notes: '70~75% 중량으로 속도·폼 점검 5x5.',
+        autoIncrementKg: 2.5,
+        notes: '스쿼트 5x5. 세션마다 2.5kg 증량.',
       }),
       createPresetExercise('overhead-press', {
-        restSeconds: 120,
+        restSeconds: 180,
         sets: 5,
         reps: 5,
-        name: '푸시프레스(파워)',
-        autoIncrementKg: 1,
-        notes: '가볍게 폭발적인 5x5.',
+        autoIncrementKg: 2.5,
+        notes: '오버헤드 프레스 5x5. 세션마다 2.5kg 증량.',
       }),
-      createPresetExercise('hip-thrust', {
-        restSeconds: 90,
-        sets: 5,
+      createPresetExercise('deadlift', {
+        restSeconds: 180,
+        sets: 1,
         reps: 5,
-        autoIncrementKg: 2,
-        notes: '둔근 파워 빌드업 5x5.',
-      }),
-      createPresetExercise('farmer-walk', {
-        restSeconds: 60,
-        sets: 4,
-        reps: 40,
-        notes: '40m 혹은 40초 진행. 그립과 코어 강화.',
-      }),
-      createPresetExercise('plank', {
-        restSeconds: 45,
-        sets: 3,
-        reps: 60,
-        notes: '60초 버티기 3세트로 마무리.',
+        autoIncrementKg: 5,
+        notes: '데드리프트 1x5. 세션마다 5kg 증량.',
       }),
     ],
   };
 
   return {
     id: createId('program'),
-    name: '5x5 베이식 프로그램',
-    splitCount: 5,
-    days: [heavySquatDay, heavyPullDay, lowerVolumeDay, upperVolumeDay, powerCoreDay],
+    name: 'StrongLifts 5x5',
+    splitCount: 2,
+    days: [workoutA, workoutB],
     settings: DEFAULT_SETTINGS,
     createdAt: now,
     updatedAt: now,
@@ -375,6 +244,10 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
   oneHand: {
     enabled: settings?.oneHand?.enabled ?? DEFAULT_SETTINGS.oneHand.enabled,
     primaryHand: settings?.oneHand?.primaryHand ?? DEFAULT_SETTINGS.oneHand.primaryHand,
+  },
+  equipment: {
+    barbellWeight: settings?.equipment?.barbellWeight ?? DEFAULT_SETTINGS.equipment.barbellWeight,
+    availablePlates: settings?.equipment?.availablePlates ?? [...DEFAULT_SETTINGS.equipment.availablePlates],
   },
   autoProgressionEnabled: settings?.autoProgressionEnabled ?? DEFAULT_SETTINGS.autoProgressionEnabled,
 });

@@ -1,23 +1,42 @@
 import type { ImageSourcePropType } from 'react-native';
 
+import { PRESET_IMAGE_KEYS } from '../../domain/exerciseImageKeys';
+
 const sources: Record<string, ImageSourcePropType> = {
   default: require('../../../assets/exercises/default.png'),
   push: require('../../../assets/exercises/push.png'),
   pull: require('../../../assets/exercises/pull.png'),
   legs: require('../../../assets/exercises/legs.png'),
   custom: require('../../../assets/exercises/custom.png'),
+  squat: require('../../../assets/exercises/squat.png'),
+  deadlift: require('../../../assets/exercises/deadlift.png'),
   'bench-press': require('../../../assets/exercises/bench_press.png'),
   'overhead-press': require('../../../assets/exercises/overhead_press.png'),
   dips: require('../../../assets/exercises/dips.png'),
   'close-grip-bench-press': require('../../../assets/exercises/close_grip_bench_press.png'),
   'cable-pushdown': require('../../../assets/exercises/cable_pushdown.png'),
   'side-lateral-raise': require('../../../assets/exercises/side_lateral_raise.png'),
+  'shoulder-lateral-raise': require('../../../assets/exercises/side_lateral_raise.png'),
+  side_lateral_raise: require('../../../assets/exercises/side_lateral_raise.png'),
   'barbell-row': require('../../../assets/exercises/barbell_row.png'),
+  'barbell-curl': require('../../../assets/exercises/pull.png'),
+  'pull-up': require('../../../assets/exercises/pull_up.png'),
+  plank: require('../../../assets/exercises/plank.png'),
+  'hanging-leg-raise': require('../../../assets/exercises/hanging_leg_raise.png'),
+  'hanging_leg_raise': require('../../../assets/exercises/hanging_leg_raise.png'),
 };
 
 export const getExerciseImageSource = (key?: string): ImageSourcePropType => {
   if (!key) {
     return sources.default;
   }
-  return sources[key] ?? sources.default;
+  if (sources[key]) {
+    return sources[key];
+  }
+  // Fallback: when a preset id is stored instead of image category
+  const presetFallback = PRESET_IMAGE_KEYS[key];
+  if (presetFallback && sources[presetFallback]) {
+    return sources[presetFallback];
+  }
+  return sources.default;
 };
