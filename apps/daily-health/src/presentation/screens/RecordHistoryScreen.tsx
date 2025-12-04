@@ -188,6 +188,18 @@ export const RecordHistoryScreen: React.FC = () => {
   const selectedDateKey = formatDateKey(selectedDate);
   const selectedSessions = sessionsByDate[selectedDateKey] ?? [];
 
+  const monthlyCompletedCount = useMemo(() => {
+    if (calendarMode !== 'month') return 0;
+    const year = focusedMonth.getUTCFullYear();
+    const month = focusedMonth.getUTCMonth();
+
+    return sessions.filter((session) => {
+      if (session.status !== 'completed') return false;
+      const [sYear, sMonth] = session.date.split('-').map(Number);
+      return sYear === year && sMonth - 1 === month;
+    }).length;
+  }, [sessions, focusedMonth, calendarMode]);
+
   // useEffect(() => {
   //   console.log(`[Debug] Sessions for ${selectedDateKey}:`, JSON.stringify(selectedSessions, null, 2));
   // }, [selectedDateKey, selectedSessions]);
@@ -232,14 +244,16 @@ export const RecordHistoryScreen: React.FC = () => {
         startSession,
         updateSession,
       });
-      Alert.alert(
-        'JSON 기록 불러오기 완료',
-        `총 ${result.imported}건의 기록을 불러왔어요.${result.skipped ? ` ${result.skipped}건은 건너뛰었습니다.` : ''}${result.warnings.length ? '\n세부 내역은 콘솔에서 확인할 수 있어요.' : ''
-        }`
-      );
+
+      let message = `총 ${result.imported}건의 기록을 불러왔어요.`;
+      if (result.skipped > 0) {
+        message += `\n${result.skipped}건은 건너뛰었습니다.`;
+      }
+
+      Alert.alert('불러오기 완료', message);
     } catch (error) {
       const message = error instanceof Error ? error.message : '알 수 없는 오류가 발생했어요.';
-      Alert.alert('JSON 기록 불러오기 실패', message);
+      Alert.alert('불러오기 실패', message);
     } finally {
       setIsImportingHistory(false);
     }
@@ -390,6 +404,9 @@ export const RecordHistoryScreen: React.FC = () => {
                     ? `${focusedMonth.getUTCFullYear()}년 ${focusedMonth.getUTCMonth() + 1}월`
                     : `${weekStart.getUTCFullYear()}년 ${weekStart.getUTCMonth() + 1}월 ${weekStart.getUTCDate()}일 ~ ${weekEnd.getUTCMonth() + 1}월 ${weekEnd.getUTCDate()}일`}
                 </Text>
+                {calendarMode === 'month' ? (
+                  <Text style={styles.monthlyCountText}>이번 달 운동 {monthlyCompletedCount}회 완료</Text>
+                ) : null}
                 <View style={styles.calendarModeRow}>
                   {(['month', 'week'] as const).map((mode) => (
                     <Pressable
@@ -647,6 +664,13 @@ const styles = StyleSheet.create({
     color: '#F9FAFB',
     fontSize: 18,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  monthlyCountText: {
+    color: '#3B82F6',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 2,
     textAlign: 'center',
   },
   calendarModeRow: {

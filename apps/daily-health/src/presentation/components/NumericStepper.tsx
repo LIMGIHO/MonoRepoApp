@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 type NumericStepperProps = {
   label: string;
@@ -11,6 +11,7 @@ type NumericStepperProps = {
   helperText?: string;
   orientation?: 'horizontal' | 'vertical';
   size?: 'default' | 'compact';
+  editable?: boolean;
 };
 
 export const NumericStepper: React.FC<NumericStepperProps> = ({
@@ -23,10 +24,16 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   helperText,
   orientation = 'horizontal',
   size = 'default',
+  editable = false,
 }) => {
   const isVertical = orientation === 'vertical';
   const isCompact = size === 'compact';
   const hitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
+  const [inputValue, setInputValue] = useState(String(value));
+
+  useEffect(() => {
+    setInputValue(String(value));
+  }, [value]);
 
   const handleDecrement = () => {
     const next = value - step;
@@ -36,6 +43,16 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   const handleIncrement = () => {
     const next = value + step;
     onChange(Math.round(next * 100) / 100);
+  };
+
+  const handleCommitInput = () => {
+    const parsed = Number.parseFloat(inputValue);
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.max(min, parsed);
+      onChange(Math.round(clamped * 100) / 100);
+    } else {
+      setInputValue(String(value));
+    }
   };
 
   return (
@@ -62,10 +79,21 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
         >
           <Text style={styles.buttonText}>-</Text>
         </Pressable>
-        <Text style={[styles.value, isVertical && styles.valueVertical]}>
-          {value}
-          {suffix}
-        </Text>
+        {editable ? (
+          <TextInput
+            style={[styles.valueInput, isVertical && styles.valueVertical]}
+            keyboardType="numeric"
+            value={inputValue}
+            onChangeText={setInputValue}
+            onBlur={handleCommitInput}
+            onSubmitEditing={handleCommitInput}
+          />
+        ) : (
+          <Text style={[styles.value, isVertical && styles.valueVertical]}>
+            {value}
+            {suffix}
+          </Text>
+        )}
         <Pressable
           style={[
             styles.button,
@@ -156,5 +184,18 @@ const styles = StyleSheet.create({
   },
   valueVertical: {
     fontSize: 20,
+  },
+  valueInput: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '600',
+    minWidth: 46,
+    textAlign: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    backgroundColor: '#0B1220',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
   },
 });

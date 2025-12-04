@@ -1,11 +1,13 @@
 import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
 import { SetCircleLayout } from '../types';
 import styles from '../styles';
 import { makeSetKey } from '../utils/helpers';
 import { getExerciseImageSource } from '../../../assets/exerciseImages';
+import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
 
 type ExerciseLogCardProps = {
   exercise: WorkoutExerciseLog;
@@ -13,9 +15,16 @@ type ExerciseLogCardProps = {
   onPressSet: (exerciseId: string, setId: string) => void;
   onLongPressSet: (exerciseId: string, setId: string) => void;
   onPressWeight?: (exerciseId: string, setId: string) => void;
+  onApplyProgression?: (exerciseId: string) => void;
   registerSetRef: (key: string, node: View | null) => void;
   editingSetKey: string | null;
   activeSetKey: string | null;
+  activeTimeSet?: {
+    exerciseId: string;
+    setId: string;
+    remaining: number;
+    duration: number;
+  } | null;
   alignment: 'left' | 'right' | 'center';
   showHint?: boolean;
   onRemoveExercise?: (exerciseId: string) => void;
@@ -23,18 +32,18 @@ type ExerciseLogCardProps = {
   availablePlates?: number[];
 };
 
-import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
-
-export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
+export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((props, ref) => {
   const {
     exercise,
     layout,
     onPressSet,
     onLongPressSet,
     onPressWeight,
+    onApplyProgression,
     registerSetRef,
     editingSetKey,
     activeSetKey,
+    activeTimeSet,
     alignment,
     showHint = false,
     onRemoveExercise,
@@ -42,6 +51,7 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
     availablePlates,
   } = props;
   const metricType = exercise.metricType ?? 'weight';
+  const weightEditable = metricType !== 'time';
 
   // Find the next pending set to show plate calculation
   const nextPendingSet = exercise.setLogs.find(set => set.status !== 'completed' && set.status !== 'skipped');
@@ -49,9 +59,16 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
     metricType === 'weight' && nextPendingSet && nextPendingSet.actualWeightKg > 0
       ? formatPlateSummary(calculatePlates(nextPendingSet.actualWeightKg, barbellWeight, availablePlates))
       : null;
+  const progression = exercise.progression;
+  const weightDelta = progression?.weightDelta ?? (exercise.weightIncrementKg ?? 0);
+  const repsDelta = progression?.repsDelta ?? 0;
+  const timeDelta = progression?.timeDelta ?? 0;
+  const hasProgression = weightDelta > 0 || repsDelta > 0 || timeDelta > 0;
+  const progressionApplied = progression?.applied ?? false;
 
   return (
     <View
+      ref={ref}
       style={[
         styles.exerciseCard,
         alignment === 'left' && styles.exerciseCardAlignLeft,
@@ -64,20 +81,26 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
           <Text style={styles.exerciseTitle}>{exercise.name}</Text>
         </View>
         <View style={styles.exerciseHeaderRight}>
-          <Text style={styles.exerciseMeta}>기본 휴식 {exercise.restSeconds}s</Text>
           {onRemoveExercise ? (
             <Pressable style={styles.exerciseRemoveButton} onPress={() => onRemoveExercise(exercise.id)}>
               <Text style={styles.exerciseRemoveText}>삭제</Text>
             </Pressable>
           ) : null}
+          {hasProgression ? (
+            <Pressable
+              style={[
+                styles.progressionButton,
+                progressionApplied && styles.progressionButtonActive,
+              ]}
+              onPress={() => onApplyProgression?.(exercise.id)}
+            >
+              <Text style={styles.progressionButtonText}>
+                {progressionApplied ? '증량 취소' : '증량 적용'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
-      {/* {nextSetPlateSummary ? (
-        <View style={styles.plateCalculatorBanner}>
-          <Text style={styles.plateCalculatorLabel}>다음 세트 원판: </Text>
-          <Text style={styles.plateCalculatorText}>{nextSetPlateSummary}</Text>
-        </View>
-      ) : null} */}
       <View
         style={[
           styles.setCircleGrid,
@@ -90,10 +113,21 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
           const isEditing = editingSetKey === key;
           const isActive = activeSetKey === key;
           const isCompleted = set.status === 'completed';
+          const isTimerActive = activeTimeSet?.exerciseId === exercise.id && activeTimeSet?.setId === set.id;
+
           const plateSummary =
             metricType === 'weight' && set.status !== 'completed' && set.actualWeightKg > 0
               ? formatPlateSummary(calculatePlates(set.actualWeightKg, barbellWeight, availablePlates))
               : null;
+
+          // Gauge calculation
+          const strokeWidth = 4;
+          const radius = (layout.circleSize - strokeWidth) / 2;
+          const circumference = 2 * Math.PI * radius;
+          const progress = isTimerActive && activeTimeSet.duration > 0
+            ? activeTimeSet.remaining / activeTimeSet.duration
+            : 0;
+          const strokeDashoffset = circumference * (1 - progress);
 
           return (
             <View
@@ -109,43 +143,84 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
               ]}
             >
               <Text style={styles.setCircleLabel}>세트 {set.setNumber}</Text>
-              <Pressable
-                style={[
-                  styles.setCircleButton,
-                  {
-                    width: layout.circleSize,
-                    height: layout.circleSize,
-                    borderRadius: layout.circleSize / 2,
-                  },
-                  isCompleted && set.actualReps >= set.targetReps && styles.setCircleButtonCompleted,
-                  isCompleted && set.actualReps < set.targetReps && styles.setCircleButtonFailed,
-                  set.status === 'skipped' && styles.setCircleButtonSkipped,
-                  isActive && styles.setCircleButtonActive,
-                  isEditing && styles.setCircleButtonEditing,
-                ]}
-                onPress={() => onPressSet(exercise.id, set.id)}
-                onLongPress={() => onLongPressSet(exercise.id, set.id)}
-              >
-                <Text
+              <View style={{ position: 'relative', width: layout.circleSize, height: layout.circleSize }}>
+                {isTimerActive ? (
+                  <View style={{ position: 'absolute', top: 0, left: 0, transform: [{ rotate: '-90deg' }] }}>
+                    <Svg width={layout.circleSize} height={layout.circleSize}>
+                      <Circle
+                        cx={layout.circleSize / 2}
+                        cy={layout.circleSize / 2}
+                        r={radius}
+                        stroke="#E5E7EB" // Background track color
+                        strokeWidth={strokeWidth}
+                        fill="transparent"
+                      />
+                      <Circle
+                        cx={layout.circleSize / 2}
+                        cy={layout.circleSize / 2}
+                        r={radius}
+                        stroke="#3B82F6" // Active gauge color (blue)
+                        strokeWidth={strokeWidth}
+                        fill="transparent"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={strokeDashoffset}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </View>
+                ) : null}
+
+                <Pressable
                   style={[
-                    styles.setCircleReps,
-                    (set.status === 'failed' || (isCompleted && set.actualReps < set.targetReps)) &&
-                    styles.setCircleRepsFailed,
+                    styles.setCircleButton,
+                    {
+                      width: layout.circleSize,
+                      height: layout.circleSize,
+                      borderRadius: layout.circleSize / 2,
+                      // 타이머 동작 중일 때는 배경색을 투명하게 하거나 조정할 수 있음.
+                      // 여기서는 기존 스타일 유지하되, 게이지가 위에 덮이므로 zIndex 조정 필요할 수 있음.
+                      // 하지만 SVG를 absolute로 깔았으므로 버튼이 그 위에 올라오면 가려질 수 있음.
+                      // SVG를 버튼 위로 올리거나(터치 문제 발생 가능), 버튼 배경을 투명하게 해야 함.
+                      // 현재 구조: View(Wrapper) -> [SVG(Absolute), Pressable]
+                      // Pressable이 SVG 위에 올라오면 SVG가 가려질 수 있음 (Pressable 배경색 때문).
+                      // 타이머 동작 중일 때는 Pressable 배경을 투명하게 하고 내부 텍스트만 보이게 하거나,
+                      // SVG를 Pressable 내부로 넣거나 해야 함.
+                      // 가장 쉬운 방법: SVG를 Pressable 뒤에 두고, Pressable 배경을 투명하게(또는 반투명) 처리.
+                      backgroundColor: isTimerActive ? 'transparent' : undefined,
+                      borderWidth: isTimerActive ? 0 : 1, // 타이머 중일 때는 기본 테두리 제거
+                    },
+                    !isTimerActive && isCompleted && set.actualReps >= set.targetReps && styles.setCircleButtonCompleted,
+                    !isTimerActive && isCompleted && set.actualReps < set.targetReps && styles.setCircleButtonFailed,
+                    !isTimerActive && set.status === 'skipped' && styles.setCircleButtonSkipped,
+                    !isTimerActive && isActive && styles.setCircleButtonActive,
+                    !isTimerActive && isEditing && styles.setCircleButtonEditing,
                   ]}
+                  onPress={() => onPressSet(exercise.id, set.id)}
+                  onLongPress={() => onLongPressSet(exercise.id, set.id)}
                 >
-                  {metricType === 'time'
-                    ? `${set.actualReps}s`
-                    : set.actualReps}
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      styles.setCircleReps,
+                      (set.status === 'failed' || (isCompleted && set.actualReps < set.targetReps)) &&
+                      styles.setCircleRepsFailed,
+                      isTimerActive && { color: '#3B82F6', fontWeight: 'bold', fontSize: 13 }
+                    ]}
+                  >
+                    {metricType === 'time'
+                      ? (isTimerActive ? `${activeTimeSet!.remaining}s` : `${set.actualReps}s`)
+                      : set.actualReps}
+                  </Text>
+                </Pressable>
+              </View>
+
               <Pressable
-                disabled={metricType !== 'weight'}
+                disabled={!weightEditable}
                 style={[
                   styles.setCircleWeightPill,
-                  metricType === 'weight' ? styles.setCircleWeightEditable : styles.setCircleWeightStatic,
+                  weightEditable ? styles.setCircleWeightEditable : styles.setCircleWeightStatic,
                 ]}
                 onPress={() => {
-                  if (metricType === 'weight') {
+                  if (weightEditable) {
                     onPressWeight?.(exercise.id, set.id);
                   }
                 }}
@@ -153,14 +228,10 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
                 <Text
                   style={[
                     styles.setCircleWeight,
-                    metricType !== 'weight' && styles.setCircleWeightDisabled,
+                    !weightEditable && styles.setCircleWeightDisabled,
                   ]}
                 >
-                  {metricType === 'weight'
-                    ? `${set.actualWeightKg.toFixed(1)}kg`
-                    : metricType === 'reps'
-                      ? '체중'
-                      : '타이머'}
+                  {weightEditable ? `${set.actualWeightKg.toFixed(1)}kg` : '타이머'}
                 </Text>
               </Pressable>
               {plateSummary ? <Text style={styles.setCirclePlateText}>{plateSummary}</Text> : null}
@@ -173,6 +244,6 @@ export const ExerciseLogCard: React.FC<ExerciseLogCardProps> = (props) => {
       {exercise.notes ? <Text style={styles.exerciseNote}>{exercise.notes}</Text> : null}
     </View>
   );
-};
+});
 
 export default ExerciseLogCard;

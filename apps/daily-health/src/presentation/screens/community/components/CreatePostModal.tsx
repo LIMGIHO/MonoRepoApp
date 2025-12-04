@@ -1,42 +1,78 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import type { CommunityPostType } from '../../../../domain/entities/community';
 import type { WorkoutProgram } from '../../../../domain/entities/program';
-import { useCommunityFeedContext } from '../../../../application/contexts/CommunityFeedContext';
+import { useCommunityFeedContext, type CreatePostPayload } from '../../../../application/contexts/CommunityFeedContext';
 
 type Props = {
     onClose: () => void;
     onSuccess: () => void;
     programOptions: { label: string; value: string; program: WorkoutProgram }[];
+    initialType?: CommunityPostType;
 };
 
-export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOptions }) => {
+export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOptions, initialType = 'workout' }) => {
     const { createPost } = useCommunityFeedContext();
+    const [postType, setPostType] = useState<CommunityPostType>(initialType);
+    const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
+    const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner');
     const [submitting, setSubmitting] = useState(false);
     const [showProgramPicker, setShowProgramPicker] = useState(false);
     const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const isWorkoutPost = postType === 'workout';
+    const selectedProgram = programOptions.find((p) => p.value === selectedProgramId) ?? null;
 
     const handleSubmit = async () => {
-        if (!content.trim()) {
+        const trimmedTitle = title.trim();
+        const trimmedContent = content.trim();
+
+        if (!trimmedTitle || !trimmedContent) {
+            setError('제목과 내용을 모두 입력해주세요.');
             return;
         }
+        if (isWorkoutPost && !selectedProgram) {
+            setError('운동 게시글에는 프로그램을 첨부해야 합니다.');
+            return;
+        }
+        setError(null);
         Keyboard.dismiss();
         setSubmitting(true);
         try {
-            const program = programOptions.find((p) => p.value === selectedProgramId);
-            await createPost({
-                content,
-                programId: program?.value,
-                programName: program?.label,
-                program: program?.program,
-            });
+            const payload: CreatePostPayload =
+                isWorkoutPost && selectedProgram
+                    ? {
+                        type: 'workout',
+                        title: trimmedTitle,
+                        content: trimmedContent,
+                        difficulty,
+                        programId: selectedProgram.value,
+                        programName: selectedProgram.label,
+                        program: selectedProgram.program,
+                    }
+                    : {
+                        type: 'question',
+                        title: trimmedTitle,
+                        content: trimmedContent,
+                        difficulty,
+                    };
+            await createPost(payload);
             onSuccess();
         } catch (error) {
-            // Error handled in context
             setSubmitting(false);
+            setError('게시에 실패했어요. 잠시 후 다시 시도해주세요.');
         }
     };
+
+    const canSubmit =
+        Boolean(title.trim() && content.trim() && (!isWorkoutPost || selectedProgram) && !submitting);
+    const titlePlaceholder = isWorkoutPost ? '운동 게시글 제목 (필수)' : '무엇을 궁금해하시나요?';
+    const contentPlaceholder = isWorkoutPost
+        ? '운동 경험과 공유하고 싶은 내용을 작성해주세요.'
+        : '궁금한 점이나 필요한 도움을 자세히 적어주세요.';
 
     return (
         <View style={styles.container}>
@@ -46,63 +82,114 @@ export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOp
                     <Text style={styles.closeText}>취소</Text>
                 </Pressable>
             </View>
+            <View style={styles.typeToggle}>
+                <Pressable
+                    style={[styles.typeOption, postType === 'workout' && styles.typeOptionActive]}
+                    onPress={() => {
+                        setPostType('workout');
+                        setError(null);
+                    }}
+                >
+                    <Text style={[styles.typeOptionText, postType === 'workout' && styles.typeOptionTextActive]}>
+                        운동 게시
+                    </Text>
+                </Pressable>
+                <Pressable
+                    style={[styles.typeOption, postType === 'question' && styles.typeOptionActive]}
+                    onPress={() => {
+                        setPostType('question');
+                        setSelectedProgramId(null);
+                        setShowProgramPicker(false);
+                        setError(null);
+                    }}
+                >
+                    <Text style={[styles.typeOptionText, postType === 'question' && styles.typeOptionTextActive]}>
+                        질문/요청
+                    </Text>
+                </Pressable>
+            </View>
             <TextInput
                 style={styles.input}
-                placeholder="오늘의 운동 경험을 공유해보세요."
+                placeholder={titlePlaceholder}
+                placeholderTextColor="#6B7280"
+                value={title}
+                onChangeText={setTitle}
+                autoFocus
+            />
+            <TextInput
+                style={[styles.input, styles.textarea]}
+                placeholder={contentPlaceholder}
                 placeholderTextColor="#6B7280"
                 multiline
-                autoFocus
                 value={content}
                 onChangeText={setContent}
                 textAlignVertical="top"
             />
-            <View style={styles.programPicker}>
-                <Text style={styles.programLabel}>연결할 프로그램 (선택)</Text>
-                <Pressable
-                    style={styles.programSelector}
-                    onPress={() => setShowProgramPicker((prev) => !prev)}
-                >
-                    <Text style={styles.programSelectorText}>
-                        {selectedProgramId
-                            ? programOptions.find((p) => p.value === selectedProgramId)?.label ?? '선택 안 함'
-                            : '선택 안 함'}
-                    </Text>
-                    <Text style={styles.dropdownIcon}>{showProgramPicker ? '▲' : '▼'}</Text>
-                </Pressable>
-                {showProgramPicker && (
-                    <View style={styles.programList}>
+            <View style={styles.difficultyRow}>
+                {(['beginner', 'intermediate', 'advanced'] as const).map((level) => {
+                    const label = level === 'beginner' ? '초급' : level === 'intermediate' ? '중급' : '고급';
+                    const active = difficulty === level;
+                    return (
                         <Pressable
-                            style={[styles.programOption, !selectedProgramId && styles.programOptionActive]}
-                            onPress={() => {
-                                setSelectedProgramId(null);
-                                setShowProgramPicker(false);
-                            }}
+                            key={level}
+                            style={[styles.difficultyChip, active && styles.difficultyChipActive]}
+                            onPress={() => setDifficulty(level)}
                         >
-                            <Text style={styles.programOptionText}>선택 안 함</Text>
+                            <Text style={[styles.difficultyChipText, active && styles.difficultyChipTextActive]}>
+                                {label}
+                            </Text>
                         </Pressable>
-                        {programOptions.map((option) => (
+                    );
+                })}
+            </View>
+            {isWorkoutPost ? (
+                <View style={styles.programPicker}>
+                    <Text style={styles.programLabel}>연결할 프로그램 (필수)</Text>
+                    <Pressable
+                        style={styles.programSelector}
+                        onPress={() => setShowProgramPicker((prev) => !prev)}
+                    >
+                        <Text style={styles.programSelectorText}>
+                            {selectedProgram ? selectedProgram.label : '선택 안 함'}
+                        </Text>
+                        <Text style={styles.dropdownIcon}>{showProgramPicker ? '▲' : '▼'}</Text>
+                    </Pressable>
+                    {showProgramPicker && (
+                        <View style={styles.programList}>
                             <Pressable
-                                key={option.value}
-                                style={[
-                                    styles.programOption,
-                                    selectedProgramId === option.value && styles.programOptionActive,
-                                ]}
+                                style={[styles.programOption, !selectedProgramId && styles.programOptionActive]}
                                 onPress={() => {
-                                    setSelectedProgramId(option.value);
+                                    setSelectedProgramId(null);
                                     setShowProgramPicker(false);
                                 }}
                             >
-                                <Text style={styles.programOptionText}>{option.label}</Text>
+                                <Text style={styles.programOptionText}>선택 안 함</Text>
                             </Pressable>
-                        ))}
-                    </View>
-                )}
-            </View>
+                            {programOptions.map((option) => (
+                                <Pressable
+                                    key={option.value}
+                                    style={[
+                                        styles.programOption,
+                                        selectedProgramId === option.value && styles.programOptionActive,
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedProgramId(option.value);
+                                        setShowProgramPicker(false);
+                                    }}
+                                >
+                                    <Text style={styles.programOptionText}>{option.label}</Text>
+                                </Pressable>
+                            ))}
+                        </View>
+                    )}
+                </View>
+            ) : null}
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
             <View style={styles.footer}>
                 <Pressable
-                    style={[styles.submitButton, (!content.trim() || submitting) && styles.submitButtonDisabled]}
+                    style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
                     onPress={handleSubmit}
-                    disabled={!content.trim() || submitting}
+                    disabled={!canSubmit}
                 >
                     {submitting ? (
                         <ActivityIndicator color="#FFF" size="small" />
@@ -138,11 +225,71 @@ const styles = StyleSheet.create({
         color: '#9CA3AF',
         fontSize: 14,
     },
+    typeToggle: {
+        flexDirection: 'row',
+        gap: 10,
+        marginBottom: 12,
+    },
+    typeOption: {
+        flex: 1,
+        paddingVertical: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#1F2937',
+        backgroundColor: '#0B1221',
+        alignItems: 'center',
+    },
+    typeOptionActive: {
+        backgroundColor: 'rgba(59,130,246,0.1)',
+        borderColor: '#3B82F6',
+    },
+    typeOptionText: {
+        color: '#9CA3AF',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    typeOptionTextActive: {
+        color: '#BFDBFE',
+    },
+    difficultyRow: {
+        flexDirection: 'row',
+        gap: 8,
+        marginBottom: 12,
+    },
+    difficultyChip: {
+        flex: 1,
+        paddingVertical: 8,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#1F2937',
+        alignItems: 'center',
+        backgroundColor: '#0B1221',
+    },
+    difficultyChipActive: {
+        borderColor: '#3B82F6',
+        backgroundColor: 'rgba(59,130,246,0.12)',
+    },
+    difficultyChipText: {
+        color: '#9CA3AF',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    difficultyChipTextActive: {
+        color: '#BFDBFE',
+    },
     input: {
         color: '#F9FAFB',
         fontSize: 16,
+        marginBottom: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        borderRadius: 10,
+        backgroundColor: '#0B1221',
+        borderWidth: 1,
+        borderColor: '#1F2937',
+    },
+    textarea: {
         minHeight: 120,
-        marginBottom: 16,
     },
     footer: {
         flexDirection: 'row',
@@ -181,6 +328,7 @@ const styles = StyleSheet.create({
         borderColor: '#1F2937',
         borderRadius: 10,
         overflow: 'hidden',
+        maxHeight: 200,
     },
     programOption: {
         paddingHorizontal: 12,
@@ -212,5 +360,10 @@ const styles = StyleSheet.create({
         color: '#FFF',
         fontSize: 14,
         fontWeight: '600',
+    },
+    errorText: {
+        color: '#FCA5A5',
+        marginBottom: 8,
+        fontSize: 13,
     },
 });

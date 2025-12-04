@@ -86,7 +86,7 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
             </View>
           </View>
           <Text style={styles.setModalSubtitle}>
-            목표 {data.setLog.targetWeightKg.toFixed(1)}kg · {data.setLog.targetReps}회
+            목표 {data.setLog.targetWeightKg.toFixed(1)}kg · {data.setLog.targetReps}회 · 휴식 {data.exercise.restSeconds}s
           </Text>
           <View style={styles.setModalMetricRow}>
             <View style={styles.setModalMetric}>

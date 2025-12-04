@@ -9,6 +9,8 @@ import {
     query,
     serverTimestamp,
     startAfter,
+    updateDoc,
+    increment,
 } from 'firebase/firestore';
 
 import type { CommunityPost } from '../../domain/entities/community';
@@ -17,20 +19,54 @@ import { firebase } from '@packages/lib';
 
 export class FirebaseCommunityRepository implements CommunityRepository {
     private readonly firestore = firebase.getFirebaseFirestore();
-    private readonly postsRef = collection(this.firestore, 'posts');
+    private readonly legacyPostsRef = collection(this.firestore, 'posts');
+    private readonly postsWorkoutRef = collection(this.firestore, 'posts_workout');
+    private readonly postsQuestionRef = collection(this.firestore, 'posts_question');
+
+    private buildId(type: CommunityPost['type'], docId: string) {
+        return `${type}:${docId}`;
+    }
+
+    private parseId(postId: string): { type: CommunityPost['type'] | 'legacy'; docId: string } {
+        const [prefix, ...rest] = postId.split(':');
+        if (prefix === 'workout' || prefix === 'question') {
+            return { type: prefix, docId: rest.join(':') };
+        }
+        if (prefix === 'legacy') {
+            return { type: 'legacy', docId: rest.join(':') || postId };
+        }
+        return { type: 'legacy', docId: postId };
+    }
 
     async getPosts(limit: number, after?: string): Promise<CommunityPost[]> {
-        let q = query(this.postsRef, orderBy('createdAt', 'desc'), limitDocs(limit));
+        const fetchLimit = Math.max(limit * 2, 50);
+
+        const [workoutSnap, questionSnap, legacySnap] = await Promise.all([
+            getDocs(query(this.postsWorkoutRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
+            getDocs(query(this.postsQuestionRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
+            getDocs(query(this.legacyPostsRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
+        ]);
+
+        const workoutPosts =
+            workoutSnap?.docs.map((docSnap) => this.mapDoc(this.buildId('workout', docSnap.id), docSnap.data(), 'workout')) ??
+            [];
+        const questionPosts =
+            questionSnap?.docs.map((docSnap) => this.mapDoc(this.buildId('question', docSnap.id), docSnap.data(), 'question')) ??
+            [];
+        const legacyPosts =
+            legacySnap?.docs.map((docSnap) => this.mapDoc(this.buildId('legacy', docSnap.id), docSnap.data())) ?? [];
+
+        const merged = [...workoutPosts, ...questionPosts, ...legacyPosts].sort(
+            (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
+        );
 
         if (after) {
-            const cursorSnap = await getDoc(doc(this.postsRef, after));
-            if (cursorSnap.exists()) {
-                q = query(this.postsRef, orderBy('createdAt', 'desc'), startAfter(cursorSnap), limitDocs(limit));
+            const index = merged.findIndex((post) => post.id === after);
+            if (index >= 0) {
+                return merged.slice(index + 1, index + 1 + limit);
             }
         }
-
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map((docSnap) => this.mapDoc(docSnap.id, docSnap.data()));
+        return merged.slice(0, limit);
     }
 
     async createPost(input: CreatePostInput): Promise<CommunityPost> {
@@ -42,24 +78,38 @@ export class FirebaseCommunityRepository implements CommunityRepository {
             ...(input.author.avatarUrl ? { avatarUrl: input.author.avatarUrl } : {}),
         };
 
-        const program = input.program ? JSON.parse(JSON.stringify(input.program)) : undefined;
-
-        const docRef = await addDoc(this.postsRef, {
-            ...input,
+        const payload: Record<string, any> = {
+            type: input.type,
+            title: input.title,
+            content: input.content,
             author,
-            program,
+            difficulty: input.difficulty ?? null,
             createdAt,
             likes: 0,
             commentCount: 0,
-        });
+            downloads: 0,
+            ...(input.images ? { images: input.images } : {}),
+            ...(input.workoutSessionId ? { workoutSessionId: input.workoutSessionId } : {}),
+        };
 
+        if (input.type === 'workout') {
+            payload.programId = input.programId;
+            payload.programName = input.programName;
+            payload.program = JSON.parse(JSON.stringify(input.program));
+        }
+
+        const targetRef = input.type === 'workout' ? this.postsWorkoutRef : this.postsQuestionRef;
+        const docRef = await addDoc(targetRef, payload);
         const saved = await getDoc(docRef);
-        return this.mapDoc(docRef.id, saved.data() ?? input);
+        return this.mapDoc(this.buildId(input.type, docRef.id), saved.data() ?? input, input.type);
     }
 
-    private mapDoc(id: string, data: any): CommunityPost {
+    private mapDoc(id: string, data: any, typeHint?: CommunityPost['type']): CommunityPost {
+        const type = (data?.type ?? typeHint ?? 'question') as CommunityPost['type'];
         return {
             id,
+            type,
+            title: data?.title ?? data?.programName ?? '게시글',
             author: {
                 id: data?.author?.id ?? 'unknown',
                 name: data?.author?.name ?? '사용자',
@@ -67,14 +117,38 @@ export class FirebaseCommunityRepository implements CommunityRepository {
             },
             content: data?.content ?? '',
             createdAt: this.toMillis(data?.createdAt),
+            difficulty: data?.difficulty ?? null,
             likes: data?.likes ?? 0,
             commentCount: data?.commentCount ?? 0,
+            downloads: data?.downloads ?? 0,
             images: data?.images ?? [],
             workoutSessionId: data?.workoutSessionId,
             programId: data?.programId,
             programName: data?.programName,
             program: data?.program,
         };
+    }
+
+    async incrementDownloads(postId: string): Promise<void> {
+        const parsed = this.parseId(postId);
+        const collectionRef =
+            parsed.type === 'workout'
+                ? this.postsWorkoutRef
+                : parsed.type === 'question'
+                    ? this.postsQuestionRef
+                    : this.legacyPostsRef;
+        await updateDoc(doc(collectionRef, parsed.docId), { downloads: increment(1) }).catch(() => { });
+    }
+
+    async likePost(postId: string): Promise<void> {
+        const parsed = this.parseId(postId);
+        const collectionRef =
+            parsed.type === 'workout'
+                ? this.postsWorkoutRef
+                : parsed.type === 'question'
+                    ? this.postsQuestionRef
+                    : this.legacyPostsRef;
+        await updateDoc(doc(collectionRef, parsed.docId), { likes: increment(1) }).catch(() => { });
     }
 
     private toMillis(value: any) {

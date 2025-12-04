@@ -8,10 +8,11 @@ import {
   ScrollView,
   Text,
   TextInput,
+  UIManager,
   View,
+  Vibration,
   findNodeHandle,
   useWindowDimensions,
-  UIManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -19,16 +20,11 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
 import type { ProgramDay } from '../../../domain/entities/program';
-import type {
-  PerceivedIntensity,
-  WorkoutExerciseLog,
-  WorkoutSessionLog,
-  WorkoutSetLog,
-} from '../../../domain/entities/workoutLog';
+import type { PerceivedIntensity, WorkoutExerciseLog, WorkoutSessionLog, WorkoutSetLog } from '../../../domain/entities/workoutLog';
 import { RootStackParamList } from '../../navigation/types';
 import { createId } from '../../../utils/id';
 import DateSelector from './components/DateSelector';
-import { ExerciseLogCard } from './components/ExerciseLogCard';
+import ExerciseLogCard from './components/ExerciseLogCard';
 import IntensitySelector from './components/IntensitySelector';
 import RestTimerDock from './components/RestTimerDock';
 import SessionStats from './components/SessionStats';
@@ -42,11 +38,15 @@ import { INTENSITY_LABELS } from './utils/constants';
 import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
+import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
+import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
 const VIBRATION_STORAGE_KEY = 'daily-health/rest-vibration-duration';
 const ALARM_SOUND_STORAGE_KEY = 'daily-health/alarm-sound-enabled';
+const WORKOUT_COACH_KEY = 'daily-health/workout-coach-seen';
+const WORKOUT_COACH_IN_SESSION_KEY = 'daily-health/workout-coach-in-session-seen';
 
 type NextTarget = { exerciseId: string; setId: string } | null;
 type ActiveTimeSetState = {
@@ -139,7 +139,7 @@ const WorkoutSessionSummary = ({
 );
 
 export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { programs } = useProgramContext();
+  const { programs, presets } = useProgramContext();
   const { sessions, startSession, updateSession, completeSession, abortSession, getSessionFor, deleteSessionById } =
     useWorkoutLogContext();
   const routeProgramId = route.params?.programId ?? null;
@@ -192,14 +192,26 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   );
 
   const allExerciseNames = useMemo(() => {
-    const names = new Set<string>();
+    const names = new Set<string>(['런닝']);
     programs.forEach((p) => p.days.forEach((d) => d.exercises.forEach((e) => names.add(e.name))));
     return Array.from(names).sort();
   }, [programs]);
 
   const scrollRef = useRef<ScrollView | null>(null);
   const setRefs = useRef<Record<string, View | null>>({});
+  const headerProgramButtonRef = useRef<View | null>(null);
+  const startSessionButtonRef = useRef<View | null>(null);
+  const firstExerciseCardRef = useRef<View | null>(null);
+  const completeNextButtonRef = useRef<View | null>(null);
+  const dayInfoBannerRef = useRef<View | null>(null);
+  const dayInfoLeftRef = useRef<View | null>(null);
+  const sessionStatsRef = useRef<View | null>(null);
+  const warmupPromptRef = useRef<View | null>(null);
+  const addExerciseButtonRef = useRef<View | null>(null);
+  const timerSettingsRef = useRef<View | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const [pendingCoachIndex, setPendingCoachIndex] = useState<number | null>(null);
   const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(true);
   const [editingSet, setEditingSet] = useState<EditingSetState>(null);
   const [selectedIntensity, setSelectedIntensity] = useState<PerceivedIntensity | null>(null);
@@ -219,6 +231,131 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [newExerciseWeight, setNewExerciseWeight] = useState(0);
   const [activeTimeSet, setActiveTimeSet] = useState<ActiveTimeSetState | null>(null);
   const timeSetIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [coachVisible, setCoachVisible] = useState(false);
+  const [coachIndex, setCoachIndex] = useState(0);
+  const activeSession = useMemo(() => {
+    if (!selectedProgram || !selectedDayId) {
+      return undefined;
+    }
+    // First try to get session from the currently selected program
+    const sessionFromCurrentProgram = getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
+    if (sessionFromCurrentProgram) {
+      return sessionFromCurrentProgram;
+    }
+    // If no session from current program, check if ANY session exists on this date
+    const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
+    return anySessionOnDate;
+  }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
+  const sessionId = activeSession?.id ?? null;
+
+  const warmupCandidateExercise = useMemo(() => {
+    if (!activeSession || activeSession.status !== 'in-progress') {
+      return null;
+    }
+    const firstExercise = activeSession.exerciseLogs?.[0];
+    if (!firstExercise) {
+      return null;
+    }
+    const firstSet = firstExercise.setLogs?.[0];
+    if (!firstSet || firstSet.status !== 'pending') {
+      return null;
+    }
+    return firstExercise;
+  }, [activeSession]);
+
+  const handleStartWarmupRest = useCallback(() => {
+    if (!warmupCandidateExercise || !sessionId) {
+      return;
+    }
+    const warmupSetId = warmupCandidateExercise.setLogs[0]?.id ?? `warmup-${warmupCandidateExercise.id}`;
+    restTimer.startRestTimer(warmupCandidateExercise, warmupSetId);
+    warmupUsedSessionsRef.current[sessionId] = true;
+  }, [sessionId, restTimer, warmupCandidateExercise]);
+
+  const showWarmupPrompt = Boolean(
+    warmupCandidateExercise && !restTimer.restTimer && sessionId && !warmupUsedSessionsRef.current[sessionId]
+  );
+
+  const coachSteps = useMemo<CoachMarkStep[]>(() => {
+    if (!activeSession) return [];
+    const hasExercises = (activeSession.exerciseLogs?.length ?? 0) > 0;
+    if (!hasExercises) return [];
+
+    const allSteps: CoachMarkStep[] = [
+      {
+        id: 'change-program',
+        title: '운동 변경',
+        description: '운동변경 버튼으로 다른 운동을 선택 할 수 있어요.',
+        targetRef: headerProgramButtonRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'change-split',
+        title: '분할 변경',
+        description: '오늘 분할을 눌러서 분할 내용을 바꿀 수 있어요.',
+        targetRef: dayInfoLeftRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'session-stats',
+        title: '운동 현황',
+        description: '시작시간, 완료시간, 수행시간, 총볼륨, 완료세트를 확인할 수 있어요.',
+        targetRef: sessionStatsRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'warmup',
+        title: '웜업 휴식',
+        description: '웜업 후 선택시 휴식 알람을 받을 수 있어요.',
+        targetRef: warmupPromptRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'exercise-card',
+        title: '운동 상세 설정',
+        description: '운동카드에서 길게 누르거나 무게칸을 선택하면 상세 설정 및 운동 초기화가 가능해요. 원형 버튼을 눌러도 운동 완료 처리가 되고 알람이 발생해요.',
+        targetRef: firstExerciseCardRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'add-exercise',
+        title: '자유 운동 추가',
+        description: '추가로 운동을 더하려면 자유운동 추가를 선택하세요.',
+        targetRef: addExerciseButtonRef as React.RefObject<View>,
+        placement: 'top',
+      },
+      {
+        id: 'alarm-settings',
+        title: '알람 설정',
+        description: '알람 발생하는 부분의 톱니바퀴를 눌러 알람음과 진동시간을 상세하게 설정할 수 있어요.',
+        targetRef: timerSettingsRef as React.RefObject<View>,
+        placement: 'top',
+      },
+    ];
+
+    // Filter out steps that don't apply to current session state
+    return allSteps.filter(step => {
+      // Skip warmup step if session is completed or warmup prompt is not visible
+      if (step.id === 'warmup' && (activeSession.status === 'completed' || !showWarmupPrompt)) {
+        return false;
+      }
+      // Skip add-exercise step if session is not in-progress
+      if (step.id === 'add-exercise' && activeSession.status !== 'in-progress') {
+        return false;
+      }
+      return true;
+    });
+  }, [activeSession?.exerciseLogs?.length, activeSession?.id, activeSession?.status, showWarmupPrompt]);
+
+  const latestCompletedSameDay = useMemo(() => {
+    if (!selectedProgram || !selectedDay) return null;
+    return [...sessions]
+      .filter(
+        (session) =>
+          session.programId === selectedProgram.id && session.dayId === selectedDay.id && session.status === 'completed'
+      )
+      .sort((a, b) => (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0))[0] ?? null;
+  }, [selectedDay, selectedProgram, sessions]);
 
   useEffect(() => {
     if (!activeTimeSet) {
@@ -247,20 +384,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     };
   }, [activeTimeSet?.exerciseId, activeTimeSet?.setId]);
 
-  const activeSession = useMemo(() => {
-    if (!selectedProgram || !selectedDayId) {
-      return undefined;
-    }
-    // First try to get session from the currently selected program
-    const sessionFromCurrentProgram = getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
-    if (sessionFromCurrentProgram) {
-      return sessionFromCurrentProgram;
-    }
-    // If no session from current program, check if ANY session exists on this date
-    const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
-    return anySessionOnDate;
-  }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
-  const sessionId = activeSession?.id ?? null;
+
 
   useEffect(() => {
     lastSelectedSetRef.current = null;
@@ -350,6 +474,28 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     );
   }, [windowHeight]);
 
+  const scrollToTarget = useCallback((target: View) => {
+    const scrollView = scrollRef.current;
+    if (!scrollView || !target) {
+      return;
+    }
+    const targetHandle = findNodeHandle(target);
+    const innerRef: any = (scrollView as unknown as { getInnerViewRef?: () => unknown })?.getInnerViewRef?.() ?? null;
+    const scrollInnerHandle = (innerRef ? findNodeHandle(innerRef) : findNodeHandle(scrollView)) ?? null;
+    if (!targetHandle || !scrollInnerHandle) {
+      return;
+    }
+    UIManager.measureLayout(
+      targetHandle,
+      scrollInnerHandle,
+      () => { },
+      (_x, y) => {
+        const offset = 100;
+        scrollView.scrollTo({ y: Math.max(0, y - offset), animated: true });
+      }
+    );
+  }, []);
+
   useLayoutEffect(() => {
     navigation.setOptions({
       title:
@@ -360,7 +506,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
             : '운동 기록',
       headerRight: () =>
         programs.length > 0 ? (
-          <Pressable style={styles.headerProgramButton} onPress={() => setProgramPickerVisible(true)}>
+          <Pressable
+            ref={headerProgramButtonRef}
+            style={styles.headerProgramButton}
+            onPress={() => setProgramPickerVisible(true)}
+          >
             <Text style={styles.headerProgramButtonText}>운동 변경</Text>
           </Pressable>
         ) : null,
@@ -379,6 +529,33 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     AsyncStorage.setItem(VIBRATION_STORAGE_KEY, String(value)).catch(console.error);
   }, []);
 
+  const handleCoachNext = useCallback(() => {
+    if (coachIndex < coachSteps.length - 1) {
+      setPendingCoachIndex(coachIndex + 1);
+    } else {
+      setCoachVisible(false);
+      AsyncStorage.setItem(activeSession ? WORKOUT_COACH_IN_SESSION_KEY : WORKOUT_COACH_KEY, '1').catch(console.error);
+    }
+  }, [activeSession, coachIndex, coachSteps.length]);
+
+  const handleCoachSkip = useCallback(() => {
+    setCoachVisible(false);
+    AsyncStorage.setItem(activeSession ? WORKOUT_COACH_IN_SESSION_KEY : WORKOUT_COACH_KEY, '1').catch(console.error);
+  }, [activeSession]);
+
+  const handleCoachReplay = useCallback(() => {
+    console.log('[Debug] handleCoachReplay called');
+    if (!activeSession) {
+      Alert.alert('세션을 시작한 후 이용할 수 있어요', '운동 세션을 시작한 다음 다시 시도해 주세요.');
+      return;
+    }
+    const key = WORKOUT_COACH_IN_SESSION_KEY;
+    AsyncStorage.removeItem(key).catch(console.error);
+    setCoachIndex(0);
+    setCoachVisible(true);
+    console.log('[Debug] setCoachVisible(true) called, steps:', coachSteps.length);
+  }, [activeSession, coachSteps.length]);
+
   useEffect(() => {
     if (!activeSession) {
       setSelectedIntensity(null);
@@ -387,35 +564,38 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     setSelectedIntensity(activeSession.perceivedIntensity ?? null);
   }, [activeSession?.id, activeSession?.perceivedIntensity]);
 
+  useEffect(() => {
+    if (!coachVisible || pendingCoachIndex === null) return;
+    const step = coachSteps[pendingCoachIndex];
+    if (!step) return;
+
+    setIsScrolling(true);
+    const timer = setTimeout(() => {
+      if (step.id === 'change-program') {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+      } else if (step.id === 'alarm-settings') {
+        // No scroll needed
+      } else if (step.targetRef.current) {
+        scrollToTarget(step.targetRef.current);
+      }
+
+      // 스크롤 애니메이션이 얼추 끝난 후 인덱스 변경 및 오버레이 표시
+      setTimeout(() => {
+        setCoachIndex(pendingCoachIndex);
+        setPendingCoachIndex(null);
+        setIsScrolling(false);
+      }, 500);
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [coachVisible, pendingCoachIndex, coachSteps, scrollToTarget]);
+
 
   const startRestTimer = restTimer.startRestTimer;
   const adjustRestTimer = restTimer.adjustRestTimer;
   const restartRestTimer = restTimer.restartRestTimer;
   const skipRestTimer = restTimer.skipRestTimer;
   const dismissRestMessage = restTimer.dismissRestMessage;
-
-  const warmupCandidateExercise = useMemo(() => {
-    if (!activeSession || activeSession.status !== 'in-progress') {
-      return null;
-    }
-    if (activeSession.stats.completedSets > 0) {
-      return null;
-    }
-    return activeSession.exerciseLogs[0] ?? null;
-  }, [activeSession]);
-
-  const handleStartWarmupRest = useCallback(() => {
-    if (!warmupCandidateExercise || !sessionId) {
-      return;
-    }
-    const warmupSetId = warmupCandidateExercise.setLogs[0]?.id ?? `warmup-${warmupCandidateExercise.id}`;
-    startRestTimer(warmupCandidateExercise, warmupSetId);
-    warmupUsedSessionsRef.current[sessionId] = true;
-  }, [sessionId, startRestTimer, warmupCandidateExercise]);
-
-  const showWarmupPrompt = Boolean(
-    warmupCandidateExercise && !restTimer.restTimer && sessionId && !warmupUsedSessionsRef.current[sessionId]
-  );
 
   const resetAddExerciseForm = useCallback(() => {
     setNewExerciseName('');
@@ -446,6 +626,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     const parsedReps = Math.max(1, Math.min(50, newExerciseReps || 10));
     const parsedWeight = Math.max(0, Math.round((newExerciseWeight || 0) * 10) / 10);
 
+    // 이름이 일치하는 기존 운동(현재 프로그램) 또는 프리셋을 찾아서 아이콘/기록 기준을 복원한다.
+    const templateFromProgram =
+      selectedProgram?.days.flatMap((day) => day.exercises).find((ex) => ex.name === trimmedName) ?? null;
+    const presetMatch = presets.find((preset) => preset.name === trimmedName) ?? null;
+    const metricType = templateFromProgram?.metricType ?? 'weight';
+    const imageKey = templateFromProgram?.imageKey ?? (presetMatch ? resolveImageKeyFromPreset(presetMatch.id) : 'custom');
+
     updateSession(sessionId, (session: WorkoutSessionLog) => {
       const setLogs: WorkoutSetLog[] = Array.from({ length: parsedSets }).map((_, index) => ({
         id: createId('set'),
@@ -464,8 +651,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         notes: null,
         restSeconds: 90,
         weightIncrementKg: null,
-        imageKey: 'custom',
-        metricType: 'weight',
+        imageKey,
+        metricType,
         setLogs,
       };
       return {
@@ -480,7 +667,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     newExerciseReps,
     newExerciseSets,
     newExerciseWeight,
+    presets,
     resetAddExerciseForm,
+    selectedProgram?.days,
     sessionId,
     updateSession,
   ]);
@@ -490,6 +679,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!sessionId) {
         return;
       }
+
+      // 타이머 완료 시 진동 발생 (설정에 따라)
+      if (restVibrationDuration > 0) {
+        Vibration.vibrate(restVibrationDuration);
+      }
+
+      // 타이머 완료 시 알람음 발생 (설정에 따라)
+      if (alarmSoundEnabled) {
+        restTimer.playAlarmSound();
+      }
+
       updateSession(sessionId, (session: WorkoutSessionLog) => ({
         ...session,
         exerciseLogs: session.exerciseLogs.map((exerciseItem: WorkoutExerciseLog) => {
@@ -512,7 +712,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }
       setActiveTimeSet(null);
     },
-    [activeSession, sessionId, startRestTimer, updateSession]
+    [activeSession, alarmSoundEnabled, restTimer.playAlarmSound, restVibrationDuration, sessionId, startRestTimer, updateSession]
   );
 
   const handleCancelTimeSet = useCallback(() => {
@@ -666,12 +866,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [latestCompletedSession, orderedSelectedProgramDays, resolveNextDayId, selectedDay, selectedProgram]);
 
   const performStart = useCallback(
-    (day: ProgramDay, dateKey: string, forceNew?: boolean) => {
+    (day: ProgramDay, dateKey: string, forceNew?: boolean, applyAutoProgression: boolean = true) => {
       if (!selectedProgram) {
         return;
       }
       setIsStarting(true);
-      startSession({ program: selectedProgram, day, date: dateKey, forceNew }).finally(() => setIsStarting(false));
+      startSession({ program: selectedProgram, day, date: dateKey, forceNew, applyAutoProgression }).finally(() =>
+        setIsStarting(false)
+      );
     },
     [selectedProgram, startSession]
   );
@@ -681,8 +883,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!selectedProgram || !selectedDay) {
         return;
       }
-      const executeStart = (dayOverride?: ProgramDay, dateOverride?: string) => {
-        performStart(dayOverride ?? selectedDay, dateOverride ?? selectedDate, forceNew);
+      const executeStart = (dayOverride?: ProgramDay, dateOverride?: string, applyAutoProgression = true) => {
+        performStart(dayOverride ?? selectedDay, dateOverride ?? selectedDate, forceNew, applyAutoProgression);
       };
       const hasFreshInProgress =
         latestInProgressSession &&
@@ -713,7 +915,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               text: '기록 완료 후 새로 시작',
               onPress: () => {
                 completeSession(latestInProgressSession.id);
-                executeStart(undefined, selectedDate);
+                executeStart(undefined, selectedDate, true);
               },
             },
             { text: '취소', style: 'cancel' },
@@ -721,9 +923,22 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         );
         return;
       }
-      executeStart();
+      if (selectedProgram.settings?.autoProgressionEnabled === false) {
+        executeStart();
+        return;
+      }
+      // 첫 기록에서는 이전 세션이 없으므로 증량 안내를 건너뛴다.
+      if (!latestCompletedSameDay) {
+        executeStart();
+        return;
+      }
+      Alert.alert('증량을 적용할까요?', '이전 세트를 모두 성공했다면 자동 증량/시간 증가를 적용합니다.', [
+        { text: '이번엔 유지', onPress: () => executeStart(undefined, undefined, false) },
+        { text: '증량 적용', onPress: () => executeStart(), style: 'default' },
+        { text: '취소', style: 'cancel' },
+      ]);
     },
-    [abortSession, completeSession, latestCompletedSession, latestInProgressSession, performStart, selectedDate, selectedDay, selectedProgram, setSelectedDayId]
+    [abortSession, completeSession, latestCompletedSameDay, latestInProgressSession, performStart, selectedDate, selectedDay, selectedProgram, setSelectedDayId]
   );
 
   useEffect(() => {
@@ -774,6 +989,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
             { text: '새 타이머', style: 'destructive', onPress: () => startTimer() },
           ]);
           return;
+        }
+        // 시간 기록 시작 시 진행 중인 휴식 알림/메시지는 닫는다.
+        if (restTimer.restTimer || restTimer.restCompleteMessage) {
+          restTimer.skipRestTimer();
+          restTimer.dismissRestMessage();
         }
         startTimer();
         return;
@@ -881,6 +1101,86 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }));
     },
     [editingSet, sessionId, updateSession]
+  );
+
+  const handleApplyProgression = useCallback(
+    (exerciseId: string) => {
+      if (!sessionId || !activeSession) return;
+      updateSession(sessionId, (session) => ({
+        ...session,
+        exerciseLogs: session.exerciseLogs.map((exercise) => {
+          if (exercise.id !== exerciseId) return exercise;
+          const progression = exercise.progression ?? {
+            weightDelta: exercise.weightIncrementKg ?? 0,
+            repsDelta: 0,
+            timeDelta: 0,
+            applied: false,
+          };
+          const weightDelta = progression.weightDelta ?? (exercise.weightIncrementKg ?? 0);
+          const repsDelta = progression.repsDelta ?? 0;
+          const timeDelta = progression.timeDelta ?? 0;
+          const metricType = exercise.metricType ?? 'weight';
+          const setLogs = exercise.setLogs.map((set) => {
+            if (set.status === 'completed') {
+              return set;
+            }
+            if (!progression.applied) {
+              if (metricType === 'weight' && weightDelta > 0) {
+                return {
+                  ...set,
+                  targetWeightKg: Math.max(0, Math.round((set.targetWeightKg + weightDelta) * 10) / 10),
+                  actualWeightKg: Math.max(0, Math.round((set.actualWeightKg + weightDelta) * 10) / 10),
+                };
+              }
+              if (metricType === 'reps' && repsDelta > 0) {
+                return {
+                  ...set,
+                  targetReps: Math.max(0, set.targetReps + repsDelta),
+                  actualReps: Math.max(0, set.actualReps + repsDelta),
+                };
+              }
+              if (metricType === 'time' && timeDelta > 0) {
+                return {
+                  ...set,
+                  targetReps: Math.max(0, set.targetReps + timeDelta),
+                  actualReps: Math.max(0, set.actualReps + timeDelta),
+                };
+              }
+              return set;
+            }
+            // Revert applied progression
+            if (metricType === 'weight' && weightDelta > 0) {
+              return {
+                ...set,
+                targetWeightKg: Math.max(0, Math.round((set.targetWeightKg - weightDelta) * 10) / 10),
+                actualWeightKg: Math.max(0, Math.round((set.actualWeightKg - weightDelta) * 10) / 10),
+              };
+            }
+            if (metricType === 'reps' && repsDelta > 0) {
+              return {
+                ...set,
+                targetReps: Math.max(0, set.targetReps - repsDelta),
+                actualReps: Math.max(0, set.actualReps - repsDelta),
+              };
+            }
+            if (metricType === 'time' && timeDelta > 0) {
+              return {
+                ...set,
+                targetReps: Math.max(0, set.targetReps - timeDelta),
+                actualReps: Math.max(0, set.actualReps - timeDelta),
+              };
+            }
+            return set;
+          });
+          return {
+            ...exercise,
+            setLogs,
+            progression: { ...progression, applied: !progression.applied },
+          };
+        }),
+      }));
+    },
+    [activeSession, sessionId, updateSession]
   );
 
   const handleDismissEditingSet = useCallback(() => {
@@ -1177,6 +1477,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
           {selectedDay ? (
             <Pressable
+              ref={dayInfoBannerRef}
               style={styles.dayInfoBanner}
               onPress={() => {
                 if (dayChangeLocked) {
@@ -1188,7 +1489,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
               }}
             >
-              <View style={styles.dayInfoMergedBox}>
+              <View style={styles.dayInfoMergedBox} ref={dayInfoLeftRef} collapsable={false}>
                 {activeSession ? (
                   <View style={styles.dateStatusRow}>
                     <View
@@ -1224,7 +1525,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
 
               {activeSession && sessionQuickStats ? (
-                <View style={styles.dayInfoRightGrid}>
+                <View style={styles.dayInfoRightGrid} ref={sessionStatsRef} collapsable={false}>
                   <View style={styles.dayInfoStat}>
                     <Text style={styles.dayInfoStatLabel}>시작</Text>
                     <Text style={styles.dayInfoStatValue}>{sessionQuickStats.start}</Text>
@@ -1261,6 +1562,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 </Text>
                 <Pressable
                   style={styles.primaryButton}
+                  ref={startSessionButtonRef}
                   onPress={() => triggerSessionStart()}
                   disabled={isStarting || !selectedDay}
                 >
@@ -1273,9 +1575,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           {activeSession ? (
             <>
               <View style={styles.section}>
-                <Text style={styles.sectionLabel}>운동 기록</Text>
+                <View style={styles.sectionLabelRow}>
+                  <Text style={styles.sectionLabel}>운동 기록</Text>
+                  <Pressable onPress={handleCoachReplay}>
+                    <Text style={styles.sectionLabelLink}>튜토리얼 다시 보기</Text>
+                  </Pressable>
+                </View>
                 {showWarmupPrompt && warmupCandidateExercise ? (
-                  <Pressable style={styles.warmupInlinePrompt} onPress={handleStartWarmupRest}>
+                  <Pressable style={styles.warmupInlinePrompt} onPress={handleStartWarmupRest} ref={warmupPromptRef}>
                     <View style={styles.warmupInlineCircle}>
                       <Text style={styles.warmupInlineCircleLabel}>웜업</Text>
                     </View>
@@ -1288,27 +1595,34 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   </Pressable>
                 ) : null}
                 {activeSession.exerciseLogs.map((exercise, index) => (
-                  <ExerciseLogCard
+                  <View
                     key={exercise.id}
-                    exercise={exercise}
-                    layout={setCircleLayout}
-                    onPressSet={handlePressSet}
-                    onLongPressSet={handleLongPressSet}
-                    onPressWeight={handleLongPressSet}
-                    registerSetRef={registerSetRef}
-                    editingSetKey={editingSetKey}
-                    activeSetKey={activeRestKey}
-                    alignment={oneHandEnabled ? (preferLeftHand ? 'left' : 'right') : 'center'}
-                    showHint={index === 0}
-                    onRemoveExercise={
-                      activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
-                    }
-                    barbellWeight={selectedProgram?.settings?.equipment?.barbellWeight}
-                    availablePlates={selectedProgram?.settings?.equipment?.availablePlates}
-                  />
+                    ref={index === 0 ? firstExerciseCardRef : undefined}
+                    collapsable={false}
+                  >
+                    <ExerciseLogCard
+                      exercise={exercise}
+                      layout={setCircleLayout}
+                      onPressSet={handlePressSet}
+                      onLongPressSet={handleLongPressSet}
+                      onPressWeight={handleLongPressSet}
+                      onApplyProgression={handleApplyProgression}
+                      registerSetRef={registerSetRef}
+                      editingSetKey={editingSetKey}
+                      activeSetKey={activeRestKey}
+                      activeTimeSet={activeTimeSet}
+                      alignment={oneHandEnabled ? (preferLeftHand ? 'left' : 'right') : 'center'}
+                      showHint={index === 0}
+                      onRemoveExercise={
+                        activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
+                      }
+                      barbellWeight={selectedProgram?.settings?.equipment?.barbellWeight}
+                      availablePlates={selectedProgram?.settings?.equipment?.availablePlates}
+                    />
+                  </View>
                 ))}
                 {activeSession.status === 'in-progress' ? (
-                  <Pressable style={styles.addExerciseButton} onPress={handleOpenAddExerciseModal}>
+                  <Pressable style={styles.addExerciseButton} onPress={handleOpenAddExerciseModal} ref={addExerciseButtonRef}>
                     <Text style={styles.addExerciseButtonText}>+ 자유 운동 추가</Text>
                     <Text style={styles.addExerciseButtonHelper}>필요한 세트를 직접 입력하고 이어서 진행하세요.</Text>
                   </Pressable>
@@ -1358,7 +1672,19 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         ) : null}
 
         <RestTimerDock
-          restTimer={restTimer.restTimer}
+          restTimer={
+            restTimer.restTimer ??
+            (coachVisible && coachSteps[coachIndex]?.id === 'alarm-settings'
+              ? {
+                exerciseName: '휴식 시간 (예시)',
+                secondsRemaining: 90,
+                duration: 90,
+                setId: 'tutorial',
+                exerciseId: 'tutorial',
+                expiresAt: Date.now() + 90000,
+              }
+              : null)
+          }
           restCompleteMessage={restTimer.restCompleteMessage}
           onRestart={restartRestTimer}
           onAdjust={adjustRestTimer}
@@ -1377,11 +1703,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           vibrationDurationMs={restVibrationDuration}
           vibrationOptions={REST_VIBRATION_OPTIONS}
           onSelectVibrationDuration={handleSelectVibrationDuration}
+          settingsRef={timerSettingsRef}
         />
 
         {activeSession && activeSession.status === 'in-progress' ? (
           <View style={styles.bottomActionBar}>
             <Pressable
+              ref={completeNextButtonRef}
               onPress={handleCompleteNextPendingSet}
               style={[
                 styles.bottomActionButton,
@@ -1445,6 +1773,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <SwipeableTabContainer currentTab="Workout" navigation={tabNavigation}>
       {content}
+      <CoachMarksOverlay
+        visible={coachVisible && coachSteps.length > 0 && !isScrolling}
+        steps={coachSteps}
+        currentIndex={coachIndex}
+        onNext={handleCoachNext}
+        onSkip={handleCoachSkip}
+      />
     </SwipeableTabContainer>
   );
 };
@@ -1494,24 +1829,12 @@ const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
             <Text style={styles.addExerciseLabel}>운동 이름</Text>
             <TextInput
               style={styles.addExerciseInput}
-              placeholder="예: 바벨 로우"
+              placeholder="예: 플랭크"
               placeholderTextColor="#6B7280"
               value={name}
               onChangeText={onChangeName}
+              autoFocus
             />
-            {recommendedExercises.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.recommendationScroll} contentContainerStyle={styles.recommendationContainer}>
-                {recommendedExercises.map((rec) => (
-                  <Pressable
-                    key={rec}
-                    style={[styles.recommendationChip, name === rec && styles.recommendationChipActive]}
-                    onPress={() => onChangeName(rec)}
-                  >
-                    <Text style={[styles.recommendationText, name === rec && styles.recommendationTextActive]}>{rec}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : null}
           </View>
 
           <View style={styles.addExerciseField}>

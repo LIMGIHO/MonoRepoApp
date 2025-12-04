@@ -19,6 +19,7 @@ type Props = {
   vibrationDurationMs: number;
   vibrationOptions: readonly number[];
   onSelectVibrationDuration: (value: number) => void;
+  settingsRef?: React.Ref<View>;
 };
 
 export const RestTimerDock: React.FC<Props> = ({
@@ -35,6 +36,7 @@ export const RestTimerDock: React.FC<Props> = ({
   vibrationDurationMs,
   vibrationOptions,
   onSelectVibrationDuration,
+  settingsRef,
 }) => {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const activeRestSeconds = restTimer?.secondsRemaining ?? 0;
@@ -64,6 +66,7 @@ export const RestTimerDock: React.FC<Props> = ({
             gaugeProgress={gaugeProgress}
             totalDuration={totalDuration}
             onOpenSettings={() => setSettingsVisible(true)}
+            settingsRef={settingsRef}
           />
         </View>
       ) : null}
@@ -139,6 +142,7 @@ const TimerContent = ({
   gaugeProgress,
   totalDuration,
   onOpenSettings,
+  settingsRef,
 }: {
   restTimer: RestTimerState;
   activeRestSeconds: number;
@@ -149,12 +153,13 @@ const TimerContent = ({
   gaugeProgress: number;
   totalDuration: number;
   onOpenSettings: () => void;
+  settingsRef?: React.Ref<View>;
 }) => (
   <>
     <View style={[styles.restTimerLeft, alignRight && styles.restTimerLeftOpposite]}>
       <View style={[styles.restTimerLabelRow, alignRight && styles.restTimerLabelRowRight]}>
         <Text style={[styles.restTimerLabel, alignRight && styles.restTimerLabelOpposite]}>{restTimer.exerciseName}</Text>
-        <Pressable style={styles.timerSettingsButton} onPress={onOpenSettings}>
+        <Pressable style={styles.timerSettingsButton} onPress={onOpenSettings} ref={settingsRef}>
           <Text style={styles.timerSettingsButtonText}>⚙</Text>
         </Pressable>
       </View>

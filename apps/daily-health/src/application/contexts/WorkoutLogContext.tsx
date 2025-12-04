@@ -20,6 +20,7 @@ type StartSessionOptions = {
   date?: string;
   forceNew?: boolean;
   initialStatus?: WorkoutSessionStatus;
+  applyAutoProgression?: boolean;
 };
 
 type WorkoutLogContextValue = {
@@ -278,7 +279,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [saveSession]);
 
   const startSession = useCallback(
-    async ({ program, day, date, forceNew, initialStatus }: StartSessionOptions): Promise<WorkoutSessionLog> => {
+    async ({ program, day, date, forceNew, initialStatus, applyAutoProgression }: StartSessionOptions): Promise<WorkoutSessionLog> => {
       const dateKey = formatDateKey(date);
       // STRICT CHECK: Find ANY session on this date
       const existing = forceNew
@@ -319,22 +320,43 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           lastSuccessMap.set(log.programExerciseId, log);
         });
       }
-      const autoProgressionEnabled = program.settings?.autoProgressionEnabled !== false;
+      const autoProgressionEnabled =
+        (program.settings?.autoProgressionEnabled ?? true) && (applyAutoProgression ?? true);
 
-      const resolveTargetsForExercise = (exercise: ProgramExercise): number[] => {
+      const computeProgression = (exercise: ProgramExercise) => {
+        const metricType = exercise.metricType ?? 'weight';
+        const successfulLog = lastSuccessMap.get(exercise.id);
+        const success = successfulLog && didCompleteExerciseSuccessfully(successfulLog);
+        const weightDelta =
+          metricType === 'weight' && success
+            ? normalizeIncrement(exercise.autoIncrementKg)
+            : 0;
+        const repsDelta =
+          metricType === 'reps' && success
+            ? Math.max(0, Math.round((exercise.autoIncrementKg ?? 0)))
+            : 0;
+        const timeDelta =
+          metricType === 'time' && success
+            ? normalizeIncrement(exercise.autoIncrementSeconds)
+            : 0;
+        return {
+          weightDelta,
+          repsDelta,
+          timeDelta,
+        };
+      };
+
+      const resolveTargetsForExercise = (exercise: ProgramExercise, progression: { repsDelta: number; timeDelta: number }): number[] => {
         const baseTargets = resolveSetTargets(exercise);
         if (!autoProgressionEnabled) {
           return baseTargets;
         }
         const metricType = exercise.metricType ?? 'weight';
-        if (metricType === 'reps') {
-          const increment = Math.max(0, Math.round((exercise.autoIncrementKg ?? 0)));
-          if (increment > 0) {
-            const successfulLog = lastSuccessMap.get(exercise.id);
-            if (successfulLog && didCompleteExerciseSuccessfully(successfulLog)) {
-              return baseTargets.map((value) => value + increment);
-            }
-          }
+        if (metricType === 'reps' && progression.repsDelta > 0) {
+          return baseTargets.map((value) => value + progression.repsDelta);
+        }
+        if (metricType === 'time' && progression.timeDelta > 0) {
+          return baseTargets.map((value) => value + progression.timeDelta);
         }
         return baseTargets;
       };
@@ -356,9 +378,43 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return weight;
       };
 
-      const exerciseLogs = day.exercises.map((exercise) =>
-        createExerciseLog(exercise, resolveTargetsForExercise(exercise), resolveBaseWeightFor(exercise))
-      );
+      const exerciseLogs = day.exercises.map((exercise) => {
+        const progression = computeProgression(exercise);
+        const targets = resolveTargetsForExercise(exercise, progression);
+        const baseWeight = resolveBaseWeightFor(exercise);
+        const log = createExerciseLog(exercise, targets, autoProgressionEnabled ? baseWeight : resolveBaseWeightFor(exercise));
+        log.progression = {
+          weightDelta: progression.weightDelta,
+          repsDelta: progression.repsDelta,
+          timeDelta: progression.timeDelta,
+          applied: autoProgressionEnabled && (progression.weightDelta > 0 || progression.repsDelta > 0 || progression.timeDelta > 0),
+        };
+        if (!autoProgressionEnabled) {
+          // Ensure no auto increment applied when disabled
+          if ((exercise.metricType ?? 'weight') === 'weight' && log.setLogs.length > 0 && baseWeight != null) {
+            log.setLogs = log.setLogs.map((set) => ({
+              ...set,
+              targetWeightKg: normalizeWeight(baseWeight, set.targetWeightKg),
+              actualWeightKg: normalizeWeight(baseWeight, set.actualWeightKg),
+            }));
+          }
+          if ((exercise.metricType ?? 'weight') === 'reps' && progression.repsDelta > 0) {
+            log.setLogs = log.setLogs.map((set, idx) => {
+              const baseTargets = resolveSetTargets(exercise);
+              const base = baseTargets[idx] ?? set.targetReps;
+              return { ...set, targetReps: base, actualReps: base };
+            });
+          }
+          if ((exercise.metricType ?? 'weight') === 'time' && progression.timeDelta > 0) {
+            log.setLogs = log.setLogs.map((set, idx) => {
+              const baseTargets = resolveSetTargets(exercise);
+              const base = baseTargets[idx] ?? set.targetReps;
+              return { ...set, targetReps: base, actualReps: base };
+            });
+          }
+        }
+        return log;
+      });
       const session: WorkoutSessionLog = {
         id: createId('session'),
         programId: program.id,

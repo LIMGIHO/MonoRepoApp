@@ -25,6 +25,12 @@ export type WorkoutExerciseLog = {
   imageKey?: string | null;
   metricType: ExerciseMetricType;
   setLogs: WorkoutSetLog[];
+  progression?: {
+    weightDelta?: number;
+    repsDelta?: number;
+    timeDelta?: number;
+    applied?: boolean;
+  };
 };
 
 export type WorkoutSessionStatus = 'in-progress' | 'completed' | 'aborted';

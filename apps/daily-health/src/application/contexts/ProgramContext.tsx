@@ -49,6 +49,7 @@ const DEFAULT_ONE_HAND_SETTINGS: ProgramOneHandSettings = {
 const DEFAULT_EQUIPMENT_SETTINGS: ProgramEquipmentSettings = {
   barbellWeight: 20,
   availablePlates: [20, 10, 5, 2.5, 1.25],
+  minPlateWeight: 0.5,
 };
 
 const DEFAULT_SETTINGS: ProgramSettings = {
@@ -107,6 +108,10 @@ const normalizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
       Number.isFinite(exercise.autoIncrementKg ?? NaN) && (exercise.autoIncrementKg ?? 0) >= 0
         ? Math.round((exercise.autoIncrementKg ?? 0) * 10) / 10
         : 0;
+    const normalizedTimeIncrement =
+      Number.isFinite(exercise.autoIncrementSeconds ?? NaN) && (exercise.autoIncrementSeconds ?? 0) >= 0
+        ? Math.max(0, Math.round(exercise.autoIncrementSeconds ?? 0))
+        : 0;
     return {
       ...exercise,
       sets: normalizedSets,
@@ -118,6 +123,7 @@ const normalizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
       offlineNotes: exercise.offlineNotes ?? null,
       referenceResources: exercise.referenceResources ?? [],
       autoIncrementKg: normalizedIncrement,
+      autoIncrementSeconds: normalizedTimeIncrement,
       presetId: exercise.presetId,
       customId: exercise.customId,
       metricType,
@@ -152,6 +158,7 @@ const createPresetExercise = (
     offlineNotes: overrides?.offlineNotes ?? '',
     referenceResources: overrides?.referenceResources ?? [],
     autoIncrementKg: overrides?.autoIncrementKg ?? (preset?.equipment === 'bodyweight' ? 0 : 2.5),
+    autoIncrementSeconds: overrides?.autoIncrementSeconds ?? 0,
     metricType: overrides?.metricType ?? 'weight',
     imageKey: overrides?.imageKey ?? resolveImageKeyFromPreset(presetId),
   };
@@ -248,6 +255,7 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
   equipment: {
     barbellWeight: settings?.equipment?.barbellWeight ?? DEFAULT_SETTINGS.equipment.barbellWeight,
     availablePlates: settings?.equipment?.availablePlates ?? [...DEFAULT_SETTINGS.equipment.availablePlates],
+    minPlateWeight: settings?.equipment?.minPlateWeight ?? DEFAULT_SETTINGS.equipment.minPlateWeight,
   },
   autoProgressionEnabled: settings?.autoProgressionEnabled ?? DEFAULT_SETTINGS.autoProgressionEnabled,
 });

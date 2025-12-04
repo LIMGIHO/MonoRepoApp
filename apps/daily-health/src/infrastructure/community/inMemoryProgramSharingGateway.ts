@@ -216,6 +216,7 @@ export class InMemoryProgramSharingGateway implements ProgramSharingGateway {
         name: `${detail.title} · 복제`,
         splitCount: detail.previewWorkouts.length,
         days: convertDetailToProgram(detail).days,
+        settings: convertDetailToProgram(detail).settings,
       },
     }));
   }

@@ -312,23 +312,55 @@ const importParsedSessions = async ({
   startSession,
   updateSession,
 }: ImportParsedSessionsOptions): Promise<ImportReport> => {
-  const targetProgram =
+  let targetProgram =
     programs.find((program) => program.name.includes(PROGRAM_HINT)) ??
     programs.find((program) => program.splitCount === 3 && program.days.length >= 3);
 
   if (!targetProgram) {
-    throw new Error('"3분할 근지구력" 프로그램을 먼저 만들어주세요.');
+    const programList = programs.map(p => `  - "${p.name}" (${p.splitCount}분할)`).join('\n');
+    throw new Error(
+      `3분할 프로그램이 필요해요.\n\n` +
+      `현재 프로그램:\n${programList || '  (없음)'}\n\n` +
+      `해결 방법:\n` +
+      `1. 프로그램 목록에서 "+" 버튼을 눌러 새 프로그램 만들기\n` +
+      `2. 프로그램 이름: "3분할 근지구력"\n` +
+      `3. 분할 수: 3\n` +
+      `4. Day 제목:\n` +
+      `   - Day 1: "상체(앞)"\n` +
+      `   - Day 2: "상체(뒤)"\n` +
+      `   - Day 3: "하체"`
+    );
   }
 
   const orderedDays = [...targetProgram.days].sort((a, b) => a.order - b.order);
-  const dayByKind: Partial<Record<DayKind, ProgramDay>> = {
+
+  // Try to match days by Korean keywords first
+  let dayByKind: Partial<Record<DayKind, ProgramDay>> = {
     'upper-front': orderedDays.find((day) => day.title.includes('앞')),
     'upper-back': orderedDays.find((day) => day.title.includes('뒤') || day.title.includes('후')),
     lower: orderedDays.find((day) => day.title.includes('하체')),
   };
 
+  // If Korean keywords don't match, try fallback matching by order for 3-split programs
   if (!dayByKind['upper-front'] || !dayByKind['upper-back'] || !dayByKind.lower) {
-    throw new Error('프로그램에 상체(앞/뒤)와 하체 분할이 모두 있어야 해요.');
+    if (targetProgram.splitCount === 3 && orderedDays.length >= 3) {
+      // Assume standard 3-split order: upper-front, upper-back, lower
+      dayByKind = {
+        'upper-front': orderedDays[0],
+        'upper-back': orderedDays[1],
+        lower: orderedDays[2],
+      };
+    } else {
+      const dayTitles = orderedDays.map((d, i) => `  Day ${i + 1}: "${d.title}"`).join('\n');
+      throw new Error(
+        `프로그램 Day 제목에 필요한 키워드가 없어요.\n\n` +
+        `현재 Day 제목:\n${dayTitles}\n\n` +
+        `필요한 키워드:\n` +
+        `  - Day 1: "앞" 포함 (예: 상체(앞))\n` +
+        `  - Day 2: "뒤" 또는 "후" 포함 (예: 상체(뒤))\n` +
+        `  - Day 3: "하체" 포함`
+      );
+    }
   }
 
   const warnings: string[] = [];

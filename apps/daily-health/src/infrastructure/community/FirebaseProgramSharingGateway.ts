@@ -140,6 +140,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
         name: program.name,
         splitCount: program.splitCount,
         days: program.days,
+        settings: program.settings,
       },
     };
   }

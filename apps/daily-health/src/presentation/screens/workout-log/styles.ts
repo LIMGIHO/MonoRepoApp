@@ -164,11 +164,22 @@ export const styles = StyleSheet.create({
   section: {
     gap: 12,
   },
+  sectionLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   sectionLabel: {
     color: '#9CA3AF',
     fontSize: 12,
     marginBottom: 8,
     letterSpacing: 0.4,
+  },
+  sectionLabelLink: {
+    color: '#93C5FD',
+    fontSize: 12,
+    fontWeight: '700',
   },
   dateSelector: {
     flexDirection: 'row',
@@ -431,6 +442,23 @@ export const styles = StyleSheet.create({
   },
   exerciseRemoveText: {
     color: '#FECACA',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  progressionButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    backgroundColor: '#3B2F14',
+  },
+  progressionButtonActive: {
+    backgroundColor: '#1F2937',
+    borderColor: '#3B82F6',
+  },
+  progressionButtonText: {
+    color: '#FCD34D',
     fontSize: 12,
     fontWeight: '700',
   },

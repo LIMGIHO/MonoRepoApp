@@ -1,20 +1,34 @@
 import React, { useMemo } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 
+import type { CommunityPost } from '../../../../domain/entities/community';
 import { useCommunityFeedContext } from '../../../../application/contexts/CommunityFeedContext';
 import { CommunityPostCard } from './CommunityPostCard';
 
 type Props = {
     searchQuery?: string;
+    category?: CommunityPost['type'];
+    difficulty?: 'all' | CommunityPost['difficulty'];
+    onSelectPost?: (postId: string) => void;
 };
 
-export const CommunityFeed: React.FC<Props> = ({ searchQuery }) => {
+export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, category, difficulty = 'all' }) => {
     const { posts, loading, refreshing, refresh, loadMore } = useCommunityFeedContext();
+    const blacklistNames = useMemo(() => ['5x5 베이식 프로그램'], []);
     const filtered = useMemo(() => {
         const q = (searchQuery ?? '').trim().toLowerCase();
-        if (!q) return posts;
-        return posts.filter((p) => p.content.toLowerCase().includes(q) || p.author.name.toLowerCase().includes(q));
-    }, [posts, searchQuery]);
+        const source = posts.filter((p) => !blacklistNames.includes(p.programName ?? ''));
+        const byCategory = category ? source.filter((p) => p.type === category) : source;
+        const byDifficulty =
+            difficulty === 'all' ? byCategory : byCategory.filter((p) => (p.difficulty ?? 'beginner') === difficulty);
+        if (!q) return byDifficulty;
+        return byDifficulty.filter(
+            (p) =>
+                p.title.toLowerCase().includes(q) ||
+                p.content.toLowerCase().includes(q) ||
+                p.author.name.toLowerCase().includes(q)
+        );
+    }, [blacklistNames, category, difficulty, posts, searchQuery]);
 
     if (loading && posts.length === 0) {
         return (
@@ -28,7 +42,13 @@ export const CommunityFeed: React.FC<Props> = ({ searchQuery }) => {
         <FlatList
             data={filtered}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <CommunityPostCard post={item} />}
+            renderItem={({ item }) => (
+                <CommunityPostCard
+                    post={item}
+                    onPress={() => onSelectPost?.(item.id)}
+                    hideActions
+                />
+            )}
             contentContainerStyle={styles.listContent}
             onRefresh={refresh}
             refreshing={refreshing}

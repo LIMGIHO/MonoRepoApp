@@ -229,6 +229,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     restartRestTimer,
     skipRestTimer,
     dismissRestMessage,
+    playAlarmSound,
   };
 };
 

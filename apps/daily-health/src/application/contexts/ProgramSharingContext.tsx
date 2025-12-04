@@ -12,6 +12,37 @@ import type { PublishDraftInput } from '../services/programSharingService';
 import { FirebaseProgramSharingGateway } from '../../infrastructure/community/FirebaseProgramSharingGateway';
 import { useProgramContext } from './ProgramContext';
 import { useAuthContext } from './AuthContext';
+import type { ProgramExercise, ProgramSettings, WorkoutProgram } from '../../domain/entities/program';
+
+const sanitizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
+  exercises.map((exercise) => {
+    const sets = Number.isFinite(exercise.sets) && exercise.sets > 0 ? Math.floor(exercise.sets) : 3;
+    const reps = Number.isFinite(exercise.reps) && exercise.reps > 0 ? Math.floor(exercise.reps) : 8;
+    const setTargets = Array.from({ length: sets }, (_, idx) => exercise.setTargets?.[idx] ?? reps);
+    const metricType = exercise.metricType ?? 'weight';
+    return {
+      ...exercise,
+      sets,
+      reps,
+      setTargets,
+      metricType,
+      weightKg: Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10),
+      autoIncrementKg: Math.max(0, Math.round((exercise.autoIncrementKg ?? 0) * 10) / 10),
+      autoIncrementSeconds: Math.max(0, Math.round(exercise.autoIncrementSeconds ?? 0)),
+      restSeconds: Math.max(0, Math.round(exercise.restSeconds ?? 0)),
+    };
+  });
+
+export const sanitizeProgramForShare = (program: WorkoutProgram): WorkoutProgram => ({
+  ...program,
+  settings: program.settings as ProgramSettings,
+  days: program.days.map((day, idx) => ({
+    ...day,
+    order: Number.isFinite(day.order) ? day.order : idx,
+    title: day.title?.trim() || `Day ${idx + 1}`,
+    exercises: sanitizeExercises(day.exercises ?? []),
+  })),
+});
 
 type ProgramSharingContextValue = {
   featured: PublishedProgramSummary[];
@@ -74,7 +105,7 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
       try {
         const detail = await gateway.publishProgram({
           ...payload,
-          program: targetProgram,
+          program: sanitizeProgramForShare(targetProgram),
         });
         await refresh();
         Alert.alert('게시 완료', '프로그램이 공유 목록에 추가되었어요.');
@@ -95,6 +126,7 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
           name: result.draft.name,
           splitCount: result.draft.splitCount,
           days: result.draft.days,
+          settings: result.draft.settings,
         });
         Alert.alert('다운로드 완료', `${result.detail.title}이(가) 내 프로그램 목록에 추가되었습니다.`);
       } catch (error) {

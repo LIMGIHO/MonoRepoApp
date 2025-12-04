@@ -64,6 +64,7 @@ export type ProgramDownloadResult = {
     name: string;
     splitCount: number;
     days: ProgramDay[];
+    settings: ProgramSettings;
   };
 };
 

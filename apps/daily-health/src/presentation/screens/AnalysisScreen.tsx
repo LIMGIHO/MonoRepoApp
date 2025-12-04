@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Polyline } from 'react-native-svg';
+import Svg, { Circle, Line, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
 
 import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
+import { EXERCISE_PRESETS } from '../../domain/constants/exerciseCatalog';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
 import SwipeableTabContainer from '../components/SwipeableTabContainer';
 
@@ -55,6 +56,31 @@ type AnalysisMetrics = {
   avgIntensityLabel: string;
   dailyVolumeTrend: ChartPoint[];
   dailyThreeLiftTrend: ChartPoint[];
+  muscleSplit: Record<string, number>;
+  consistency: Record<string, number>; // dateKey -> intensity (0-4)
+};
+
+const MUSCLE_GROUPS = ['가슴', '등', '하체', '어깨', '팔', '코어'] as const;
+const MUSCLE_MAPPING: Record<string, string> = {
+  '대흉근': '가슴', '가슴': '가슴',
+  '광배근': '등', '등': '등',
+  '대퇴사두': '하체', '햄스트링': '하체', '둔근': '하체', '하체': '하체',
+  '삼각근': '어깨', '어깨': '어깨',
+  '이두': '팔', '삼두': '팔', '팔': '팔',
+  '복근': '코어', '코어': '코어',
+};
+
+const getMuscleGroup = (exerciseName: string): string => {
+  // 1. Try to find in presets
+  const preset = EXERCISE_PRESETS.find(p => p.name === exerciseName || exerciseName.includes(p.name));
+  if (preset) {
+    return MUSCLE_MAPPING[preset.primaryMuscle] || '기타';
+  }
+  // 2. Keyword matching
+  for (const [key, group] of Object.entries(MUSCLE_MAPPING)) {
+    if (exerciseName.includes(key)) return group;
+  }
+  return '기타';
 };
 
 const formatKg = (value: number): string => `${Math.round(value * 10) / 10}kg`;
@@ -77,8 +103,8 @@ const computeSessionVolume = (session: WorkoutSessionLog): number =>
   session.exerciseLogs?.reduce((exerciseSum, exercise) => {
     const setVolume =
       exercise.setLogs?.reduce((setSum, set) => {
-        const weight = safeNumber(set.actualWeightKg ?? set.targetWeightKg);
-        const reps = safeNumber(set.actualReps ?? set.targetReps);
+        const weight = safeNumber(set.actualWeightKg);
+        const reps = safeNumber(set.actualReps);
         return setSum + weight * reps;
       }, 0) ?? 0;
     return exerciseSum + setVolume;
@@ -108,6 +134,9 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     deadlift: 0,
   };
   const topLiftsMap = new Map<string, number>();
+  const muscleVolumeMap = new Map<string, number>();
+  const consistencyMap: Record<string, number> = {};
+
   let intensityTotal = 0;
   let intensityCount = 0;
 
@@ -138,8 +167,8 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     session.exerciseLogs?.forEach((exercise) => {
       const bestEstimate =
         exercise.setLogs?.reduce((max, set) => {
-          const reps = safeNumber(set.actualReps ?? set.targetReps);
-          const weight = safeNumber(set.actualWeightKg ?? set.targetWeightKg);
+          const reps = safeNumber(set.actualReps);
+          const weight = safeNumber(set.actualWeightKg);
           if (weight <= 0 || reps <= 0) {
             return max;
           }
@@ -160,7 +189,26 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       if (bestEstimate > (topLiftsMap.get(exercise.name) ?? 0)) {
         topLiftsMap.set(exercise.name, bestEstimate);
       }
+
+      // Muscle Volume
+      const exerciseVolume = exercise.setLogs?.reduce((sum, set) => {
+        return sum + safeNumber(set.actualWeightKg) * safeNumber(set.actualReps);
+      }, 0) ?? 0;
+      const muscle = getMuscleGroup(exercise.name);
+      if (MUSCLE_GROUPS.includes(muscle as any)) {
+        muscleVolumeMap.set(muscle, (muscleVolumeMap.get(muscle) ?? 0) + exerciseVolume);
+      }
     });
+
+    // Consistency (Level 1-4 based on volume)
+    // Simple logic: >0: 1, >5000: 2, >10000: 3, >20000: 4
+    let level = 0;
+    if (volume > 20000) level = 4;
+    else if (volume > 10000) level = 3;
+    else if (volume > 5000) level = 2;
+    else if (volume > 0) level = 1;
+    consistencyMap[dateKey] = Math.max(consistencyMap[dateKey] ?? 0, level);
+
     dailyThreeLift.set(dateKey, {
       squat: Math.max(currentLiftTotals.squat, sessionLiftBest.squat),
       bench: Math.max(currentLiftTotals.bench, sessionLiftBest.bench),
@@ -200,8 +248,8 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     session.exerciseLogs?.forEach((exercise) => {
       const bestEstimate =
         exercise.setLogs?.reduce((max, set) => {
-          const reps = safeNumber(set.actualReps ?? set.targetReps);
-          const weight = safeNumber(set.actualWeightKg ?? set.targetWeightKg);
+          const reps = safeNumber(set.actualReps);
+          const weight = safeNumber(set.actualWeightKg);
           if (weight <= 0 || reps <= 0) {
             return max;
           }
@@ -266,6 +314,8 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     avgIntensityLabel: describeIntensity(intensityCount ? intensityTotal / intensityCount : 0),
     dailyVolumeTrend,
     dailyThreeLiftTrend,
+    muscleSplit: Object.fromEntries(muscleVolumeMap),
+    consistency: consistencyMap,
   };
 };
 
@@ -333,6 +383,164 @@ const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue }) => {
             {label}
           </Text>
         ))}
+      </View>
+    </View>
+  );
+};
+
+const MuscleRadarChart: React.FC<{ data: Record<string, number> }> = ({ data }) => {
+  const size = 200;
+  const center = size / 2;
+  const radius = 70;
+  const maxVal = Math.max(...Object.values(data), 1);
+
+  const points = MUSCLE_GROUPS.map((muscle, i) => {
+    const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+    const value = (data[muscle] ?? 0) / maxVal;
+    const x = center + radius * value * Math.cos(angle);
+    const y = center + radius * value * Math.sin(angle);
+    return `${x},${y}`;
+  }).join(' ');
+
+  const gridPoints = [0.33, 0.66, 1].map(r =>
+    MUSCLE_GROUPS.map((_, i) => {
+      const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+      const x = center + radius * r * Math.cos(angle);
+      const y = center + radius * r * Math.sin(angle);
+      return `${x},${y}`;
+    }).join(' ')
+  );
+
+  return (
+    <View style={styles.chartCard}>
+      <Svg width={size} height={size}>
+        {/* Grid */}
+        {gridPoints.map((pts, i) => (
+          <Polygon key={i} points={pts} stroke="#1F2937" strokeWidth="1" fill="none" />
+        ))}
+        {/* Axes */}
+        {MUSCLE_GROUPS.map((_, i) => {
+          const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+          const x = center + radius * Math.cos(angle);
+          const y = center + radius * Math.sin(angle);
+          return <Line key={i} x1={center} y1={center} x2={x} y2={y} stroke="#1F2937" strokeWidth="1" />;
+        })}
+        {/* Data */}
+        <Polygon points={points} fill="rgba(59, 130, 246, 0.5)" stroke="#3B82F6" strokeWidth="2" />
+        {/* Labels */}
+        {MUSCLE_GROUPS.map((muscle, i) => {
+          const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+          const labelRadius = radius + 20;
+          const x = center + labelRadius * Math.cos(angle);
+          const y = center + labelRadius * Math.sin(angle);
+          return (
+            <SvgText
+              key={i}
+              x={x}
+              y={y + 4}
+              fill="#94A3B8"
+              fontSize="11"
+              fontWeight="bold"
+              textAnchor="middle"
+            >
+              {muscle}
+            </SvgText>
+          );
+        })}
+      </Svg>
+    </View>
+  );
+};
+
+const ConsistencyHeatmap: React.FC<{ data: Record<string, number>; days: number }> = ({ data, days }) => {
+  const blockSize = 12;
+  const gap = 4;
+  const today = new Date();
+  const now = createUtcDate(today.getFullYear(), today.getMonth(), today.getDate());
+  const weeks = Math.ceil(days / 7);
+  const grid = [];
+  const monthLabels = [];
+
+  const dayLabels = ['일', '월', '화', '수', '목', '금', '토'];
+  const showDayLabels = [1, 3, 5]; // Mon, Wed, Fri
+
+  let lastMonth = -1;
+
+  // Generate grid data
+  for (let w = 0; w < weeks; w++) {
+    const weekDate = new Date(now);
+    weekDate.setDate(weekDate.getDate() - ((weeks - 1 - w) * 7));
+    const currentMonth = weekDate.getMonth();
+
+    if (currentMonth !== lastMonth) {
+      monthLabels.push(
+        <SvgText
+          key={`month-${w}`}
+          x={w * (blockSize + gap) + 30}
+          y={10}
+          fill="#94A3B8"
+          fontSize="10"
+        >
+          {weekDate.getMonth() + 1}월
+        </SvgText>
+      );
+      lastMonth = currentMonth;
+    }
+
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(now);
+      date.setDate(date.getDate() - ((weeks - 1 - w) * 7 + (6 - d)));
+      const dateKey = formatDateKey(date);
+      const level = data[dateKey] || 0;
+
+      const colors = ['#1F2937', '#1E3A8A', '#2563EB', '#3B82F6', '#60A5FA'];
+
+      grid.push(
+        <Rect
+          key={dateKey}
+          x={w * (blockSize + gap) + 30}
+          y={d * (blockSize + gap) + 20}
+          width={blockSize}
+          height={blockSize}
+          rx={2}
+          fill={colors[level]}
+        />
+      );
+    }
+  }
+
+  const width = weeks * (blockSize + gap) + 30;
+  const height = 7 * (blockSize + gap) + 20;
+
+  return (
+    <View style={styles.chartCard}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <Svg width={width} height={height}>
+          {/* Month Labels */}
+          {monthLabels}
+
+          {/* Day Labels */}
+          {showDayLabels.map(d => (
+            <SvgText
+              key={`day-${d}`}
+              x={0}
+              y={d * (blockSize + gap) + 20 + blockSize - 2}
+              fill="#94A3B8"
+              fontSize="10"
+            >
+              {dayLabels[d]}
+            </SvgText>
+          ))}
+
+          {grid}
+        </Svg>
+      </ScrollView>
+      <View style={styles.heatmapLegend}>
+        <Text style={styles.legendLabel}>Less</Text>
+        {[0, 1, 2, 3, 4].map(l => (
+          <View key={l} style={[styles.legendBox, { backgroundColor: ['#1F2937', '#1E3A8A', '#2563EB', '#3B82F6', '#60A5FA'][l] }]} />
+        ))}
+        <Text style={styles.legendLabel}>More</Text>
       </View>
     </View>
   );
@@ -409,6 +617,18 @@ export const AnalysisScreen: React.FC = () => {
                     )}
                   </View>
                 </ScrollView>
+              </View>
+
+              {/* <View style={styles.section}>
+                <Text style={styles.sectionTitle}>부위별 밸런스</Text>
+                <MuscleRadarChart data={metrics.muscleSplit} />
+                <Text style={styles.chartHelperText}>최근 수행한 운동의 부위별 비중입니다.</Text>
+              </View> */}
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>운동 일관성</Text>
+                <ConsistencyHeatmap data={metrics.consistency} days={metrics.recentWindowDays} />
+                <Text style={styles.chartHelperText}>색상이 밝을수록 운동 강도가 높았습니다.</Text>
               </View>
 
               <View style={styles.section}>
@@ -593,5 +813,28 @@ const styles = StyleSheet.create({
   placeholderSubtitle: {
     color: '#94A3B8',
     fontSize: 14,
+  },
+  chartCard: {
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: '#0B1220',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  heatmapLegend: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendBox: {
+    width: 10,
+    height: 10,
+    borderRadius: 2,
+  },
+  legendLabel: {
+    color: '#94A3B8',
+    fontSize: 10,
   },
 });

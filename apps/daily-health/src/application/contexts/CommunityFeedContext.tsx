@@ -6,6 +6,26 @@ import type { WorkoutProgram } from '../../domain/entities/program';
 import type { CommunityRepository, CreatePostInput } from '../../infrastructure/community/communityRepository';
 import { createCommunityRepository } from '../../infrastructure/community/mockCommunityRepository';
 import { useAuthContext } from './AuthContext';
+import { sanitizeProgramForShare } from './ProgramSharingContext';
+
+type WorkoutPostPayload = {
+    type: 'workout';
+    title: string;
+    content: string;
+    difficulty: CommunityPost['difficulty'];
+    programId: string;
+    programName: string;
+    program: WorkoutProgram;
+};
+
+type QuestionPostPayload = {
+    type: 'question';
+    title: string;
+    content: string;
+    difficulty?: CommunityPost['difficulty'];
+};
+
+export type CreatePostPayload = WorkoutPostPayload | QuestionPostPayload;
 
 type CommunityFeedContextValue = {
     posts: CommunityPost[];
@@ -13,7 +33,9 @@ type CommunityFeedContextValue = {
     refreshing: boolean;
     loadMore: () => Promise<void>;
     refresh: () => Promise<void>;
-    createPost: (payload: { content: string; programId?: string; programName?: string; program?: WorkoutProgram }) => Promise<void>;
+    createPost: (payload: CreatePostPayload) => Promise<void>;
+    incrementDownloads: (postId: string) => Promise<void>;
+    likePost: (postId: string) => Promise<void>;
 };
 
 const CommunityFeedContext = createContext<CommunityFeedContextValue | undefined>(undefined);
@@ -71,33 +93,34 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     }, [loading, posts, refreshing, repository]);
 
     const createPost = useCallback(
-        async ({
-            content,
-            programId,
-            programName,
-            program,
-        }: {
-            content: string;
-            programId?: string;
-            programName?: string;
-            program?: WorkoutProgram;
-        }) => {
+        async (payload: CreatePostPayload) => {
             if (!user) {
                 Alert.alert('로그인이 필요합니다', '게시글을 작성하려면 로그인해주세요.');
                 throw new Error('not-authenticated');
             }
             try {
-                const newPost = await repository.createPost({
-                    author: {
-                        id: user.id,
-                        name: user.name ?? '사용자',
-                        avatarUrl: user.avatar ?? undefined,
-                    },
-                    content,
-                    programId,
-                    programName,
-                    program,
-                });
+                const baseInput: CreatePostInput =
+                    payload.type === 'workout'
+                        ? {
+                            ...payload,
+                            difficulty: payload.difficulty ?? 'beginner',
+                            program: payload.program ? sanitizeProgramForShare(payload.program) : undefined,
+                            author: {
+                                id: user.id,
+                                name: user.name ?? '사용자',
+                                avatarUrl: user.avatar ?? undefined,
+                            },
+                        }
+                        : {
+                            ...payload,
+                            difficulty: payload.difficulty ?? 'beginner',
+                            author: {
+                                id: user.id,
+                                name: user.name ?? '사용자',
+                                avatarUrl: user.avatar ?? undefined,
+                            },
+                        };
+                const newPost = await repository.createPost(baseInput);
                 setPosts((prev) => [newPost, ...prev]);
             } catch (error) {
                 console.error(error);
@@ -105,6 +128,28 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             }
         },
         [repository, user]
+    );
+
+    const incrementDownloads = useCallback(
+        async (postId: string) => {
+            setPosts((prev) =>
+                prev.map((post) => (post.id === postId ? { ...post, downloads: (post.downloads ?? 0) + 1 } : post))
+            );
+            await repository.incrementDownloads(postId).catch(console.error);
+        },
+        [repository]
+    );
+
+    const likePost = useCallback(
+        async (postId: string) => {
+            setPosts((prev) =>
+                prev.map((post) => (post.id === postId ? { ...post, likes: (post.likes ?? 0) + 1 } : post))
+            );
+            if (repository.likePost) {
+                await repository.likePost(postId).catch(console.error);
+            }
+        },
+        [repository]
     );
 
     const value = useMemo(
@@ -115,8 +160,10 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             loadMore,
             refresh,
             createPost,
+            incrementDownloads,
+            likePost,
         }),
-        [createPost, loadMore, loading, posts, refresh, refreshing]
+        [createPost, incrementDownloads, likePost, loadMore, loading, posts, refresh, refreshing]
     );
 
     return <CommunityFeedContext.Provider value={value}>{children}</CommunityFeedContext.Provider>;

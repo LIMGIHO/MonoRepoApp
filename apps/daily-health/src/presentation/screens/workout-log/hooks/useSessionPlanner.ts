@@ -86,6 +86,14 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
     return anySession;
   }, [selectedDateState, sessions]);
 
+  // If 선택한 날짜에 존재하는 세션의 프로그램이 현재 선택과 다르면 프로그램을 맞춰준다.
+  useEffect(() => {
+    if (sessionForSelectedDate && sessionForSelectedDate.programId !== selectedProgramId) {
+      setSelectedProgramId(sessionForSelectedDate.programId);
+      setSelectedDayIdState(sessionForSelectedDate.dayId);
+    }
+  }, [sessionForSelectedDate, selectedProgramId]);
+
   const todaySessions = useMemo(
     () => sessionsForProgram.filter((session) => session.date === todayKey),
     [sessionsForProgram, todayKey]

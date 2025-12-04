@@ -6,13 +6,19 @@ export type CommunityPostAuthor = {
     avatarUrl?: string;
 };
 
+export type CommunityPostType = 'workout' | 'question';
+
 export type CommunityPost = {
     id: string;
+    type: CommunityPostType;
+    title: string;
+    difficulty?: 'beginner' | 'intermediate' | 'advanced';
     author: CommunityPostAuthor;
     content: string;
     createdAt: number;
     likes: number;
     commentCount: number;
+    downloads?: number;
     images?: string[];
     workoutSessionId?: string;
     programId?: string;

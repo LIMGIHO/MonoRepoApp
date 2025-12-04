@@ -176,9 +176,16 @@ const cloneSettings = (settings: ProgramSettings): ProgramSettings => ({
   equipment: {
     barbellWeight: settings.equipment.barbellWeight,
     availablePlates: [...settings.equipment.availablePlates],
+    minPlateWeight: settings.equipment.minPlateWeight,
   },
   autoProgressionEnabled: settings.autoProgressionEnabled,
 });
+
+const roundToStep = (value: number, step: number): number => {
+  if (step <= 0) return value;
+  const factor = Math.max(1, Math.round(1 / step));
+  return Math.round(value * factor) / factor;
+};
 
 const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
   if (from === to || from < 0 || from >= items.length || to < 0 || to >= items.length) {
@@ -217,6 +224,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const [customExerciseName, setCustomExerciseName] = useState('');
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({});
+  const [barbellPresetOpen, setBarbellPresetOpen] = useState(false);
+  const [minPlatePresetOpen, setMinPlatePresetOpen] = useState(false);
   const [repInputTarget, setRepInputTarget] = useState<{
     dayId: string;
     exerciseId: string;
@@ -393,7 +402,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     (
       dayId: string,
       exerciseId: string,
-      field: keyof Pick<ProgramExercise, 'sets' | 'reps' | 'restSeconds' | 'weightKg' | 'autoIncrementKg'>,
+      field: keyof Pick<ProgramExercise, 'sets' | 'reps' | 'restSeconds' | 'weightKg' | 'autoIncrementKg' | 'autoIncrementSeconds'>,
       value: number
     ) => {
       updateDay(dayId, (day) => ({
@@ -1214,6 +1223,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               helperText={`약 ${formatRestDuration(exercise.restSeconds)}`}
                               orientation="vertical"
                               size="compact"
+                              editable
                               onChange={(value) =>
                                 handleAdjustExercise(
                                   selectedDay.id,
@@ -1224,21 +1234,42 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               }
                             />
                           </View>
-                          {metricType === 'weight' ? (
+                          <View style={styles.stepperWrapper}>
+                            <NumericStepper
+                              label="무게(kg)"
+                              value={exercise.weightKg}
+                              min={0}
+                              step={settings.equipment.minPlateWeight ?? 0.5}
+                              orientation="vertical"
+                              size="compact"
+                              editable
+                              onChange={(value) => {
+                                const step = settings.equipment.minPlateWeight ?? 0.5;
+                                handleAdjustExercise(
+                                  selectedDay.id,
+                                  exercise.id,
+                                  'weightKg',
+                                  Math.max(0, roundToStep(value, step))
+                                );
+                              }}
+                            />
+                          </View>
+                          {metricType === 'time' ? (
                             <View style={styles.stepperWrapper}>
                               <NumericStepper
-                                label="무게(kg)"
-                                value={exercise.weightKg}
+                                label="증가 시간(초)"
+                                value={exercise.autoIncrementSeconds ?? 0}
                                 min={0}
-                                step={2.5}
+                                step={1}
                                 orientation="vertical"
                                 size="compact"
+                                editable
                                 onChange={(value) =>
                                   handleAdjustExercise(
                                     selectedDay.id,
                                     exercise.id,
-                                    'weightKg',
-                                    Math.max(0, Math.round(value * 2) / 2)
+                                    'autoIncrementSeconds',
+                                    Math.max(0, Math.round(value))
                                   )
                                 }
                               />
@@ -1253,6 +1284,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                                 step={metricType === 'reps' ? 1 : 0.5}
                                 orientation="vertical"
                                 size="compact"
+                                editable
                                 onChange={(value) =>
                                   handleAdjustExercise(
                                     selectedDay.id,
@@ -1295,48 +1327,110 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <View style={styles.settingsCard}>
           <Text style={styles.sectionTitle}>장비 설정</Text>
-          <NumericStepper
-            label="바벨 무게(kg)"
-            value={settings.equipment.barbellWeight}
-            min={0}
-            step={0.5}
-            orientation="vertical"
-            size="compact"
-            onChange={(value) =>
-              updateSettings((prev) => ({
-                ...prev,
-                equipment: {
-                  ...prev.equipment,
-                  barbellWeight: Math.max(0, Math.round(value * 2) / 2), // 0.5 단위 반올림
-                },
-              }))
-            }
-          />
-          <View style={styles.barbellPresetRow}>
-            {[20, 15.5, 10, 7.5].map((preset) => (
+          <View style={styles.equipmentRow}>
+            <NumericStepper
+              label="바벨 무게(kg)"
+              value={settings.equipment.barbellWeight}
+              min={0}
+              step={settings.equipment.minPlateWeight ?? 0.5}
+              orientation="vertical"
+              size="compact"
+              editable
+              onChange={(value) =>
+                updateSettings((prev) => ({
+                  ...prev,
+                  equipment: {
+                    ...prev.equipment,
+                    barbellWeight: Math.max(0, roundToStep(value, prev.equipment.minPlateWeight ?? 0.5)),
+                  },
+                }))
+              }
+            />
+            <NumericStepper
+              label="최소 원판 무게(kg)"
+              value={settings.equipment.minPlateWeight ?? 0.5}
+              min={0.25}
+              step={0.25}
+              orientation="vertical"
+              size="compact"
+              editable
+              onChange={(value) => {
+                const rounded = Math.max(0.25, Math.round(value * 100) / 100);
+                updateSettings((prev) => ({
+                  ...prev,
+                  equipment: {
+                    ...prev.equipment,
+                    minPlateWeight: rounded,
+                    // 바벨/무게 입력도 함께 스냅
+                    barbellWeight: roundToStep(prev.equipment.barbellWeight, rounded),
+                  },
+                }));
+              }}
+            />
+          </View>
+          <View style={styles.presetDropdownRow}>
+            <View style={{ flex: 1 }}>
               <Pressable
-                key={preset}
-                style={[
-                  styles.barbellPresetButton,
-                  settings.equipment.barbellWeight === preset && styles.barbellPresetButtonActive,
-                ]}
-                onPress={() =>
-                  updateSettings((prev) => ({
-                    ...prev,
-                    equipment: { ...prev.equipment, barbellWeight: preset },
-                  }))
-                }
+                style={styles.presetDropdown}
+                onPress={() => {
+                  setBarbellPresetOpen((prev) => !prev);
+                  setMinPlatePresetOpen(false);
+                }}
               >
-                <Text
-                  style={[
-                    styles.barbellPresetText,
-                    settings.equipment.barbellWeight === preset && styles.barbellPresetTextActive,
-                  ]}
-                >
-                  {preset}kg
-                </Text>
+                <Text style={styles.presetDropdownLabel}>바벨 무게 프리셋</Text>
+                <Text style={styles.presetDropdownValue}>{settings.equipment.barbellWeight}kg ▾</Text>
               </Pressable>
-            ))}
+              {barbellPresetOpen ? (
+                <View style={styles.presetMenu}>
+                  {[20, 15.5, 10, 7.5].map((preset) => (
+                    <Pressable
+                      key={preset}
+                      style={styles.presetMenuItem}
+                      onPress={() => {
+                        updateSettings((prev) => ({
+                          ...prev,
+                          equipment: { ...prev.equipment, barbellWeight: preset },
+                        }));
+                        setBarbellPresetOpen(false);
+                      }}
+                    >
+                      <Text style={styles.presetMenuItemText}>{preset}kg</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Pressable
+                style={styles.presetDropdown}
+                onPress={() => {
+                  setMinPlatePresetOpen((prev) => !prev);
+                  setBarbellPresetOpen(false);
+                }}
+              >
+                <Text style={styles.presetDropdownLabel}>최소 원판 프리셋</Text>
+                <Text style={styles.presetDropdownValue}>{settings.equipment.minPlateWeight ?? 0.5}kg ▾</Text>
+              </Pressable>
+              {minPlatePresetOpen ? (
+                <View style={styles.presetMenu}>
+                  {[0.25, 0.5, 1, 1.25, 2.5].map((preset) => (
+                    <Pressable
+                      key={preset}
+                      style={styles.presetMenuItem}
+                      onPress={() => {
+                        updateSettings((prev) => ({
+                          ...prev,
+                          equipment: { ...prev.equipment, minPlateWeight: preset },
+                        }));
+                        setMinPlatePresetOpen(false);
+                      }}
+                    >
+                      <Text style={styles.presetMenuItemText}>{preset}kg</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
           </View>
           <Text style={styles.helperText}>
             원판 계산기에 사용될 바벨의 무게를 설정합니다.
@@ -1432,16 +1526,20 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
           </Text>
         </View>
 
+        {existingProgram ? (
+          <View style={styles.dangerCard}>
+            <Text style={styles.dangerTitle}>프로그램 삭제</Text>
+            <Text style={styles.helperText}>실수로 누르지 않도록 별도 영역으로 이동했습니다.</Text>
+            <Pressable style={styles.dangerButton} onPress={handleDeleteProgram}>
+              <Text style={styles.dangerButtonText}>프로그램 완전히 삭제하기</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
       </ScrollView>
 
       <View style={styles.actionBar}>
-        {existingProgram ? (
-          <Pressable style={styles.secondaryButton} onPress={handleDeleteProgram}>
-            <Text style={styles.secondaryButtonText}>프로그램 삭제</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.actionSpacer} />
-        )}
+        <View style={styles.actionSpacer} />
         <Pressable style={styles.primaryButton} onPress={handleSaveProgram}>
           <Text style={styles.primaryButtonText}>
             {existingProgram ? '프로그램 업데이트' : '프로그램 저장'}
@@ -1641,11 +1739,44 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
   },
+  dangerCard: {
+    backgroundColor: '#1F2937',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#B91C1C44',
+    marginTop: 12,
+  },
+  dangerTitle: {
+    color: '#FCA5A5',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  dangerButton: {
+    marginTop: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DC2626',
+    backgroundColor: '#7F1D1D',
+    alignItems: 'center',
+  },
+  dangerButtonText: {
+    color: '#FEE2E2',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   barbellPresetRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 10,
+  },
+  equipmentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
   barbellPresetButton: {
     paddingHorizontal: 10,
@@ -1666,6 +1797,47 @@ const styles = StyleSheet.create({
   },
   barbellPresetTextActive: {
     color: '#BFDBFE',
+  },
+  presetDropdownRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 10,
+  },
+  presetDropdown: {
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0B1220',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  presetDropdownLabel: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  presetDropdownValue: {
+    color: '#E5E7EB',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  presetMenu: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0B1220',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  presetMenuItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#111827',
+  },
+  presetMenuItemText: {
+    color: '#E5E7EB',
+    fontSize: 14,
   },
   textInput: {
     backgroundColor: '#0E1B33',

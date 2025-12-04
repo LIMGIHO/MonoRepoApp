@@ -3,12 +3,14 @@ import { Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 
-import { useProgramContext } from '../../../application/contexts/ProgramContext';
+import type { CommunityPost } from '../../../domain/entities/community';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { communityStyles as styles } from './communityStyles';
-import { CommunityFeedProvider } from '../../../application/contexts/CommunityFeedContext';
+import { CommunityFeedProvider, useCommunityFeedContext } from '../../../application/contexts/CommunityFeedContext';
 import { CommunityFeed } from './components/CommunityFeed';
 import { CreatePostModal } from './components/CreatePostModal';
+import { CommunityPostDetail } from './components/CommunityPostDetail';
+import { useProgramContext } from '../../../application/contexts/ProgramContext';
 
 export const CommunityScreen: React.FC = () => {
   return (
@@ -19,7 +21,8 @@ export const CommunityScreen: React.FC = () => {
 };
 
 const CommunityScreenContent: React.FC = () => {
-  const { programs } = useProgramContext();
+  const { incrementDownloads, likePost, posts } = useCommunityFeedContext();
+  const { programs, createProgram } = useProgramContext();
   const navigation = useNavigation();
   const resolveTabNavigation = (nav: any) => {
     let cursor = nav;
@@ -35,6 +38,9 @@ const CommunityScreenContent: React.FC = () => {
   const tabNavigation = resolveTabNavigation(navigation as any);
   const [createPostVisible, setCreatePostVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<CommunityPost['type']>('workout');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
 
   const programOptions = useMemo(
     () =>
@@ -59,9 +65,54 @@ const CommunityScreenContent: React.FC = () => {
               autoCorrect={false}
               autoCapitalize="none"
             />
+            <View style={styles.filterRow}>
+              {([
+                { label: '운동 게시', value: 'workout' },
+                { label: '질문/요청', value: 'question' },
+              ] as { label: string; value: CommunityPost['type'] }[]).map((option) => {
+                const active = selectedCategory === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                    onPress={() => setSelectedCategory(option.value)}
+                  >
+                    <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.filterRow}>
+              {[
+                { label: '전체 난이도', value: 'all' },
+                { label: '초급', value: 'beginner' },
+                { label: '중급', value: 'intermediate' },
+                { label: '고급', value: 'advanced' },
+              ].map((option) => {
+                const active = difficultyFilter === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                    onPress={() => setDifficultyFilter(option.value as any)}
+                  >
+                    <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
-          <CommunityFeed searchQuery={searchQuery} />
+          <CommunityFeed
+            searchQuery={searchQuery}
+            category={selectedCategory}
+            difficulty={difficultyFilter}
+            onSelectPost={(id) => setSelectedPostId(id)}
+          />
 
           <View style={styles.fabContainer}>
             <Pressable
@@ -86,10 +137,28 @@ const CommunityScreenContent: React.FC = () => {
                   programOptions={programOptions}
                   onClose={() => setCreatePostVisible(false)}
                   onSuccess={() => setCreatePostVisible(false)}
+                  initialType={selectedCategory}
                 />
               </View>
             </View>
           </Modal>
+
+          {selectedPostId ? (
+            <CommunityPostDetail
+              visible={Boolean(posts.some((p) => p.id === selectedPostId))}
+              post={posts.find((p) => p.id === selectedPostId)!}
+              onClose={() => setSelectedPostId(null)}
+              onImport={async (postId) => {
+                const post = posts.find((p) => p.id === postId);
+                if (!post || !post.program) return;
+                if (programs.some((p) => p.name === post.programName)) return;
+                createProgram(post.program);
+                await incrementDownloads(postId);
+              }}
+              onLike={likePost}
+              importDisabled={programs.some((p) => p.name === posts.find((p) => p.id === selectedPostId)?.programName)}
+            />
+          ) : null}
 
         </View>
       </SafeAreaView>

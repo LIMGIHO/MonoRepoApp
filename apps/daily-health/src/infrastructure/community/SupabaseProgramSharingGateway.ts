@@ -129,6 +129,7 @@ export class SupabaseProgramSharingGateway implements ProgramSharingGateway {
                 name: programData.name,
                 splitCount: programData.splitCount,
                 days: programData.days,
+                settings: programData.settings,
             },
         };
     }

@@ -35,6 +35,7 @@ export type ProgramExercise = {
   offlineNotes?: string | null;
   referenceResources: ExerciseReference[];
   autoIncrementKg?: number;
+  autoIncrementSeconds?: number;
   metricType?: ExerciseMetricType;
 };
 
@@ -66,6 +67,7 @@ export type ProgramOneHandSettings = {
 export type ProgramEquipmentSettings = {
   barbellWeight: number;
   availablePlates: number[];
+  minPlateWeight?: number;
 };
 
 export type ProgramSettings = {

@@ -63,7 +63,7 @@
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0,
+          "autoIncrementKg": 1,
           "imageKey": "dips"
         },
         {
@@ -82,7 +82,7 @@
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0,
+          "autoIncrementKg": 1,
           "imageKey": "close-grip-bench-press"
         },
         {
@@ -118,7 +118,7 @@
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0,
+          "autoIncrementKg": 1,
           "imageKey": "side-lateral-raise"
         }
       ]
@@ -166,7 +166,7 @@
           "notes": "광배근과 상완근을 강화하는 체중 운동",
           "offlineNotes": null,
           "referenceResources": [],
-          "autoIncrementKg": 0,
+          "autoIncrementKg": 1,
           "imageKey": "pull-up"
         },
         {
@@ -204,6 +204,7 @@
           "offlineNotes": null,
           "referenceResources": [],
           "autoIncrementKg": 0,
+          "autoIncrementSeconds": 1,
           "imageKey": "plank"
         },
         {
@@ -220,7 +221,7 @@
           "notes": null,
           "offlineNotes": "",
           "referenceResources": [],
-          "autoIncrementKg": 0,
+          "autoIncrementKg": 1,
           "imageKey": "default"
         }
       ]
@@ -309,6 +310,17 @@
     "oneHand": {
       "enabled": true,
       "primaryHand": "right"
+    },
+    "equipment": {
+      "barbellWeight": 20,
+      "availablePlates": [
+        20,
+        10,
+        5,
+        2.5,
+        1.25
+      ],
+      "minPlateWeight": 0.5
     },
     "autoProgressionEnabled": true
   },
