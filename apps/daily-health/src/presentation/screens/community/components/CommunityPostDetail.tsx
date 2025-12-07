@@ -3,6 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 
 import type { CommunityPost } from '../../../../domain/entities/community';
 import { useProgramContext } from '../../../../application/contexts/ProgramContext';
+import { Ionicons } from '@expo/vector-icons';
 
 type Props = {
   post: CommunityPost;
@@ -15,7 +16,12 @@ type Props = {
 
 export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, onImport, onLike, importDisabled }) => {
   const { programs } = useProgramContext();
-  const alreadyHaveProgram = programs.some((p) => p.name === post.programName);
+  const alreadyHaveProgram = programs.some(
+    (p) =>
+      (post.programName && p.name.trim() === post.programName.trim()) ||
+      (post.program && p.name.trim() === post.program.name.trim()) ||
+      (post.program && p.id === post.program.id)
+  );
   const typeLabel = post.type === 'workout' ? '운동 게시' : '질문/요청';
   const difficultyLabel =
     post.difficulty === 'advanced' ? '고급' : post.difficulty === 'intermediate' ? '중급' : '초급';
@@ -75,7 +81,12 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
               <Text style={styles.actionText}>닫기</Text>
             </Pressable>
             <Pressable style={[styles.actionButton, styles.secondary]} onPress={() => onLike(post.id)}>
-              <Text style={styles.actionText}>좋아요</Text>
+              <Ionicons
+                name={post.isLikedByCurrentUser ? "heart" : "heart-outline"}
+                size={16}
+                color={post.isLikedByCurrentUser ? "#EF4444" : "#F8FAFC"}
+              />
+              <Text style={[styles.actionText, post.isLikedByCurrentUser && { color: "#EF4444" }]}>좋아요</Text>
             </Pressable>
             {post.type === 'workout' ? (
               <Pressable
@@ -186,6 +197,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     backgroundColor: '#2563EB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   secondary: {
     backgroundColor: '#1F2937',

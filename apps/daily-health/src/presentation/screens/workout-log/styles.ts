@@ -515,7 +515,7 @@ export const styles = StyleSheet.create({
   },
   setCircleReps: {
     color: '#F9FAFB',
-    fontSize: 18,
+    fontSize: 15, // 시간형 세트 3자리 표기 대비 작은 글꼴
     fontWeight: '800',
   },
   setCircleRepsFailed: {

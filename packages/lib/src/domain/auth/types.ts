@@ -26,6 +26,7 @@ export type GoogleAuthUser = {
 
 export type GoogleAuthTokens = {
   accessToken: string;
+  idToken?: string | null;
   refreshToken?: string | null;
   accessTokenExpiresAt?: number | null;
 };

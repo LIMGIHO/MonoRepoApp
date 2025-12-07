@@ -111,9 +111,12 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
     [sessionsForProgram]
   );
   const pendingPastSession = useMemo(() => {
+    // Find an in-progress session before the currently selected date.
+    // Previously this compared with todayKey, which caused a prompt even when starting a past-dated session.
+    const cutoffDate = selectedDateState ?? todayKey;
     const candidate =
       sessionsForProgram.find(
-        (session) => session.status === 'in-progress' && session.date !== todayKey && session.date < todayKey
+        (session) => session.status === 'in-progress' && session.date !== cutoffDate && session.date < cutoffDate
       ) ?? null;
     if (!candidate) {
       return null;
@@ -129,7 +132,7 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
       return null;
     }
     return candidate;
-  }, [latestCompletedSession, sessionsForProgram, todayKey]);
+  }, [latestCompletedSession, selectedDateState, sessionsForProgram, todayKey]);
 
   const latestSessionOnOrBeforeDate = useMemo(() => {
     const candidates = sessionsForProgram

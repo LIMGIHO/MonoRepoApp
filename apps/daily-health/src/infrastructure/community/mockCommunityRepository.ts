@@ -122,10 +122,23 @@ export class MockCommunityRepository implements CommunityRepository {
         );
     }
 
-    async likePost(postId: string): Promise<void> {
-        this.posts = this.posts.map((post) =>
-            post.id === postId ? { ...post, likes: (post.likes ?? 0) + 1 } : post
-        );
+    async likePost(postId: string, userId: string): Promise<boolean> {
+        let isLiked = false;
+        this.posts = this.posts.map((post) => {
+            if (post.id === postId) {
+                // Mock toggle behavior: always increment for simplicity in mock, 
+                // or if we needed real toggle we'd need a separate map.
+                // Let's assume it's a LIKE action for mock.
+                isLiked = true;
+                return { ...post, likes: (post.likes ?? 0) + 1 };
+            }
+            return post;
+        });
+        return Promise.resolve(isLiked);
+    }
+
+    async getLikedPostIds(userId: string): Promise<string[]> {
+        return Promise.resolve([]);
     }
 }
 

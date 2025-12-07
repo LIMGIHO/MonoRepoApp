@@ -109,26 +109,26 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
                 </Pressable>
               </View>
             </View>
-            <View style={styles.setModalMetric}>
-              <Text style={styles.setModalMetricLabel}>반복 (회)</Text>
-              <View style={styles.setModalControls}>
-                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(-1)}>
-                  <Text style={styles.setModalButtonText}>-</Text>
-                </Pressable>
-                <TextInput
-                  style={styles.setModalValueInput}
-                  keyboardType="number-pad"
-                  value={repsInput}
-                  selectTextOnFocus
-                  onChangeText={setRepsInput}
-                  onSubmitEditing={handleCommitReps}
-                  onBlur={handleCommitReps}
-                />
-                <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(1)}>
-                  <Text style={styles.setModalButtonText}>+</Text>
-                </Pressable>
-              </View>
-            </View>
+      <View style={styles.setModalMetric}>
+        <Text style={styles.setModalMetricLabel}>반복 / 시간 (초)</Text>
+        <View style={styles.setModalControls}>
+          <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(-1)}>
+            <Text style={styles.setModalButtonText}>-</Text>
+          </Pressable>
+          <TextInput
+            style={styles.setModalValueInput}
+            keyboardType="number-pad"
+            value={repsInput}
+            selectTextOnFocus
+            onChangeText={setRepsInput}
+            onSubmitEditing={handleCommitReps}
+            onBlur={handleCommitReps}
+          />
+          <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(1)}>
+            <Text style={styles.setModalButtonText}>+</Text>
+          </Pressable>
+        </View>
+      </View>
           </View>
           <View style={styles.setModalActionRow}>
             <Pressable style={[styles.setModalActionButton, styles.setModalResetButton]} onPress={onReset}>

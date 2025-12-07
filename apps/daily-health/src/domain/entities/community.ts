@@ -24,4 +24,5 @@ export type CommunityPost = {
     programId?: string;
     programName?: string;
     program?: WorkoutProgram;
+    isLikedByCurrentUser?: boolean;
 };

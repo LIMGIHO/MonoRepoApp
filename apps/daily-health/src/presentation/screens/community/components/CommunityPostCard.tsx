@@ -3,12 +3,14 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CommunityPost } from '../../../../domain/entities/community';
 import { useProgramContext } from '../../../../application/contexts/ProgramContext';
+import { useCommunityFeedContext } from '../../../../application/contexts/CommunityFeedContext';
+import { Ionicons } from '@expo/vector-icons';
 
 const formatDisplayDate = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
+    const year = date.getFullYear();
+    const month = `${date.getMonth() + 1}`.padStart(2, '0');
+    const day = `${date.getDate()}`.padStart(2, '0');
+    return `${year}-${month}-${day}`;
 };
 
 type Props = {
@@ -19,6 +21,7 @@ type Props = {
 
 export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions }) => {
     const { createProgram } = useProgramContext();
+    const { likePost } = useCommunityFeedContext();
     const typeLabel = post.type === 'workout' ? '운동 게시' : '질문/요청';
     const difficultyLabel =
         post.difficulty === 'advanced' ? '고급' : post.difficulty === 'intermediate' ? '중급' : '초급';
@@ -83,7 +86,20 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
                             <Text style={styles.programDownload}>가져오기</Text>
                         </Pressable>
                     ) : null}
-                    <Text style={styles.footerText}>좋아요 {post.likes}</Text>
+                    <Pressable
+                        style={styles.likeButton}
+                        onPress={() => likePost(post.id)}
+                        hitSlop={8}
+                    >
+                        <Ionicons
+                            name={post.isLikedByCurrentUser ? "heart" : "heart-outline"}
+                            size={18}
+                            color={post.isLikedByCurrentUser ? "#EF4444" : "#9CA3AF"}
+                        />
+                        <Text style={[styles.footerText, post.isLikedByCurrentUser && styles.likedText]}>
+                            {post.likes}
+                        </Text>
+                    </Pressable>
                     <Text style={styles.footerText}>댓글 {post.commentCount}</Text>
                 </View>
             )}
@@ -224,6 +240,15 @@ const styles = StyleSheet.create({
     difficultyBadgeText: {
         color: '#E5E7EB',
         fontSize: 12,
+        fontWeight: '600',
+    },
+    likeButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    likedText: {
+        color: '#EF4444',
         fontWeight: '600',
     },
 });

@@ -11,6 +11,7 @@ import {
     startAfter,
     updateDoc,
     increment,
+    runTransaction,
 } from 'firebase/firestore';
 
 import type { CommunityPost } from '../../domain/entities/community';
@@ -140,7 +141,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         await updateDoc(doc(collectionRef, parsed.docId), { downloads: increment(1) }).catch(() => { });
     }
 
-    async likePost(postId: string): Promise<void> {
+    async likePost(postId: string, userId: string): Promise<boolean> {
         const parsed = this.parseId(postId);
         const collectionRef =
             parsed.type === 'workout'
@@ -148,7 +149,42 @@ export class FirebaseCommunityRepository implements CommunityRepository {
                 : parsed.type === 'question'
                     ? this.postsQuestionRef
                     : this.legacyPostsRef;
-        await updateDoc(doc(collectionRef, parsed.docId), { likes: increment(1) }).catch(() => { });
+        const postRef = doc(collectionRef, parsed.docId);
+        const userLikeRef = doc(this.firestore, 'users', userId, 'liked_posts', postId);
+
+        let isLiked = false;
+
+        try {
+            await runTransaction(this.firestore, async (transaction) => {
+                const likeDoc = await transaction.get(userLikeRef);
+                if (likeDoc.exists()) {
+                    // Unlike
+                    transaction.delete(userLikeRef);
+                    transaction.update(postRef, { likes: increment(-1) });
+                    isLiked = false;
+                } else {
+                    // Like
+                    transaction.set(userLikeRef, {
+                        likedAt: serverTimestamp(),
+                        postType: parsed.type,
+                        realPostId: parsed.docId
+                    });
+                    transaction.update(postRef, { likes: increment(1) });
+                    isLiked = true;
+                }
+            });
+        } catch (e) {
+            console.error('Like transaction failed', e);
+            throw e;
+        }
+
+        return isLiked;
+    }
+
+    async getLikedPostIds(userId: string): Promise<string[]> {
+        const userLikesRef = collection(this.firestore, 'users', userId, 'liked_posts');
+        const snapshot = await getDocs(userLikesRef);
+        return snapshot.docs.map((doc) => doc.id);
     }
 
     private toMillis(value: any) {

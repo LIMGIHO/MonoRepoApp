@@ -84,6 +84,7 @@ export type WorkoutProgram = {
   splitCount: number;
   days: ProgramDay[];
   settings: ProgramSettings;
+  isDefault?: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -94,6 +95,7 @@ export type ProgramDraft = {
   splitCount: number;
   days: ProgramDay[];
   settings?: ProgramSettings;
+  isDefault?: boolean;
 };
 
-export type ProgramSummary = Pick<WorkoutProgram, 'id' | 'name' | 'splitCount' | 'updatedAt'>;
+export type ProgramSummary = Pick<WorkoutProgram, 'id' | 'name' | 'splitCount' | 'updatedAt' | 'isDefault'>;

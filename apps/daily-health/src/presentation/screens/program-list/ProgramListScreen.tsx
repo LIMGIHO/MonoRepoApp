@@ -1,10 +1,11 @@
-import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FontAwesome5 } from '@expo/vector-icons';
 
 import { useAuthContext } from '../../../application/contexts/AuthContext';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
@@ -59,11 +60,72 @@ export const ProgramListScreen: React.FC = () => {
   const { user, signOut } = useAuthContext();
   const [logPickerVisible, setLogPickerVisible] = useState(false);
   const isGuest = __DEV__ ? false : user?.provider === 'guest';
+  const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
+
+  // Premium status
+  const [isPremium, setIsPremium] = useState(false);
+  const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
+  const [loadingPremium, setLoadingPremium] = useState(true);
+
+  // Load premium status
+  useEffect(() => {
+    loadPremiumStatus();
+  }, []);
+
+  useEffect(() => {
+    setDisplayName(user?.name ?? null);
+  }, [user?.name]);
+
+  const loadPremiumStatus = async () => {
+    try {
+      const { supabase } = await import('../../../infrastructure/supabase/supabase');
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        setLoadingPremium(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('is_premium, premium_until, data')
+        .eq('user_id', session.user.id)
+        .single();
+
+      if (!error && data) {
+        const profileData = data as any;
+        setIsPremium(profileData.is_premium || false);
+        if (profileData.premium_until) {
+          setPremiumUntil(new Date(profileData.premium_until));
+        }
+        const remoteNickname = profileData?.data?.nickname;
+        if (remoteNickname) {
+          setDisplayName(remoteNickname);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load premium status:', e);
+    } finally {
+      setLoadingPremium(false);
+    }
+  };
+
+  const isActivePremium = useMemo(() => {
+    return isPremium || (premiumUntil && premiumUntil > new Date());
+  }, [isPremium, premiumUntil]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <HeroHeaderLogout onPress={signOut} />
+        <View style={styles.headerActions}>
+          <Pressable
+            style={styles.headerIconButton}
+            onPress={() => navigation.navigate('ProfileSettings')}
+            hitSlop={8}
+          >
+            <FontAwesome5 name="cog" size={16} color="#E2E8F0" />
+          </Pressable>
+          <HeroHeaderLogout onPress={signOut} />
+        </View>
       ),
     });
   }, [navigation, signOut]);
@@ -384,8 +446,16 @@ export const ProgramListScreen: React.FC = () => {
   return (
     <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
       <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+        {/* Premium Status Banner */}
+        {!loadingPremium && isActivePremium && (
+          <View style={styles.premiumBanner}>
+            <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
+            <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
+          </View>
+        )}
+
         <HeroCard
-          userName={user?.name}
+          userName={displayName}
           recentWorkoutName={recentWorkoutName}
           recentDayDescriptor={recentDayDescriptor}
           recentDateLabel={recentDateLabel}
@@ -434,6 +504,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#050607',
     paddingHorizontal: 20,
   },
+  premiumBanner: {
+    backgroundColor: '#1A1F2E',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FFD700',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  premiumBannerText: {
+    color: '#FFD700',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  premiumBannerSubtext: {
+    color: '#9CA3AF',
+    fontSize: 12,
+  },
   headerLogoutButton: {
     marginRight: 12,
     paddingHorizontal: 12,
@@ -447,5 +538,20 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontSize: 13,
     fontWeight: '600',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#0F172A',
   },
 });

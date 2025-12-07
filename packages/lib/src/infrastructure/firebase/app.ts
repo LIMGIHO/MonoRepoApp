@@ -1,24 +1,33 @@
-import { getApps, initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
-
-const firebaseConfig = {
-  apiKey: 'AIzaSyDoCIRSVL7r4mvW9TgcKgv9Y-RgI1btilo',
-  authDomain: 'merblfilter.firebaseapp.com',
-  projectId: 'merblfilter',
-  appId: '1:293351787524:android:4eee7c2aecc543fc663951',
-};
+import { getApps, initializeApp, FirebaseApp, FirebaseOptions } from 'firebase/app';
+import { getFirestore, Firestore } from 'firebase/firestore';
 
 // Keep a single Firebase app/Firestore instance across the app.
-let cachedApp: ReturnType<typeof initializeApp> | null = null;
+let cachedApp: FirebaseApp | null = null;
 
-export const getFirebaseApp = () => {
+/**
+ * Initializes the Firebase app with the provided configuration.
+ * This should be called at the entry point of the specific application.
+ */
+export const initializeFirebase = (config: FirebaseOptions): FirebaseApp => {
   if (cachedApp) return cachedApp;
 
   const existing = getApps();
-  cachedApp = existing.length ? existing[0] : initializeApp(firebaseConfig);
+  cachedApp = existing.length ? existing[0] : initializeApp(config);
   return cachedApp;
 };
 
-export const getFirebaseFirestore = () => {
+export const getFirebaseApp = (): FirebaseApp => {
+  if (cachedApp) return cachedApp;
+
+  const existing = getApps();
+  if (existing.length) {
+    cachedApp = existing[0];
+    return cachedApp;
+  }
+
+  throw new Error("Firebase app has not been initialized. Call initializeFirebase(config) first.");
+};
+
+export const getFirebaseFirestore = (): Firestore => {
   return getFirestore(getFirebaseApp());
 };

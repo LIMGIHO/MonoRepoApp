@@ -42,10 +42,20 @@ const CommunityScreenContent: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<CommunityPost['type']>('workout');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
 
+  const checkAlreadyHave = (post: CommunityPost | undefined) => {
+    if (!post) return false;
+    return programs.some(
+      (p) =>
+        (post.programName && p.name.trim() === post.programName.trim()) ||
+        (post.program && p.name.trim() === post.program.name.trim()) ||
+        (post.program && p.id === post.program.id)
+    );
+  };
+
   const programOptions = useMemo(
     () =>
       programs
-        .filter((program) => program.name !== '5x5 베이식 프로그램')
+        .filter((program) => !program.isDefault)
         .map((program) => ({ label: program.name, value: program.id, program })),
     [programs]
   );
@@ -151,12 +161,21 @@ const CommunityScreenContent: React.FC = () => {
               onImport={async (postId) => {
                 const post = posts.find((p) => p.id === postId);
                 if (!post || !post.program) return;
-                if (programs.some((p) => p.name === post.programName)) return;
-                createProgram(post.program);
+
+                if (checkAlreadyHave(post)) return;
+
+                const cleanTitle = (post.program.name ?? post.programName ?? '').trim();
+                const author = post.author?.name ?? 'Unknown';
+                createProgram({
+                  name: `${cleanTitle || post.program.name} by ${author}`,
+                  splitCount: post.program.splitCount,
+                  days: post.program.days,
+                  settings: post.program.settings,
+                });
                 await incrementDownloads(postId);
               }}
               onLike={likePost}
-              importDisabled={programs.some((p) => p.name === posts.find((p) => p.id === selectedPostId)?.programName)}
+              importDisabled={checkAlreadyHave(posts.find((p) => p.id === selectedPostId))}
             />
           ) : null}
 

@@ -28,7 +28,7 @@ export const ProgramCardList: React.FC<ProgramCardListProps> = ({
         program={item}
         onPress={() => onOpenProgram(item)}
         onDuplicate={() => onDuplicate(item)}
-        onDelete={item.name === '5x5 베이식 프로그램' ? undefined : () => onDelete(item.id)}
+        onDelete={item.isDefault ? undefined : () => onDelete(item.id)}
         onLog={() => onLog(item.id)}
       />
     )}

@@ -16,12 +16,11 @@ import { AccessibilityProvider } from './src/application/contexts/AccessibilityC
 import { WorkoutLogProvider } from './src/application/contexts/WorkoutLogContext';
 import { LoginScreen } from './src/presentation/screens/LoginScreen';
 import { ProgramListScreen } from './src/presentation/screens/program-list/ProgramListScreen';
-import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
 import { ProfileSettingsScreen } from './src/presentation/screens/ProfileSettingsScreen';
 import { AccessibilitySettingsScreen } from './src/presentation/screens/AccessibilitySettingsScreen';
 import { WorkoutLogScreen } from './src/presentation/screens/WorkoutLogScreen';
 import { RecordHistoryScreen } from './src/presentation/screens/RecordHistoryScreen';
-import { AnalysisScreen } from './src/presentation/screens/AnalysisScreen';
+import AnalysisScreen from './src/presentation/screens/AnalysisScreen';
 import { CommunityScreen } from './src/presentation/screens/CommunityScreen';
 import type {
   AppTabParamList,
@@ -32,6 +31,7 @@ import type {
 } from './src/presentation/navigation/types';
 import { ProgramSharingProvider } from './src/application/contexts/ProgramSharingContext';
 import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
+import { ProgramEditorScreen } from '@/presentation/screens/ProgramEditorScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -81,10 +81,10 @@ const WorkoutStackNavigator: React.FC = () => {
   );
   const initialParams = inProgress
     ? {
-        programId: inProgress.programId,
-        dayId: inProgress.dayId,
-        date: inProgress.date,
-      }
+      programId: inProgress.programId,
+      dayId: inProgress.dayId,
+      date: inProgress.date,
+    }
     : undefined;
 
   return (

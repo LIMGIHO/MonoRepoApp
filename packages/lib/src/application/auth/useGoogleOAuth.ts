@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
@@ -76,10 +76,11 @@ const buildUser = (payload: { sub: string; email: string; name: string; picture?
 });
 
 const buildTokens = (
-  response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'>,
+  response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'> & { idToken?: string | null },
   fallbackRefreshToken?: string | null
 ): GoogleAuthTokens => ({
   accessToken: response.accessToken,
+  idToken: response.idToken ?? null,
   refreshToken: response.refreshToken ?? fallbackRefreshToken ?? null,
   accessTokenExpiresAt: computeExpiresAt(response.issuedAt, response.expiresIn),
 });
@@ -227,16 +228,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
   const [error, setError] = useState<GoogleAuthError | null>(null);
 
   // Debug: Log request details when it changes
-  useEffect(() => {
-    if (request) {
-      console.warn('[useGoogleOAuth] request ready', {
-        hasCodeVerifier: !!request.codeVerifier,
-        hasRedirectUri: !!request.redirectUri,
-        redirectUri: request.redirectUri,
-        url: request.url?.substring(0, 100) + '...',
-      });
-    }
-  }, [request]);
+  // Removed noisy request-ready logging; we log the actual auth URL only when signIn starts.
 
   const resolveUserInfo = useCallback(
     (accessToken: string) => fetchGoogleUserInfo(accessToken, userInfoEndpoint),
@@ -245,7 +237,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
   const buildResult = useCallback(
     async (
-      response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'>,
+      response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'> & { idToken?: string | null },
       refreshTokenFallback?: string | null
     ): Promise<GoogleAuthResult> => {
       const userInfo = await resolveUserInfo(response.accessToken);
@@ -338,7 +330,26 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         return silentResult;
       }
 
-      const interaction = await promptAsync();
+      // Build the auth URL first to force PKCE code/challenge generation and log actual request params.
+      const authUrl = request.makeAuthUrlAsync ? await request.makeAuthUrlAsync(Google.discovery) : request.url;
+      console.warn(
+        '[useGoogleOAuth] auth url',
+        JSON.stringify(
+          {
+            hasCodeVerifier: !!request.codeVerifier,
+            codeVerifier: request.codeVerifier,
+            codeChallenge: request.codeChallenge,
+            responseType: request.responseType,
+            usePKCE: request.usePKCE,
+            redirectUri: request.redirectUri,
+            url: authUrl,
+          },
+          null,
+          2
+        )
+      );
+
+      const interaction = await promptAsync({ url: authUrl ?? undefined });
 
       if (!interaction || interaction.type === 'dismiss' || interaction.type === 'cancel' || interaction.type === 'opened' || interaction.type === 'locked') {
         setLoading(false);
@@ -361,7 +372,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         return null;
       }
 
-      try {
+      {
         let auth = interaction.authentication;
         let refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
 
@@ -382,14 +393,22 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                 ? sanitizedConfig.iosClientId
                 : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
 
-          console.warn('[useGoogleOAuth] code exchange attempt', {
-            hasClientId: !!clientIdForExchange,
-            clientId: clientIdForExchange?.substring(0, 20) + '...',
-            hasCodeVerifier: !!codeVerifier,
-            hasRedirectUri: !!redirectUri,
-            redirectUri,
-            platform: Platform.OS,
-          });
+          console.warn(
+            '[useGoogleOAuth] code exchange attempt',
+            JSON.stringify(
+              {
+                hasClientId: !!clientIdForExchange,
+                clientId: clientIdForExchange,
+                hasCodeVerifier: !!codeVerifier,
+                hasRedirectUri: !!redirectUri,
+                redirectUri,
+                platform: Platform.OS,
+                codePrefix: interaction.params.code?.substring(0, 12),
+              },
+              null,
+              2
+            )
+          );
 
           if (clientIdForExchange && codeVerifier && redirectUri) {
             try {
@@ -410,7 +429,21 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
               auth = exchanged;
               refreshTokenFallback = exchanged.refreshToken ?? refreshTokenFallback;
             } catch (exchangeError) {
-              console.error('[useGoogleOAuth] code exchange failed', exchangeError);
+              const message = exchangeError instanceof Error ? exchangeError.message : String(exchangeError);
+              console.error(
+                '[useGoogleOAuth] code exchange failed',
+                JSON.stringify(
+                  {
+                    message,
+                    clientId: clientIdForExchange,
+                    redirectUri,
+                    hasCodeVerifier: !!codeVerifier,
+                    codePrefix: interaction.params.code?.substring(0, 12),
+                  },
+                  null,
+                  2
+                )
+              );
               const err = createError('prompt_failed', exchangeError);
               setError(err);
               analytics?.track('auth_login_error', {
@@ -450,15 +483,6 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
         setLoading(false);
         return result;
-      } catch (userInfoError) {
-        const err = createError('user_info_failed', userInfoError);
-        setError(err);
-        analytics?.track('auth_login_error', {
-          provider: 'google',
-          message: 'user_info_failed',
-        });
-        setLoading(false);
-        return null;
       }
     } catch (promptError) {
       const err = createError('unknown', promptError);

@@ -31,6 +31,7 @@ export interface CommunityRepository {
     getPosts(limit: number, after?: string): Promise<CommunityPost[]>;
     createPost(input: CreatePostInput): Promise<CommunityPost>;
     incrementDownloads(postId: string): Promise<void>;
-    likePost?(postId: string): Promise<void>;
+    likePost(postId: string, userId: string): Promise<boolean>;
+    getLikedPostIds(userId: string): Promise<string[]>;
     // Future methods: addComment, etc.
 }

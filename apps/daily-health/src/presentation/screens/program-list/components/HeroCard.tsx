@@ -104,6 +104,20 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 10,
     justifyContent: 'center',
+    position: 'relative',
+  },
+  settingsButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#1E2F4E',
+  },
+  settingsButtonText: {
+    color: '#7DD3FC',
+    fontSize: 12,
+    fontWeight: '600',
   },
   recentEyebrow: {
     color: '#7DD3FC',

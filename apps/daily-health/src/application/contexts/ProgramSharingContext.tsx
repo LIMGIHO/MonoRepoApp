@@ -122,8 +122,10 @@ export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = (
     async (sharedProgramId: string) => {
       try {
         const result = await gateway.downloadProgram(sharedProgramId);
+        const cleanTitle = result.detail.title.replace(/\s*\(복제[^\)]*\)\s*$/i, '').trim();
+        const author = result.detail.authorName ?? 'Unknown';
         createProgram({
-          name: result.draft.name,
+          name: `${cleanTitle} by ${author}`,
           splitCount: result.draft.splitCount,
           days: result.draft.days,
           settings: result.draft.settings,

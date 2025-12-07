@@ -60,6 +60,13 @@ const DEFAULT_SETTINGS: ProgramSettings = {
   autoProgressionEnabled: true,
 };
 
+const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
+
+const withDefaultFlag = (program: WorkoutProgram): WorkoutProgram => {
+  const isDefault = program.isDefault ?? DEFAULT_PROGRAM_NAMES.includes(program.name);
+  return program.isDefault === isDefault ? program : { ...program, isDefault };
+};
+
 const normalizeDays = (splitCount: number, input: ProgramDay[]): ProgramDay[] => {
   const limited = input.slice(0, splitCount).map((day, index) => ({
     ...day,
@@ -230,6 +237,7 @@ const buildFiveByFiveProgram = (): WorkoutProgram => {
     splitCount: 2,
     days: [workoutA, workoutB],
     settings: DEFAULT_SETTINGS,
+    isDefault: true,
     createdAt: now,
     updatedAt: now,
   };
@@ -272,7 +280,13 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setPrograms([starter]);
           return AppStorage.saveProgram(starter);
         }
-        setPrograms(stored);
+        const normalized = stored.map(withDefaultFlag);
+        setPrograms(normalized);
+        normalized.forEach((program, index) => {
+          if (program.isDefault !== stored[index]?.isDefault) {
+            AppStorage.saveProgram(program).catch(console.error);
+          }
+        });
         return Promise.resolve();
       });
   }, []);
@@ -291,6 +305,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       splitCount: draft.splitCount,
       days: normalizedDays,
       settings: normalizeSettings(draft.settings),
+      isDefault: draft.isDefault ?? false,
       createdAt: now,
       updatedAt: now,
     };
@@ -322,6 +337,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           splitCount: next.splitCount,
           days: normalizedDays,
           settings: normalizeSettings(next.settings ?? program.settings),
+          isDefault: next.isDefault ?? program.isDefault ?? false,
           updatedAt: Date.now(),
         };
         AppStorage.saveProgram(updatedProgram).catch(console.error);

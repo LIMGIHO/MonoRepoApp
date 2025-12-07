@@ -7,9 +7,8 @@ import type {
 } from '../../domain/support/types';
 import { getFirebaseFirestore } from '../firebase/app';
 
-const firestore = getFirebaseFirestore();
-
 async function save(payload: SupportTicketPayload) {
+  const firestore = getFirebaseFirestore();
   const docRef = await addDoc(collection(firestore, 'tickets'), {
     email: payload.email.trim(),
     content: payload.content.trim(),

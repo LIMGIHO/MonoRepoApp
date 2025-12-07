@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -10,9 +11,14 @@ import {
   View,
 } from 'react-native';
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
 import { useGoogleOAuth } from '@packages/lib/auth';
+import { firebase } from '@packages/lib';
+import { supabase } from '../../infrastructure/supabase/supabase';
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
+import { AppStorage } from '../../infrastructure/storage/appStorage';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
@@ -25,6 +31,32 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
 export const LoginScreen: React.FC = () => {
   const { signIn } = useAuthContext();
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [browserReady, setBrowserReady] = useState(true);
+  const [uiLocked, setUiLocked] = useState(false);
+
+  // Android 에뮬레이터에서 첫 로그인 실패 방지
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      // 백그라운드에서만 브라우저를 예열하고, 버튼은 즉시 활성화
+      WebBrowser.coolDownAsync().then(() => {
+        WebBrowser.warmUpAsync().catch(() => null);
+      }).catch(() => null);
+    }
+  }, []);
+  const heroImages = useMemo(
+    () => [
+      require('../../../assets/main.png'),
+      require('../../../assets/main2.png'),
+      require('../../../assets/main3.png'),
+      require('../../../assets/main4.png'),
+      require('../../../assets/main55.png'),
+      require('../../../assets/main6.png'),
+      require('../../../assets/main7.png'),
+      require('../../../assets/main8.png'),
+    ],
+    []
+  );
+  const [heroIndex, setHeroIndex] = useState(0);
 
   const googleAuthConfig = useMemo(() => {
     const extras = (Constants?.expoConfig?.extra as Record<string, unknown> | undefined)?.['googleAuth'] as
@@ -53,7 +85,11 @@ export const LoginScreen: React.FC = () => {
     if (!error) {
       return null;
     }
-    return GOOGLE_ERROR_MESSAGES[error.code] ?? error.message;
+    const msg = GOOGLE_ERROR_MESSAGES[error.code] ?? error.message;
+    if (error.code === 'prompt_failed' && error.cause) {
+      return `${msg}\n(Debug: ${JSON.stringify(error.cause)})`;
+    }
+    return msg;
   }, [error]);
 
   useEffect(() => {
@@ -108,16 +144,90 @@ export const LoginScreen: React.FC = () => {
   const handleGoogleSignIn = useCallback(async () => {
     setGeneralError(null);
     resetError();
+    setUiLocked(true);
 
     try {
       const result = await googleSignIn();
       if (!result) {
+        setUiLocked(false);
         return;
       }
+
+      // Firebase Auth에 Google Credential로 로그인
+      let firebaseUid = result.user.id; // fallback to Google ID
+      let supabaseUid: string | null = null;
+      const idToken = result.tokens.idToken ?? null;
+      let remoteNickname: string | null = null;
+
+      if (result.tokens.idToken || result.tokens.accessToken) {
+        try {
+          const auth = getAuth(firebase.getFirebaseApp());
+          const credential = GoogleAuthProvider.credential(
+            result.tokens.idToken ?? null,
+            result.tokens.accessToken ?? undefined
+          );
+          const firebaseUser = await signInWithCredential(auth, credential);
+          firebaseUid = firebaseUser.user.uid;
+        } catch (firebaseError: any) {
+          console.warn('[LoginScreen] Firebase sign-in failed, using Google ID', firebaseError);
+          Alert.alert('Firebase 로그인 실패', firebaseError.message);
+        }
+      }
+
+      // Supabase 세션 생성 (RLS 통과용)
+      if (idToken) {
+        try {
+          const { data, error } = await supabase.auth.signInWithIdToken({
+            provider: 'google',
+            token: idToken,
+          });
+          if (error) {
+            console.warn('[LoginScreen] Supabase sign-in failed', error);
+          } else {
+            supabaseUid = data.user?.id ?? null;
+            await AppStorage.setPreference('google_id_token', idToken);
+            // Ensure profile row exists now that we have a Supabase session (trigger 제거 대비)
+            if (supabaseUid) {
+              supabase
+                .from('profiles')
+                .upsert(
+                  {
+                    user_id: supabaseUid,
+                    data: {},
+                    is_premium: false,
+                    premium_until: null,
+                    updated_at: Date.now(),
+                  } as any,
+                  { onConflict: 'user_id' }
+                )
+                .catch((e) => console.warn('[LoginScreen] Supabase profile init failed', e));
+              // Fetch nickname if exists
+              try {
+                const { data: profileRow, error: profileError } = await supabase
+                  .from('profiles')
+                  .select('data')
+                  .eq('user_id', supabaseUid)
+                  .single();
+                if (!profileError && profileRow?.data?.nickname) {
+                  remoteNickname = profileRow.data.nickname as string;
+                  await AppStorage.setPreference('nickname', remoteNickname);
+                }
+              } catch (profileFetchError) {
+                console.warn('[LoginScreen] Supabase profile fetch failed', profileFetchError);
+              }
+            }
+          }
+        } catch (sbError) {
+          console.warn('[LoginScreen] Supabase sign-in error', sbError);
+        }
+      }
+
+      const savedNickname = await AppStorage.getPreference('nickname');
+
       signIn({
-        id: result.user.id,
+        id: supabaseUid ?? firebaseUid,
         email: result.user.email,
-        name: result.user.name,
+        name: remoteNickname ?? savedNickname ?? result.user.name,
         avatar: result.user.avatar,
         provider: 'google',
       });
@@ -125,16 +235,38 @@ export const LoginScreen: React.FC = () => {
       console.warn('[LoginScreen] Google sign-in failed', signInError);
       const message = signInError instanceof Error ? signInError.message : '로그인에 실패했습니다.';
       setGeneralError(message);
+      setUiLocked(false);
     }
   }, [googleSignIn, resetError, signIn]);
 
-  const handleGuestSignIn = useCallback(() => {
-    signIn({
-      id: `guest-${Date.now()}`,
-      name: '게스트 사용자',
-      provider: 'guest',
-    });
+  const handleGuestSignIn = useCallback(async () => {
+    try {
+      const auth = getAuth(firebase.getFirebaseApp());
+      const credential = await signInAnonymously(auth);
+
+      const savedNickname = await AppStorage.getPreference('nickname');
+
+      signIn({
+        id: credential.user.uid,
+        name: savedNickname ?? '게스트',
+        provider: 'guest',
+      });
+    } catch (error: any) {
+      console.warn('[LoginScreen] Anonymous login failed', error);
+      Alert.alert('게스트 로그인 오류', error.message);
+      // Fallback to local guest ID if firebase fails (e.g. offline)
+      const savedNickname = await AppStorage.getPreference('nickname');
+      signIn({
+        id: `guest-${Date.now()}`,
+        name: savedNickname ?? '게스트',
+        provider: 'guest',
+      });
+    }
   }, [signIn]);
+
+  const handleRotateHero = useCallback(() => {
+    setHeroIndex((prev) => (prev + 1) % heroImages.length);
+  }, [heroImages.length]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -148,7 +280,10 @@ export const LoginScreen: React.FC = () => {
         </View>
 
         <View style={styles.illustration}>
-          <Image source={require('../../../assets/main.png')} style={styles.logo} />
+          <Pressable onPress={handleRotateHero} hitSlop={10}>
+            <Image source={heroImages[heroIndex]} style={styles.logo} />
+          </Pressable>
+          <Text style={styles.illustrationHint}>이미지를 눌러 다른 버전 보기 ({heroIndex + 1}/{heroImages.length})</Text>
         </View>
 
         <View style={styles.buttonSection}>
@@ -156,12 +291,12 @@ export const LoginScreen: React.FC = () => {
             onPress={handleGoogleSignIn}
             style={({ pressed }) => [
               styles.googleButton,
-              (!isConfigured || !requestReady || loading) && styles.googleButtonDisabled,
-              pressed && !(loading || !isConfigured || !requestReady) ? styles.googleButtonPressed : null,
+              (!isConfigured || !requestReady || !browserReady || loading || uiLocked) && styles.googleButtonDisabled,
+              pressed && !(loading || uiLocked || !isConfigured || !requestReady || !browserReady) ? styles.googleButtonPressed : null,
             ]}
-            disabled={!isConfigured || !requestReady || loading}
+            disabled={!isConfigured || !requestReady || !browserReady || loading || uiLocked}
           >
-            {loading ? (
+            {loading || uiLocked ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <>
@@ -217,6 +352,11 @@ const styles = StyleSheet.create({
   illustration: {
     alignItems: 'center',
     marginBottom: 40,
+  },
+  illustrationHint: {
+    marginTop: 8,
+    color: '#8C95A7',
+    fontSize: 12,
   },
   logo: {
     width: 200,

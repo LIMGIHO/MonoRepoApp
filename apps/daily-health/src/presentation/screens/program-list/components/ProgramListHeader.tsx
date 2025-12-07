@@ -11,9 +11,9 @@ export const ProgramListHeader: React.FC<ProgramListHeaderProps> = ({ onCloneBac
   <View style={styles.listHeader}>
     <Text style={styles.listTitle}>내 프로그램</Text>
     <View style={styles.listHeaderActions}>
-      <Pressable style={styles.ghostButton} onPress={onCloneBackup}>
+      {/* <Pressable style={styles.ghostButton} onPress={onCloneBackup}>
         <Text style={styles.ghostButtonText}>백업 불러오기</Text>
-      </Pressable>
+      </Pressable> */}
       <Pressable style={[styles.ghostButton, isGuest && styles.ghostButtonDisabled]} onPress={onCreate} disabled={isGuest}>
         <Text style={styles.ghostButtonText}>＋ 새 프로그램</Text>
       </Pressable>

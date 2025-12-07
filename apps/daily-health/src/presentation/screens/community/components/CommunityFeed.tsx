@@ -14,10 +14,12 @@ type Props = {
 
 export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, category, difficulty = 'all' }) => {
     const { posts, loading, refreshing, refresh, loadMore } = useCommunityFeedContext();
-    const blacklistNames = useMemo(() => ['5x5 베이식 프로그램'], []);
+    const blacklistNames = useMemo(() => ['5x5 베이식 프로그램', 'StrongLifts 5x5'], []);
     const filtered = useMemo(() => {
         const q = (searchQuery ?? '').trim().toLowerCase();
-        const source = posts.filter((p) => !blacklistNames.includes(p.programName ?? ''));
+        const source = posts.filter(
+            (p) => !(p.program?.isDefault ?? false) && !blacklistNames.includes(p.programName ?? '')
+        );
         const byCategory = category ? source.filter((p) => p.type === category) : source;
         const byDifficulty =
             difficulty === 'all' ? byCategory : byCategory.filter((p) => (p.difficulty ?? 'beginner') === difficulty);

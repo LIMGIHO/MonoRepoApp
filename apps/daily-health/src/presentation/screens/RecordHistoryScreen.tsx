@@ -108,6 +108,50 @@ export const RecordHistoryScreen: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(() => todayUtc());
   const [isImportingHistory, setIsImportingHistory] = useState(false);
 
+  // Premium status
+  const [isPremium, setIsPremium] = useState(false);
+  const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
+  const [loadingPremium, setLoadingPremium] = useState(true);
+
+  // Load premium status
+  useEffect(() => {
+    loadPremiumStatus();
+  }, []);
+
+  const loadPremiumStatus = async () => {
+    try {
+      const { supabase } = await import('../../infrastructure/supabase/supabase');
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        setLoadingPremium(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('is_premium, premium_until')
+        .eq('user_id', session.user.id)
+        .single();
+
+      if (!error && data) {
+        const profileData = data as any;
+        setIsPremium(profileData.is_premium || false);
+        if (profileData.premium_until) {
+          setPremiumUntil(new Date(profileData.premium_until));
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load premium status:', e);
+    } finally {
+      setLoadingPremium(false);
+    }
+  };
+
+  const isActivePremium = useMemo(() => {
+    return isPremium || (premiumUntil && premiumUntil > new Date());
+  }, [isPremium, premiumUntil]);
+
+
   const sortedSessions = useMemo(
     () => [...sessions].sort((a, b) => {
       const dateDiff = b.date.localeCompare(a.date);
@@ -344,6 +388,14 @@ export const RecordHistoryScreen: React.FC = () => {
   return (
     <SwipeableTabContainer currentTab="Calendar" navigation={tabNavigation}>
       <SafeAreaView style={styles.container}>
+        {/* Premium Status Banner */}
+        {!loadingPremium && isActivePremium && (
+          <View style={styles.premiumBanner}>
+            <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
+            <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
+          </View>
+        )}
+
         <View style={styles.toggleRow}>
           {(['calendar', 'list'] as const).map((mode) => (
             <Pressable
@@ -485,6 +537,25 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#050607',
+  },
+  premiumBanner: {
+    backgroundColor: '#1A1F2E',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFD700',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  premiumBannerText: {
+    color: '#FFD700',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  premiumBannerSubtext: {
+    color: '#9CA3AF',
+    fontSize: 12,
   },
   toggleRow: {
     flexDirection: 'row',

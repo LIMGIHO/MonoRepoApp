@@ -203,18 +203,19 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                       styles.setCircleReps,
                       (set.status === 'failed' || (isCompleted && set.actualReps < set.targetReps)) &&
                       styles.setCircleRepsFailed,
-                      isTimerActive && { color: '#3B82F6', fontWeight: 'bold', fontSize: 13 }
+                      isTimerActive && { color: '#3B82F6', fontWeight: 'bold', fontSize: 11 }
                     ]}
                   >
                     {metricType === 'time'
-                      ? (isTimerActive ? `${activeTimeSet!.remaining}s` : `${set.actualReps}s`)
+                      ? isTimerActive
+                        ? `${activeTimeSet!.remaining}`
+                        : `${set.actualReps}`
                       : set.actualReps}
                   </Text>
                 </Pressable>
               </View>
 
               <Pressable
-                disabled={!weightEditable}
                 style={[
                   styles.setCircleWeightPill,
                   weightEditable ? styles.setCircleWeightEditable : styles.setCircleWeightStatic,
@@ -222,6 +223,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                 onPress={() => {
                   if (weightEditable) {
                     onPressWeight?.(exercise.id, set.id);
+                  } else {
+                    // 시간형 세트에서도 상세 설정을 열 수 있도록 지원
+                    onLongPressSet?.(exercise.id, set.id);
                   }
                 }}
               >
