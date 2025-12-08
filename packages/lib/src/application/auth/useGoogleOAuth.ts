@@ -349,7 +349,8 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         )
       );
 
-      const interaction = await promptAsync({ url: authUrl ?? undefined });
+      let interaction = await promptAsync({ url: authUrl ?? undefined });
+      let retriedExchange = false;
 
       if (!interaction || interaction.type === 'dismiss' || interaction.type === 'cancel' || interaction.type === 'opened' || interaction.type === 'locked') {
         setLoading(false);
@@ -393,6 +394,8 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                 ? sanitizedConfig.iosClientId
                 : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
 
+          let shouldRetryWithNewCode = false;
+
           console.warn(
             '[useGoogleOAuth] code exchange attempt',
             JSON.stringify(
@@ -430,6 +433,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
               refreshTokenFallback = exchanged.refreshToken ?? refreshTokenFallback;
             } catch (exchangeError) {
               const message = exchangeError instanceof Error ? exchangeError.message : String(exchangeError);
+              const isInvalidGrant = typeof message === 'string' && message.toLowerCase().includes('invalid');
               console.error(
                 '[useGoogleOAuth] code exchange failed',
                 JSON.stringify(
@@ -439,11 +443,16 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                     redirectUri,
                     hasCodeVerifier: !!codeVerifier,
                     codePrefix: interaction.params.code?.substring(0, 12),
+                    willRetry: isInvalidGrant && !retriedExchange,
                   },
                   null,
                   2
                 )
               );
+              if (isInvalidGrant && !retriedExchange) {
+                retriedExchange = true;
+                shouldRetryWithNewCode = true;
+              }
               const err = createError('prompt_failed', exchangeError);
               setError(err);
               analytics?.track('auth_login_error', {
@@ -463,6 +472,17 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
             setError(err);
             setLoading(false);
             return null;
+          }
+
+          if (shouldRetryWithNewCode) {
+            interaction = await promptAsync({ url: authUrl ?? undefined });
+            if (!interaction || interaction.type !== 'success') {
+              setLoading(false);
+              return null;
+            }
+            auth = interaction.authentication;
+            refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
+            // loop continues with updated interaction/auth
           }
         }
 

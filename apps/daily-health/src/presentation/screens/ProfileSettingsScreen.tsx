@@ -47,7 +47,7 @@ export const ProfileSettingsScreen: React.FC = () => {
   const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [remoteProfileData, setRemoteProfileData] = useState<Record<string, any> | null>(null);
+  const [remoteProfileData, setRemoteProfileData] = useState<Record<string, unknown> | null>(null);
 
   // Load user profile from Supabase
   useEffect(() => {
@@ -65,35 +65,35 @@ export const ProfileSettingsScreen: React.FC = () => {
   }, [user]);
 
   const loadUserProfile = async () => {
+    // 기본값 초기화 후 로컬 스토리지 기반으로 설정 (로그인 시 저장된 값 사용)
+    setRemoteProfileData({});
+    setIsPremium(false);
+    setPremiumUntil(null);
+
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
     try {
-      if (!user) {
-        setLoading(false);
-        return;
+      const [storedNickname, storedIsPremium, storedPremiumUntil] = await Promise.all([
+        AppStorage.getPreference('nickname'),
+        AppStorage.getPreference('is_premium'),
+        AppStorage.getPreference('premium_until'),
+      ]);
+
+      if (storedNickname) {
+        setNickname(storedNickname);
       }
 
-      const { data: { user: supaUser } } = await supabase.auth.getUser();
-      const supabaseUserId = supaUser?.id ?? normalizeUserIdToUuid(user.id);
+      const premiumFlag = storedIsPremium === 'true';
+      setIsPremium(premiumFlag);
 
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', supabaseUserId)
-        .single();
-
-      if (error && error.code !== 'PGRST116') { // PGRST116 = not found
-        console.error('Failed to load profile:', JSON.stringify(error, null, 2));
-      }
-
-      if (data) {
-        const profileData = data as any;
-        setRemoteProfileData(profileData.data ?? {});
-        setNickname(profileData.data?.nickname || '');
-        setIsPremium(profileData.is_premium || false);
-        setPremiumUntil(profileData.premium_until ? new Date(profileData.premium_until) : null);
-      } else {
-        setRemoteProfileData(null);
-        setIsPremium(false);
-        setPremiumUntil(null);
+      if (storedPremiumUntil) {
+        const parsed = new Date(storedPremiumUntil);
+        if (!Number.isNaN(parsed.getTime())) {
+          setPremiumUntil(parsed);
+        }
       }
     } catch (e) {
       console.error('Error loading profile:', e);
@@ -111,13 +111,51 @@ export const ProfileSettingsScreen: React.FC = () => {
   }, []);
 
   const handleSave = useCallback(() => {
-    updateProfile({
+    const nextProfile = {
       heightCm: parseValue(height),
       weightKg: parseValue(weight),
       bodyFatPercent: parseValue(bodyFat),
-    });
+    };
+    updateProfile(nextProfile);
+    // 프리미엄이면 Supabase에 바디 지표도 반영
+    if (isPremium) {
+      (async () => {
+        try {
+          const { data: { user: supaUser } } = await supabase.auth.getUser();
+          if (supaUser?.id) {
+            const payload = {
+              data: {
+                ...(remoteProfileData ?? {}),
+                nickname: nickname.trim(),
+                heightCm: nextProfile.heightCm,
+                weightKg: nextProfile.weightKg,
+                bodyFatPercent: nextProfile.bodyFatPercent,
+              },
+              updated_at: Date.now(),
+            };
+            const { error } = await (supabase as any)
+              .from('profiles')
+              .update(payload)
+              .eq('user_id', supaUser.id);
+            if (error) {
+              console.warn('Supabase body metrics update failed', error);
+            } else {
+              setRemoteProfileData((prev) => ({
+                ...(prev ?? {}),
+                nickname: nickname.trim(),
+                heightCm: nextProfile.heightCm,
+                weightKg: nextProfile.weightKg,
+                bodyFatPercent: nextProfile.bodyFatPercent,
+              }));
+            }
+          }
+        } catch (e) {
+          console.warn('Supabase body metrics update error', e);
+        }
+      })();
+    }
     Alert.alert('프로필 저장', '신체 지표 정보를 업데이트했어요.');
-  }, [bodyFat, height, parseValue, updateProfile, weight]);
+  }, [bodyFat, height, isPremium, nickname, parseValue, remoteProfileData, updateProfile, weight]);
 
   const handleSaveNickname = useCallback(async () => {
     if (!nickname.trim()) {
@@ -133,36 +171,34 @@ export const ProfileSettingsScreen: React.FC = () => {
       }
 
       const normalizedNickname = nickname.trim();
-      const shouldSyncToSupabase = Boolean(isPremium);
-
-      // 유료(premium) 사용자만 Supabase에 동기화 시도
-      if (shouldSyncToSupabase) {
-        try {
-          const { data: { user: supaUser } } = await supabase.auth.getUser();
-          const supabaseUserId = supaUser?.id ?? normalizeUserIdToUuid(user.id);
-          const { error } = await supabase
-            .from('profiles')
-            .upsert(
-              {
-                user_id: supabaseUserId,
-                data: { ...(remoteProfileData ?? {}), nickname: normalizedNickname },
-                is_premium: isPremium,
-                premium_until: premiumUntil ? premiumUntil.toISOString() : null,
-                updated_at: Date.now(),
-              } as any,
-              { onConflict: 'user_id' }
-            );
-          if (error) throw error;
-          setRemoteProfileData((prev) => ({ ...(prev ?? {}), nickname: normalizedNickname }));
-        } catch (e) {
-          console.warn('Supabase nickname upsert failed, using local cache only:', JSON.stringify(e, null, 2));
-        }
-      }
-
       // 로컬 저장소 캐시
       await AppStorage.setPreference('nickname', normalizedNickname);
       // AuthContext 표시 이름 갱신
       signIn({ ...user, name: normalizedNickname });
+
+      // 프리미엄일 때만 Supabase 프로필도 업데이트 (닉네임만)
+      if (isPremium) {
+        try {
+          const { data: { user: supaUser } } = await supabase.auth.getUser();
+          if (supaUser?.id) {
+            const payload = {
+              data: { ...(remoteProfileData ?? {}), nickname: normalizedNickname },
+              updated_at: Date.now(),
+            };
+            const { error } = await (supabase as any)
+              .from('profiles')
+              .update(payload)
+              .eq('user_id', supaUser.id);
+            if (error) {
+              console.warn('Supabase nickname update failed', error);
+            } else {
+              setRemoteProfileData((prev) => ({ ...(prev ?? {}), nickname: normalizedNickname }));
+            }
+          }
+        } catch (syncErr) {
+          console.warn('Supabase nickname update error', syncErr);
+        }
+      }
 
       Alert.alert('닉네임 저장', '닉네임이 업데이트되었습니다.');
     } catch (e) {
@@ -171,7 +207,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [isPremium, nickname, signIn, user]);
+  }, [isPremium, nickname, signIn, user, remoteProfileData]);
 
   const handleSubscribePremium = useCallback(async () => {
     Alert.alert(
@@ -233,10 +269,16 @@ export const ProfileSettingsScreen: React.FC = () => {
                   return;
                 }
                 const supabaseUserId = supaUser?.id ?? normalizeUserIdToUuid(user.id);
+                const fallbackNickname =
+                  nickname.trim() ||
+                  remoteProfileData?.nickname ||
+                  (await AppStorage.getPreference('nickname')) ||
+                  user.name ||
+                  '익명';
                 console.log('[Profile] supabase session user', { sessionUserId: supaUser?.id });
                 const payload = {
                   user_id: supabaseUserId,
-                  data: { ...(remoteProfileData ?? {}), nickname: nickname || '익명' },
+                  data: { ...(remoteProfileData ?? {}), nickname: fallbackNickname },
                   premium_until: premiumUntilDate.toISOString(),
                   is_premium: true,
                   updated_at: Date.now(),

@@ -6,6 +6,7 @@ import type { WorkoutProgram } from '../../domain/entities/program';
 import type { CommunityRepository, CreatePostInput } from '../../infrastructure/community/communityRepository';
 import { createCommunityRepository } from '../../infrastructure/community/mockCommunityRepository';
 import { getAuth, signInAnonymously } from 'firebase/auth';
+import { firebase } from '@packages/lib';
 import { useAuthContext } from './AuthContext';
 import { sanitizeProgramForShare } from './ProgramSharingContext';
 
@@ -62,7 +63,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             const [initialPosts, likedIds] = await Promise.all([
                 repository.getPosts(20),
                 user
-                    ? repository.getLikedPostIds(user.id).catch((e) => {
+                    ? repository.getLikedPostIds(firebase.getFirebaseAuth().currentUser?.uid ?? user.id).catch((e) => {
                         console.warn('좋아요 목록 로드 실패', e);
                         return [];
                     })
@@ -73,7 +74,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             setLikedPostIds(likedSet);
             setPosts(mergeWithLikes(initialPosts, likedSet));
         } catch (error) {
-            console.error(error);
+            console.error("[CommunityFeed]", error);
             Alert.alert('오류', '게시글을 불러오지 못했어요.');
         } finally {
             setLoading(false);
@@ -90,7 +91,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             const [initialPosts, likedIds] = await Promise.all([
                 repository.getPosts(20),
                 user
-                    ? repository.getLikedPostIds(user.id).catch((e) => {
+                    ? repository.getLikedPostIds(firebase.getFirebaseAuth().currentUser?.uid ?? user.id).catch((e) => {
                         console.warn('좋아요 목록 로드 실패', e);
                         return [];
                     })
@@ -180,6 +181,8 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 Alert.alert('로그인 필요', '좋아요를 누르려면 로그인이 필요합니다.');
                 return;
             }
+            const firebaseUid = firebase.getFirebaseAuth().currentUser?.uid;
+            const targetUserId = firebaseUid ?? user.id;
 
             // 1. Optimistic Update
             const isCurrentlyLiked = likedPostIds.has(postId);
@@ -206,7 +209,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
 
             // 2. Server Sync
             try {
-                const result = await repository.likePost(postId, user.id);
+                const result = await repository.likePost(postId, targetUserId);
                 // 만약 서버 결과가 UI 예측과 다르다면 롤백/보정
                 if (result !== nextLikedState) {
                     setLikedPostIds((prev) => {

@@ -12,6 +12,8 @@ import type {
 } from '../../domain/entities/workoutLog';
 import { PRESET_IMAGE_KEYS } from '../../domain/exerciseImageKeys';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { supabase } from '../../infrastructure/supabase/supabase';
+import { SyncService } from '../../infrastructure/sync/SyncService';
 import { createId } from '../../utils/id';
 
 type StartSessionOptions = {
@@ -479,11 +481,28 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [updateSession]
   );
 
+  const syncWorkoutLogs = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+      if (!userId) return;
+
+      const isPremium = await SyncService.checkPremiumStatus(userId);
+      if (!isPremium) return;
+
+      await SyncService.syncTable('workout_logs', userId);
+    } catch (error) {
+      console.error('[WorkoutLog] Failed to sync workout logs:', error);
+    }
+  }, []);
+
   const completeSession = useCallback(
     async (sessionId: string) => {
       await finishSession(sessionId, 'completed');
+      // Sync workout logs for premium users; fire-and-forget.
+      syncWorkoutLogs();
     },
-    [finishSession]
+    [finishSession, syncWorkoutLogs]
   );
 
   const abortSession = useCallback(

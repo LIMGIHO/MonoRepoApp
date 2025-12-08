@@ -11,6 +11,7 @@ import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
 import type { AppTabParamList, RootStackParamList, HistoryStackParamList } from '../navigation/types';
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 import { SwipeableTabContainer } from '../components/SwipeableTabContainer';
+import { supabase } from '../../infrastructure/supabase/supabase';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -120,7 +121,6 @@ export const RecordHistoryScreen: React.FC = () => {
 
   const loadPremiumStatus = async () => {
     try {
-      const { supabase } = await import('../../infrastructure/supabase/supabase');
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) {
         setLoadingPremium(false);

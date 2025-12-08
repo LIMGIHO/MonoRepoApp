@@ -15,10 +15,11 @@ import * as WebBrowser from 'expo-web-browser';
 import { useGoogleOAuth } from '@packages/lib/auth';
 import { firebase } from '@packages/lib';
 import { supabase } from '../../infrastructure/supabase/supabase';
-import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
+import { useProfileContext } from '../../application/contexts/ProfileContext';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
@@ -30,6 +31,7 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
 
 export const LoginScreen: React.FC = () => {
   const { signIn } = useAuthContext();
+  const { updateProfile } = useProfileContext();
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
   const [uiLocked, setUiLocked] = useState(false);
@@ -157,16 +159,25 @@ export const LoginScreen: React.FC = () => {
       let firebaseUid = result.user.id; // fallback to Google ID
       let supabaseUid: string | null = null;
       const idToken = result.tokens.idToken ?? null;
-      let remoteNickname: string | null = null;
+      const savedNickname = await AppStorage.getPreference('nickname');
+      const defaultNickname = savedNickname ?? result.user.name ?? null;
+      let resolvedNickname = defaultNickname;
+      let resolvedPremiumFlag = false;
+      let resolvedPremiumUntil: string | null = null;
+      let resolvedBodyMetrics: {
+        heightCm?: number | null;
+        weightKg?: number | null;
+        bodyFatPercent?: number | null;
+        restingHeartRate?: number | null;
+      } | null = null;
 
       if (result.tokens.idToken || result.tokens.accessToken) {
         try {
-          const auth = getAuth(firebase.getFirebaseApp());
-          const credential = GoogleAuthProvider.credential(
+          const credential = firebase.GoogleAuthProvider.credential(
             result.tokens.idToken ?? null,
             result.tokens.accessToken ?? undefined
           );
-          const firebaseUser = await signInWithCredential(auth, credential);
+          const firebaseUser = await firebase.firebaseSignInWithCredential(credential);
           firebaseUid = firebaseUser.user.uid;
         } catch (firebaseError: any) {
           console.warn('[LoginScreen] Firebase sign-in failed, using Google ID', firebaseError);
@@ -186,34 +197,45 @@ export const LoginScreen: React.FC = () => {
           } else {
             supabaseUid = data.user?.id ?? null;
             await AppStorage.setPreference('google_id_token', idToken);
-            // Ensure profile row exists now that we have a Supabase session (trigger 제거 대비)
+            // Load existing profile; 없으면 로컬만 사용
             if (supabaseUid) {
-              supabase
-                .from('profiles')
-                .upsert(
-                  {
-                    user_id: supabaseUid,
-                    data: {},
-                    is_premium: false,
-                    premium_until: null,
-                    updated_at: Date.now(),
-                  } as any,
-                  { onConflict: 'user_id' }
-                )
-                .catch((e) => console.warn('[LoginScreen] Supabase profile init failed', e));
-              // Fetch nickname if exists
               try {
-                const { data: profileRow, error: profileError } = await supabase
-                  .from('profiles')
-                  .select('data')
-                  .eq('user_id', supabaseUid)
-                  .single();
-                if (!profileError && profileRow?.data?.nickname) {
-                  remoteNickname = profileRow.data.nickname as string;
-                  await AppStorage.setPreference('nickname', remoteNickname);
+                const snapshot = await SupabaseProfileService.fetchProfile();
+                const profile = snapshot.profile;
+                // 프리미엄이 확실할 때만 Supabase 프로필을 반영
+                const premiumUntilMillis = profile?.premium_until
+                  ? new Date(profile.premium_until).getTime()
+                  : 0;
+                const isPremiumFromSupabase =
+                  Boolean(profile?.is_premium) && premiumUntilMillis > Date.now();
+
+                if (isPremiumFromSupabase) {
+                  resolvedPremiumFlag = true;
+                  resolvedPremiumUntil = profile?.premium_until ?? null;
+                  await AppStorage.setPreference('is_premium', 'true');
+                  await AppStorage.setPreference('premium_until', resolvedPremiumUntil ?? '');
+                  if (profile?.data?.nickname) {
+                    resolvedNickname = profile.data.nickname as string;
+                    await AppStorage.setPreference('nickname', resolvedNickname);
+                  }
+                  resolvedBodyMetrics = {
+                    heightCm: profile?.data?.heightCm ?? null,
+                    weightKg: profile?.data?.weightKg ?? null,
+                    bodyFatPercent: profile?.data?.bodyFatPercent ?? null,
+                    restingHeartRate: profile?.data?.restingHeartRate ?? null,
+                  };
+                } else {
+                  // 프리미엄이 아니면 Supabase 프로필을 로컬에 반영하지 않음
+                  resolvedPremiumFlag = false;
+                  resolvedPremiumUntil = null;
+                  await AppStorage.setPreference('is_premium', 'false');
+                  await AppStorage.setPreference('premium_until', '');
+                  // 로컬 닉네임이 없으면 구글 프로필 이름을 기본으로 저장
+                  const fallbackNick = resolvedNickname ?? result.user.name ?? '사용자';
+                  await AppStorage.setPreference('nickname', fallbackNick);
                 }
               } catch (profileFetchError) {
-                console.warn('[LoginScreen] Supabase profile fetch failed', profileFetchError);
+                console.warn('[LoginScreen] Supabase profile fetch error', profileFetchError);
               }
             }
           }
@@ -222,15 +244,29 @@ export const LoginScreen: React.FC = () => {
         }
       }
 
-      const savedNickname = await AppStorage.getPreference('nickname');
+      // 프리미엄 아닌 경우 기본값으로 리셋
+    if (!resolvedPremiumFlag) {
+      await AppStorage.setPreference('is_premium', 'false');
+      await AppStorage.setPreference('premium_until', '');
+    }
 
-      signIn({
-        id: supabaseUid ?? firebaseUid,
-        email: result.user.email,
-        name: remoteNickname ?? savedNickname ?? result.user.name,
-        avatar: result.user.avatar,
-        provider: 'google',
+    signIn({
+      id: supabaseUid ?? firebaseUid,
+      email: result.user.email,
+      name: resolvedNickname ?? defaultNickname ?? result.user.name,
+      avatar: result.user.avatar,
+      provider: 'google',
+    });
+
+    // 프리미엄이면 원격에서 받은 바디 지표를 로컬 프로필에 반영
+    if (resolvedPremiumFlag && resolvedBodyMetrics) {
+      updateProfile({
+        heightCm: resolvedBodyMetrics.heightCm ?? null,
+        weightKg: resolvedBodyMetrics.weightKg ?? null,
+        bodyFatPercent: resolvedBodyMetrics.bodyFatPercent ?? null,
+        restingHeartRate: resolvedBodyMetrics.restingHeartRate ?? null,
       });
+    }
     } catch (signInError) {
       console.warn('[LoginScreen] Google sign-in failed', signInError);
       const message = signInError instanceof Error ? signInError.message : '로그인에 실패했습니다.';
@@ -241,8 +277,7 @@ export const LoginScreen: React.FC = () => {
 
   const handleGuestSignIn = useCallback(async () => {
     try {
-      const auth = getAuth(firebase.getFirebaseApp());
-      const credential = await signInAnonymously(auth);
+      const credential = await firebase.firebaseSignInAnonymously();
 
       const savedNickname = await AppStorage.getPreference('nickname');
 

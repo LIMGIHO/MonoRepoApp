@@ -20,6 +20,8 @@ import { ProgramCardList } from './components/ProgramCardList';
 import { LogPickerModal } from './components/LogPickerModal';
 import defaultProgramTemplate from '../../../../backups/3-split-endurance-program.json';
 import { SwipeableTabContainer } from '../../components/SwipeableTabContainer';
+import { AppStorage } from '../../../infrastructure/storage/appStorage';
+import { supabase } from '../../../infrastructure/supabase/supabase';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -69,18 +71,40 @@ export const ProgramListScreen: React.FC = () => {
 
   // Load premium status
   useEffect(() => {
+    setIsPremium(false);
+    setPremiumUntil(null);
+    setLoadingPremium(true);
     loadPremiumStatus();
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     setDisplayName(user?.name ?? null);
   }, [user?.name]);
 
+  // 로컬에 저장된 닉네임을 우선 적용 (앱 재시작 시 익명으로 보이는 문제 방지)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const stored = await AppStorage.getPreference('nickname');
+        if (active && stored) {
+          setDisplayName(stored);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
   const loadPremiumStatus = async () => {
     try {
-      const { supabase } = await import('../../../infrastructure/supabase/supabase');
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) {
+        setIsPremium(false);
+        setPremiumUntil(null);
         setLoadingPremium(false);
         return;
       }
@@ -93,17 +117,28 @@ export const ProgramListScreen: React.FC = () => {
 
       if (!error && data) {
         const profileData = data as any;
-        setIsPremium(profileData.is_premium || false);
-        if (profileData.premium_until) {
+        const premiumFlag = profileData.is_premium || false;
+        setIsPremium(premiumFlag);
+        if (premiumFlag && profileData.premium_until) {
           setPremiumUntil(new Date(profileData.premium_until));
+        } else {
+          setPremiumUntil(null);
         }
         const remoteNickname = profileData?.data?.nickname;
         if (remoteNickname) {
           setDisplayName(remoteNickname);
         }
+      } else {
+        setIsPremium(false);
+        setPremiumUntil(null);
+        if (error) {
+          console.warn('프리미엄 상태를 불러오지 못했습니다.', error);
+        }
       }
     } catch (e) {
       console.error('Failed to load premium status:', e);
+      setIsPremium(false);
+      setPremiumUntil(null);
     } finally {
       setLoadingPremium(false);
     }

@@ -11,4 +11,4 @@ pnpm expo run:android --variant release
 
 adb logcat -d -t 200
 
-adb logcat -s ReactNativeJS | grep -E 'GoogleOAuth|Supabase|Profile'
+adb logcat -s ReactNativeJS | grep -E 'GoogleOAuth|Supabase|Profile|CommunityFeed'
