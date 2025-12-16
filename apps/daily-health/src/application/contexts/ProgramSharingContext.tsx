@@ -8,7 +8,7 @@ import type {
   PublishedProgramDetail,
   PublishedProgramSummary,
 } from '../../domain/entities/sharedProgram';
-import type { PublishDraftInput } from '../services/programSharingService';
+import type { PublishDraftInput, ProgramSharingGateway, ProgramDownloadResult } from '../services/programSharingService';
 import { FirebaseProgramSharingGateway } from '../../infrastructure/community/FirebaseProgramSharingGateway';
 import { useProgramContext } from './ProgramContext';
 import { useAuthContext } from './AuthContext';
@@ -62,10 +62,39 @@ const ProgramSharingContext = createContext<ProgramSharingContextValue | undefin
 
 export const ProgramSharingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuthContext();
-  const gateway = useMemo(
-    () => new FirebaseProgramSharingGateway(() => user),
-    [user?.id, user?.name, user?.avatar]
-  );
+  class NoopProgramSharingGateway implements ProgramSharingGateway {
+    async listFeaturedPrograms(): Promise<PublishedProgramSummary[]> {
+      return [];
+    }
+    async listMyPrograms(): Promise<PublishedProgramSummary[]> {
+      return [];
+    }
+    async getProgramDetail(): Promise<PublishedProgramDetail> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+    async publishProgram(): Promise<PublishedProgramDetail> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+    async updatePublishedProgram(): Promise<PublishedProgramDetail> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+    async downloadProgram(): Promise<ProgramDownloadResult> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+    async likeProgram(): Promise<void> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+    async unlikeProgram(): Promise<void> {
+      throw new Error('로그인 후 이용해주세요.');
+    }
+  }
+
+  const gateway = useMemo(() => {
+    if (user && user.provider !== 'guest') {
+      return new FirebaseProgramSharingGateway(() => user);
+    }
+    return new NoopProgramSharingGateway();
+  }, [user?.id, user?.name, user?.avatar, user?.provider]);
   const { programs, createProgram } = useProgramContext();
   const [featured, setFeatured] = useState<PublishedProgramSummary[]>([]);
   const [myPublished, setMyPublished] = useState<PublishedProgramSummary[]>([]);

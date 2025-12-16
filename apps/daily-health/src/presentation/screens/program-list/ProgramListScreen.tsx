@@ -22,6 +22,7 @@ import defaultProgramTemplate from '../../../../backups/3-split-endurance-progra
 import { SwipeableTabContainer } from '../../components/SwipeableTabContainer';
 import { AppStorage } from '../../../infrastructure/storage/appStorage';
 import { supabase } from '../../../infrastructure/supabase/supabase';
+import { SyncService } from '../../../infrastructure/sync/SyncService';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -68,6 +69,7 @@ export const ProgramListScreen: React.FC = () => {
   const [isPremium, setIsPremium] = useState(false);
   const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
   const [loadingPremium, setLoadingPremium] = useState(true);
+  const [programSyncPrompted, setProgramSyncPrompted] = useState(false);
 
   // Load premium status
   useEffect(() => {
@@ -169,6 +171,61 @@ export const ProgramListScreen: React.FC = () => {
     () => [...programs].sort((a, b) => b.updatedAt - a.updatedAt),
     [programs]
   );
+
+  useEffect(() => {
+    if (!isActivePremium || isGuest || programSyncPrompted) {
+      return;
+    }
+    let active = true;
+    const checkDifferences = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const userId = session?.user?.id;
+        if (!userId) {
+          return;
+        }
+        const diff = await SyncService.getProgramDifferences(userId);
+        if (!diff.hasDiff) {
+          setProgramSyncPrompted(true);
+          return;
+        }
+        if (!active) {
+          return;
+        }
+        const summary = diff.summary ?? '클라우드 프로그램과 로컬 프로그램이 다릅니다. 클라우드 내용을 로컬에 적용할까요?';
+        Alert.alert(
+          '클라우드 프로그램 동기화',
+          `${summary}`,
+          [
+            {
+              text: '로컬 유지',
+              style: 'cancel',
+              onPress: () => setProgramSyncPrompted(true),
+            },
+            {
+              text: '반영하기',
+              onPress: async () => {
+                setProgramSyncPrompted(true);
+                try {
+                  await SyncService.applyRemotePrograms(userId);
+                } catch (error) {
+                  console.warn('[ProgramList] Failed to apply remote programs', error);
+                  Alert.alert('동기화 오류', '클라우드 프로그램을 적용하지 못했습니다. 잠시 후 다시 시도해주세요.');
+                }
+              },
+            },
+          ]
+        );
+      } catch (error) {
+        console.warn('[ProgramList] Failed to compare programs', error);
+        setProgramSyncPrompted(true);
+      }
+    };
+    checkDifferences();
+    return () => {
+      active = false;
+    };
+  }, [isActivePremium, isGuest, programSyncPrompted, programs.length]);
 
   const handleCreate = useCallback(() => {
     if (isGuest) {

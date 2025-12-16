@@ -12,13 +12,14 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import useAuth from '../hooks/useAuth';
 import useAppContext from '../hooks/useAppContext';
+import useDiaryEntry from '../hooks/useDiaryEntry';
 import { RootStackParamList } from '../navigation/types';
 import { CareMetricKey, CareMetricSelections, CareQuickNoteId } from '../../domain/entities/DiaryEntry';
 import {
@@ -158,12 +159,17 @@ const extractCoordinatesFromExif = (exif?: ImagePicker.ImagePickerAsset['exif'])
 };
 
 type Navigation = NativeStackNavigationProp<RootStackParamList>;
+type EntryEditorRoute = RouteProp<RootStackParamList, 'EntryEditor'>;
 
 const EntryEditorScreen: React.FC = () => {
   const navigation = useNavigation<Navigation>();
+  const route = useRoute<EntryEditorRoute>();
+  const editingEntryId = route.params?.entryId ?? null;
+  const isEditing = Boolean(editingEntryId);
+  const { entry, loading: entryLoading, error: entryError } = useDiaryEntry(editingEntryId);
   const { user } = useAuth();
   const {
-    useCases: { createDiaryEntry },
+    useCases: { createDiaryEntry, updateDiaryEntry },
   } = useAppContext();
 
   const [title, setTitle] = useState<string>('');
@@ -190,9 +196,12 @@ const EntryEditorScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (isEditing) {
+      return;
+    }
     const now = new Date();
     setTitle(now.toLocaleString('ko-KR', { month: 'long', day: 'numeric' }) + ' 반려케어 일지');
-  }, []);
+  }, [isEditing]);
 
   useEffect(() => {
     let isMounted = true;
@@ -217,6 +226,34 @@ const EntryEditorScreen: React.FC = () => {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!entry) {
+      return;
+    }
+    setTitle(entry.title ?? '');
+    setContent(entry.content ?? '');
+    setPhotoUri(entry.photoUri ?? null);
+    setLocation(entry.location ?? null);
+    setSelectedMetrics(() =>
+      CARE_METRICS.reduce((acc, metric) => {
+        const optionId = entry.careMetrics?.[metric.key];
+        acc[metric.key] = optionId ? CARE_METRIC_OPTION_MAP[optionId] ?? null : null;
+        return acc;
+      }, {} as Record<CareMetricKey, CareMetricOption | null>)
+    );
+    setSelectedQuickNotes(entry.careQuickNotes ?? []);
+    if (entry.careStats?.length) {
+      setCareStats(
+        entry.careStats.map((stat, index) => ({
+          id: stat.id || `stat-${index}`,
+          label: stat.label || '',
+          unit: stat.unit ?? '',
+          value: stat.value || '',
+        }))
+      );
+    }
+  }, [entry]);
 
   useEffect(() => {
     if (!statsLoaded) {
@@ -370,8 +407,14 @@ const EntryEditorScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void requestLocation();
-  }, [requestLocation]);
+    if (!isEditing) {
+      void requestLocation();
+      return;
+    }
+    if (entry && !entry.location) {
+      void requestLocation();
+    }
+  }, [isEditing, entry, requestLocation]);
 
   const pickImage = useCallback(async (): Promise<void> => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -425,6 +468,14 @@ const EntryEditorScreen: React.FC = () => {
       Alert.alert('로그인이 필요합니다.');
       return;
     }
+    if (isEditing && entryLoading) {
+      Alert.alert('잠시만요', '기존 일기를 불러오는 중입니다.');
+      return;
+    }
+    if (isEditing && !editingEntryId) {
+      Alert.alert('일기 정보를 찾지 못했습니다.');
+      return;
+    }
 
     const trimmedContent = content.trim();
     const summaryBlock = (careSummary ?? '').trim();
@@ -468,18 +519,34 @@ const EntryEditorScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const entry = await createDiaryEntry.execute({
-        userId: user.id,
-        title: title.trim(),
-        content: finalContent,
-        photoUri: photoUri ?? null,
-        location,
-        careMetrics: hasCareMetrics ? careMetricsPayload : null,
-        careQuickNotes: quickNotesPayload,
-        careSummary: summaryBlock || null,
-        careStats: statsPayload.length > 0 ? statsPayload : null,
-        careScore: careScore ?? null,
-      });
+      const entry = isEditing && editingEntryId
+        ? await updateDiaryEntry.execute({
+            entryId: editingEntryId,
+            userId: user.id,
+            changes: {
+              title: title.trim(),
+              content: finalContent,
+              photoUri: photoUri ?? null,
+              location,
+              careMetrics: hasCareMetrics ? careMetricsPayload : null,
+              careQuickNotes: quickNotesPayload,
+              careSummary: summaryBlock || null,
+              careStats: statsPayload.length > 0 ? statsPayload : null,
+              careScore: careScore ?? null,
+            },
+          })
+        : await createDiaryEntry.execute({
+            userId: user.id,
+            title: title.trim(),
+            content: finalContent,
+            photoUri: photoUri ?? null,
+            location,
+            careMetrics: hasCareMetrics ? careMetricsPayload : null,
+            careQuickNotes: quickNotesPayload,
+            careSummary: summaryBlock || null,
+            careStats: statsPayload.length > 0 ? statsPayload : null,
+            careScore: careScore ?? null,
+          });
 
       navigation.replace('EntryDetail', { entryId: entry.id });
     } catch (err) {
@@ -501,10 +568,16 @@ const EntryEditorScreen: React.FC = () => {
     navigation,
     location,
     title,
+    isEditing,
+    editingEntryId,
+    updateDiaryEntry,
+    entryLoading,
   ]);
 
   useLayoutEffect(() => {
+    const buttonLabel = saving ? '저장중...' : '저장';
     navigation.setOptions({
+      title: isEditing ? '일기 수정' : '새 일기 작성',
       headerRight: () => (
         <TouchableOpacity
           onPress={handleSave}
@@ -517,12 +590,29 @@ const EntryEditorScreen: React.FC = () => {
               saving && styles.headerSaveButtonTextDisabled,
             ]}
           >
-            {saving ? '저장중...' : '저장'}
+            {buttonLabel}
           </Text>
         </TouchableOpacity>
       ),
     });
-  }, [navigation, handleSave, saving]);
+  }, [navigation, handleSave, saving, isEditing]);
+
+  if (isEditing && entryLoading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator />
+        <Text style={styles.loaderText}>기존 일기를 불러오는 중입니다...</Text>
+      </View>
+    );
+  }
+
+  if (isEditing && !entry && !entryLoading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <Text style={styles.loaderText}>일기를 불러오지 못했습니다.</Text>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -738,6 +828,17 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  loaderContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  loaderText: {
+    marginTop: 8,
+    color: '#4b5563',
+    fontSize: 14,
+  },
   container: {
     flex: 1,
     paddingHorizontal: 20,
@@ -784,11 +885,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#f1f5f9',
     minHeight: 140,
+    aspectRatio: 4 / 3,
     position: 'relative',
   },
   photoPreviewImage: {
     width: '100%',
     height: '100%',
+    resizeMode: 'cover',
   },
   photoOverlay: {
     position: 'absolute',

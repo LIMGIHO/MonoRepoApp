@@ -42,3 +42,6 @@ export type DownloadedProgram = {
   program: ProgramDraft;
   detail: PublishedProgramDetail;
 };
+
+// Re-export for convenience
+export type { ProgramDownloadResult };

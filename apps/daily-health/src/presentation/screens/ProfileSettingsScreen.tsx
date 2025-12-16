@@ -64,6 +64,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     }).catch(() => { });
   }, [user]);
 
+
   const loadUserProfile = async () => {
     // 기본값 초기화 후 로컬 스토리지 기반으로 설정 (로그인 시 저장된 값 사용)
     setRemoteProfileData({});
@@ -347,6 +348,7 @@ export const ProfileSettingsScreen: React.FC = () => {
   const isActivePremium = useMemo(() => {
     return isPremium || (premiumUntil && premiumUntil > new Date());
   }, [isPremium, premiumUntil]);
+
 
   const renderInput = (
     label: string,

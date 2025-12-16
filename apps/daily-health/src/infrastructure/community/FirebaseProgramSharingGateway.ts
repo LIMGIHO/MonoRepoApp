@@ -35,7 +35,25 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
 
   constructor(private readonly getUser: () => AuthUser | null) {}
 
+  private async ensureAuth() {
+    try {
+      const auth = firebase.getFirebaseAuth();
+      if (!auth.currentUser) {
+        // 익명 인증이 막혀 있다면 조용히 넘어가 Firestore 호출만 건너뜁니다.
+        await firebase.firebaseSignInAnonymously().catch((err: any) => {
+          if (err?.code === 'auth/admin-restricted-operation') {
+            return;
+          }
+          throw err;
+        });
+      }
+    } catch (error) {
+      console.warn('[ProgramSharing] Failed to ensure Firebase auth', error);
+    }
+  }
+
   async listFeaturedPrograms(filter?: ProgramDiscoveryFilter): Promise<PublishedProgramSummary[]> {
+    await this.ensureAuth();
     const snapshot = await getDocs(query(collection(this.firestore, 'programs'), orderBy('createdAt', 'desc'), limit(50)));
     const programs = snapshot.docs
       .map((docSnap) => this.mapDocToSummary(docSnap.id, docSnap.data() as ProgramDoc))
@@ -45,6 +63,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async listMyPrograms(): Promise<PublishedProgramSummary[]> {
+    await this.ensureAuth();
     const user = this.getUser();
     if (!user) return [];
 
@@ -62,6 +81,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async getProgramDetail(programId: string): Promise<PublishedProgramDetail> {
+    await this.ensureAuth();
     const programRef = doc(this.firestore, 'programs', programId);
     const programSnap = await getDoc(programRef);
     if (!programSnap.exists()) {
@@ -73,6 +93,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async publishProgram(payload: PublishProgramRequest): Promise<PublishedProgramDetail> {
+    await this.ensureAuth();
     const user = this.ensureUser();
 
     const programRef = doc(collection(this.firestore, 'programs'));
@@ -98,6 +119,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async updatePublishedProgram(payload: ProgramShareUpdatePayload): Promise<PublishedProgramDetail> {
+    await this.ensureAuth();
     const user = this.ensureUser();
     const programRef = doc(this.firestore, 'programs', payload.id);
     const programSnap = await getDoc(programRef);
@@ -123,6 +145,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async downloadProgram(programId: string): Promise<ProgramDownloadResult> {
+    await this.ensureAuth();
     const programRef = doc(this.firestore, 'programs', programId);
     const snap = await getDoc(programRef);
     if (!snap.exists()) {
@@ -146,6 +169,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async likeProgram(programId: string): Promise<void> {
+    await this.ensureAuth();
     const user = this.ensureUser();
     const programRef = doc(this.firestore, 'programs', programId);
     const likeRef = doc(collection(programRef, 'likes'), user.id);
@@ -161,6 +185,7 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async unlikeProgram(programId: string): Promise<void> {
+    await this.ensureAuth();
     const user = this.ensureUser();
     const programRef = doc(this.firestore, 'programs', programId);
     const likeRef = doc(collection(programRef, 'likes'), user.id);

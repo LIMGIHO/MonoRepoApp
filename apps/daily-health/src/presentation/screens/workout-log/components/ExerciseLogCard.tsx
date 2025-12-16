@@ -54,10 +54,20 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   const weightEditable = metricType !== 'time';
 
   // Find the next pending set to show plate calculation
+  const resolveWeightForPlates = (set: WorkoutSetLog): number => {
+    if (set.actualWeightKg && set.actualWeightKg > 0) {
+      return set.actualWeightKg;
+    }
+    if (set.targetWeightKg && set.targetWeightKg > 0) {
+      return set.targetWeightKg;
+    }
+    return 0;
+  };
+
   const nextPendingSet = exercise.setLogs.find(set => set.status !== 'completed' && set.status !== 'skipped');
   const nextSetPlateSummary =
-    metricType === 'weight' && nextPendingSet && nextPendingSet.actualWeightKg > 0
-      ? formatPlateSummary(calculatePlates(nextPendingSet.actualWeightKg, barbellWeight, availablePlates))
+    metricType !== 'time' && nextPendingSet && resolveWeightForPlates(nextPendingSet) > 0
+      ? formatPlateSummary(calculatePlates(resolveWeightForPlates(nextPendingSet), barbellWeight, availablePlates))
       : null;
   const progression = exercise.progression;
   const weightDelta = progression?.weightDelta ?? (exercise.weightIncrementKg ?? 0);
@@ -101,6 +111,14 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           ) : null}
         </View>
       </View>
+      {nextSetPlateSummary ? (
+        <View style={styles.plateCalculatorBanner}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.plateCalculatorLabel}>다음 세트 원판</Text>
+            <Text style={styles.plateCalculatorText}>{nextSetPlateSummary}</Text>
+          </View>
+        </View>
+      ) : null}
       <View
         style={[
           styles.setCircleGrid,
@@ -115,9 +133,11 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           const isCompleted = set.status === 'completed';
           const isTimerActive = activeTimeSet?.exerciseId === exercise.id && activeTimeSet?.setId === set.id;
 
+          const weightForPlates = resolveWeightForPlates(set);
+
           const plateSummary =
-            metricType === 'weight' && set.status !== 'completed' && set.actualWeightKg > 0
-              ? formatPlateSummary(calculatePlates(set.actualWeightKg, barbellWeight, availablePlates))
+            metricType !== 'time' && weightForPlates > 0
+              ? formatPlateSummary(calculatePlates(weightForPlates, barbellWeight, availablePlates))
               : null;
 
           // Gauge calculation

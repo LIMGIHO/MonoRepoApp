@@ -39,7 +39,25 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         return { type: 'legacy', docId: postId };
     }
 
+    private async ensureAuth() {
+        try {
+            const auth = firebase.getFirebaseAuth();
+            if (!auth.currentUser) {
+                // 익명 인증이 막혀있으면 바로 반환하여 불필요한 경고를 줄임
+                await firebase.firebaseSignInAnonymously().catch((err: any) => {
+                    if (err?.code === 'auth/admin-restricted-operation') {
+                        return;
+                    }
+                    throw err;
+                });
+            }
+        } catch (error) {
+            console.warn('[Community] Failed to ensure Firebase auth', error);
+        }
+    }
+
     async getPosts(limit: number, after?: string): Promise<CommunityPost[]> {
+        await this.ensureAuth();
         const fetchLimit = Math.max(limit * 2, 50);
 
         const [workoutSnap, questionSnap, legacySnap] = await Promise.all([
@@ -71,6 +89,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
     }
 
     async createPost(input: CreatePostInput): Promise<CommunityPost> {
+        await this.ensureAuth();
         const createdAt = serverTimestamp();
         const author = {
             id: input.author.id,
@@ -131,6 +150,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
     }
 
     async incrementDownloads(postId: string): Promise<void> {
+        await this.ensureAuth();
         const parsed = this.parseId(postId);
         const collectionRef =
             parsed.type === 'workout'
@@ -142,6 +162,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
     }
 
     async likePost(postId: string, userId: string): Promise<boolean> {
+        await this.ensureAuth();
         const parsed = this.parseId(postId);
         const collectionRef =
             parsed.type === 'workout'
@@ -182,6 +203,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
     }
 
     async getLikedPostIds(userId: string): Promise<string[]> {
+        await this.ensureAuth();
         const userLikesRef = collection(this.firestore, 'users', userId, 'liked_posts');
         const snapshot = await getDocs(userLikesRef);
         return snapshot.docs.map((doc) => doc.id);

@@ -1,4 +1,10 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { SyncService } from '../../infrastructure/sync/SyncService';
+import { firebase } from '@packages/lib';
+import { supabase } from '../../infrastructure/supabase/supabase';
 
 export type AuthProvider = 'google' | 'guest';
 
@@ -23,6 +29,14 @@ export const AuthProviderComponent: React.FC<{ children: React.ReactNode }> = ({
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(false);
 
+  const resetPremiumCache = () => {
+    SyncService._isPremium = null;
+    SyncService._lastCheck = 0;
+    AsyncStorage.removeItem('premium_status_cache').catch(() => { });
+    AppStorage.setPreference('is_premium', 'false').catch(() => { });
+    AppStorage.setPreference('premium_until', '').catch(() => { });
+  };
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -33,6 +47,9 @@ export const AuthProviderComponent: React.FC<{ children: React.ReactNode }> = ({
       },
       signOut: () => {
         setUser(null);
+        resetPremiumCache();
+        supabase.auth.signOut().catch(() => { });
+        firebase.firebaseSignOut().catch(() => { });
       },
     }),
     [initializing, user]

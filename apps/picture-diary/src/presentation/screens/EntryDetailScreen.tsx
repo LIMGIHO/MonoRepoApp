@@ -317,13 +317,22 @@ const EntryDetailScreen: React.FC = () => {
       title: entry?.title ?? '일기 상세',
       headerRight: entry
         ? () => (
-            <TouchableOpacity
-              style={styles.headerButton}
-              onPress={handleDelete}
-              disabled={deleting}
-            >
-              <Text style={[styles.headerButtonText, deleting && styles.headerButtonDisabled]}>삭제</Text>
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.headerButton}
+                onPress={() => navigation.navigate('EntryEditor', { entryId: entry.id })}
+                disabled={deleting}
+              >
+                <Text style={styles.headerEditText}>수정</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.headerButton}
+                onPress={handleDelete}
+                disabled={deleting}
+              >
+                <Text style={[styles.headerButtonText, deleting && styles.headerButtonDisabled]}>삭제</Text>
+              </TouchableOpacity>
+            </View>
           )
         : undefined,
     });
@@ -748,6 +757,10 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     color: '#111827',
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   headerButton: {
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -758,6 +771,10 @@ const styles = StyleSheet.create({
   },
   headerButtonDisabled: {
     opacity: 0.4,
+  },
+  headerEditText: {
+    color: '#2563eb',
+    fontWeight: '600',
   },
   metaSubValue: {
     fontSize: 13,

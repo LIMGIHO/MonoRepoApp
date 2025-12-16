@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 type NumericStepperProps = {
-  label: string;
+  label?: string;
   value: number;
   onChange: (value: number) => void;
   step?: number;
   min?: number;
+  max?: number;
   suffix?: string;
   helperText?: string;
   orientation?: 'horizontal' | 'vertical';
@@ -20,6 +21,7 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
   onChange,
   step = 1,
   min = 0,
+  max,
   suffix = '',
   helperText,
   orientation = 'horizontal',
@@ -35,6 +37,18 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
     setInputValue(String(value));
   }, [value]);
 
+  const parseAndClamp = (raw: string): number | null => {
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
+    if (!Number.isFinite(parsed)) {
+      return null;
+    }
+    let clamped = Math.max(min, parsed);
+    if (max != null) {
+      clamped = Math.min(max, clamped);
+    }
+    return Math.round(clamped * 100) / 100;
+  };
+
   const handleDecrement = () => {
     const next = value - step;
     onChange(next < min ? min : Math.round(next * 100) / 100);
@@ -42,16 +56,25 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
 
   const handleIncrement = () => {
     const next = value + step;
-    onChange(Math.round(next * 100) / 100);
+    const capped = max != null ? Math.min(max, next) : next;
+    onChange(Math.round(capped * 100) / 100);
   };
 
   const handleCommitInput = () => {
-    const parsed = Number.parseFloat(inputValue);
-    if (Number.isFinite(parsed)) {
-      const clamped = Math.max(min, parsed);
-      onChange(Math.round(clamped * 100) / 100);
+    const clamped = parseAndClamp(inputValue);
+    if (clamped !== null) {
+      onChange(clamped);
+      setInputValue(String(clamped));
     } else {
       setInputValue(String(value));
+    }
+  };
+
+  const handleChangeText = (text: string) => {
+    setInputValue(text);
+    const clamped = parseAndClamp(text);
+    if (clamped !== null) {
+      onChange(clamped);
     }
   };
 
@@ -63,10 +86,12 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
         isVertical && styles.containerVertical,
       ]}
     >
-      <View style={styles.labelRow}>
-        <Text style={styles.label}>{label}</Text>
-        {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
-      </View>
+      {(label || helperText) && (
+        <View style={styles.labelRow}>
+          {label ? <Text style={styles.label}>{label}</Text> : <View />}
+          {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
+        </View>
+      )}
       <View style={[styles.controls, isVertical && styles.controlsVertical]}>
         <Pressable
           style={[
@@ -82,11 +107,12 @@ export const NumericStepper: React.FC<NumericStepperProps> = ({
         {editable ? (
           <TextInput
             style={[styles.valueInput, isVertical && styles.valueVertical]}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             value={inputValue}
-            onChangeText={setInputValue}
+            onChangeText={handleChangeText}
             onBlur={handleCommitInput}
             onSubmitEditing={handleCommitInput}
+            selectTextOnFocus
           />
         ) : (
           <Text style={[styles.value, isVertical && styles.valueVertical]}>

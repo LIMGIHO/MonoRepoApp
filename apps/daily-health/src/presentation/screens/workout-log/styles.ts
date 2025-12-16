@@ -198,6 +198,91 @@ export const styles = StyleSheet.create({
     color: '#9CA3AF',
     fontSize: 12,
   },
+  summaryCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    gap: 10,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  summaryTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  summaryUndoButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  summaryUndoText: {
+    color: '#93C5FD',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  summaryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  summaryItem: {
+    flexBasis: '47%',
+    backgroundColor: '#0B1220',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  summaryItemLabel: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginBottom: 4,
+  },
+  summaryItemValue: {
+    color: '#F9FAFB',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  summaryNotes: {
+    backgroundColor: '#0B1220',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  summaryNotesLabel: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginBottom: 4,
+  },
+  summaryNotesText: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  summaryResetButton: {
+    marginTop: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    alignItems: 'center',
+  },
+  summaryResetText: {
+    color: '#FCA5A5',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   dateText: {
     color: '#F3F4F6',
     fontSize: 14,
@@ -868,8 +953,18 @@ export const styles = StyleSheet.create({
     borderColor: '#1E3A8A',
     gap: 14,
   },
+  addExerciseHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   addExerciseTitle: {
     color: '#E0E7FF',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  addExerciseClose: {
+    color: '#9CA3AF',
     fontSize: 18,
     fontWeight: '700',
   },
@@ -879,6 +974,58 @@ export const styles = StyleSheet.create({
   },
   addExerciseField: {
     gap: 6,
+  },
+  addExerciseSection: {
+    gap: 8,
+  },
+  addExerciseChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  addExercisePickerBox: {
+    marginTop: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0B1220',
+    overflow: 'hidden',
+  },
+  addExercisePickerHeader: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F2937',
+    gap: 4,
+  },
+  addExercisePickerTitle: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  addExercisePickerHint: {
+    color: '#9CA3AF',
+    fontSize: 11,
+  },
+  addExercisePickerList: {
+    maxHeight: 180,
+  },
+  addExercisePickerItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#111827',
+  },
+  addExercisePickerItemActive: {
+    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+  },
+  addExercisePickerText: {
+    color: '#E5E7EB',
+    fontSize: 13,
+  },
+  addExercisePickerTextActive: {
+    color: '#BFDBFE',
+    fontWeight: '700',
   },
   recommendationScroll: {
     marginTop: 8,

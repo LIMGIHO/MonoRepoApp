@@ -1,11 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
 import type { CommunityPost } from '../../domain/entities/community';
 import type { WorkoutProgram } from '../../domain/entities/program';
 import type { CommunityRepository, CreatePostInput } from '../../infrastructure/community/communityRepository';
-import { createCommunityRepository } from '../../infrastructure/community/mockCommunityRepository';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { FirebaseCommunityRepository } from '../../infrastructure/community/FirebaseCommunityRepository';
 import { firebase } from '@packages/lib';
 import { useAuthContext } from './AuthContext';
 import { sanitizeProgramForShare } from './ProgramSharingContext';
@@ -42,9 +41,33 @@ type CommunityFeedContextValue = {
 
 const CommunityFeedContext = createContext<CommunityFeedContextValue | undefined>(undefined);
 
+class NoopCommunityRepository implements CommunityRepository {
+    async getPosts(): Promise<CommunityPost[]> {
+        return [];
+    }
+    async createPost(): Promise<CommunityPost> {
+        throw new Error('로그인 후 이용해주세요.');
+    }
+    async incrementDownloads(): Promise<void> {
+        return;
+    }
+    async likePost(): Promise<boolean> {
+        throw new Error('로그인 후 이용해주세요.');
+    }
+    async getLikedPostIds(): Promise<string[]> {
+        return [];
+    }
+}
+
 export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { user } = useAuthContext();
-    const repository = useMemo<CommunityRepository>(() => createCommunityRepository(), []);
+    const repository = useMemo<CommunityRepository>(() => {
+        // 로그인 전/게스트일 땐 네트워크 호출을 막기 위해 noop 사용
+        if (!user || user.provider === 'guest') {
+            return new NoopCommunityRepository();
+        }
+        return new FirebaseCommunityRepository();
+    }, [user?.id, user?.provider]);
     const [posts, setPosts] = useState<CommunityPost[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -181,8 +204,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 Alert.alert('로그인 필요', '좋아요를 누르려면 로그인이 필요합니다.');
                 return;
             }
-            const firebaseUid = firebase.getFirebaseAuth().currentUser?.uid;
-            const targetUserId = firebaseUid ?? user.id;
+            const targetUserId = firebase.getFirebaseAuth().currentUser?.uid ?? user.id;
 
             // 1. Optimistic Update
             const isCurrentlyLiked = likedPostIds.has(postId);

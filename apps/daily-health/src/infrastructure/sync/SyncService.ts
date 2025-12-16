@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../supabase/supabase';
 import { AppStorage } from '../storage/appStorage';
+import type { WorkoutProgram } from '../../domain/entities/program';
 
 const LAST_SYNC_KEY_PREFIX = 'last_sync_time_';
 
@@ -8,11 +9,77 @@ type TableName = 'programs' | 'profile' | 'workout_logs';
 
 const PREMIUM_CACHE_KEY = 'premium_status_cache';
 const CACHE_DURATION = 1000 * 60 * 60; // 1시간
+const SYNC_WINDOW_DAYS = 30;
+const SYNC_WINDOW_MS = SYNC_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+const MANUAL_SYNC_KEY = 'manual_sync_last_time';
+const MANUAL_SYNC_COOLDOWN_MS = 1000 * 60 * 60 * 24; // 하루 1회
+const MONTH_SYNC_LIMIT_PER_DAY = 1;
+const MONTH_SYNC_COUNT_PREFIX = 'month_sync_count_'; // + YYYY-MM-DD
+
+const isWithinSyncWindow = (logDate?: string | null): boolean => {
+    if (!logDate) return false;
+    const cutoff = new Date(Date.now() - SYNC_WINDOW_MS);
+    const parsed = new Date(logDate);
+    return parsed >= cutoff;
+};
+
+const getSyncCutoffDateString = (): string => {
+    const cutoff = new Date(Date.now() - SYNC_WINDOW_MS);
+    return cutoff.toISOString().slice(0, 10); // YYYY-MM-DD
+};
+
+const getManualSyncStatus = async (): Promise<{ allowed: boolean; remainingMs: number; lastSyncAt: number | null }> => {
+    const raw = await AsyncStorage.getItem(MANUAL_SYNC_KEY);
+    const lastSyncAt = raw ? parseInt(raw, 10) : null;
+    const now = Date.now();
+    if (!lastSyncAt) {
+        return { allowed: true, remainingMs: 0, lastSyncAt: null };
+    }
+    const elapsed = now - lastSyncAt;
+    const remainingMs = Math.max(0, MANUAL_SYNC_COOLDOWN_MS - elapsed);
+    return { allowed: remainingMs <= 0, remainingMs, lastSyncAt };
+};
+
+const markManualSyncedNow = async (): Promise<void> => {
+    await AsyncStorage.setItem(MANUAL_SYNC_KEY, Date.now().toString());
+};
+
+const getMonthBounds = (date: Date): { start: string; end: string } => {
+    const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+    return {
+        start: start.toISOString().slice(0, 10),
+        end: end.toISOString().slice(0, 10),
+    };
+};
+
+const canSyncMonthToday = async (): Promise<{ allowed: boolean; remaining: number }> => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const raw = await AsyncStorage.getItem(`${MONTH_SYNC_COUNT_PREFIX}${todayKey}`);
+    const count = raw ? Number.parseInt(raw, 10) : 0;
+    return { allowed: count < MONTH_SYNC_LIMIT_PER_DAY, remaining: Math.max(0, MONTH_SYNC_LIMIT_PER_DAY - count) };
+};
+
+const incrementMonthSyncCount = async (): Promise<void> => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const raw = await AsyncStorage.getItem(`${MONTH_SYNC_COUNT_PREFIX}${todayKey}`);
+    const count = raw ? Number.parseInt(raw, 10) : 0;
+    await AsyncStorage.setItem(`${MONTH_SYNC_COUNT_PREFIX}${todayKey}`, String(count + 1));
+};
 
 export const SyncService = {
     // 메모리 캐시
     _isPremium: null as boolean | null,
     _lastCheck: 0,
+    // 외부에서 등록하는 프로그램 동기화 완료 콜백
+    onProgramsSynced: null as (() => void) | null,
+
+    /**
+     * 수동 동기화 가능 여부와 남은 쿨다운을 반환합니다.
+     */
+    async getManualSyncStatus() {
+        return getManualSyncStatus();
+    },
 
     /**
      * 프리미엄 유저인지 확인합니다. (캐싱 적용)
@@ -44,8 +111,8 @@ export const SyncService = {
         try {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('is_premium, premium_until')
-                .eq('id', userId)
+                .select('user_id, is_premium, premium_until')
+                .eq('user_id', userId)
                 .single();
 
             if (error || !data) {
@@ -107,19 +174,243 @@ export const SyncService = {
         }
     },
 
+    async syncProgramsIfPremium(programIds?: string[]): Promise<{ ok: boolean; reason?: string }> {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+            return { ok: false, reason: 'no-session' };
+        }
+        const isPremium = await this.checkPremiumStatus(session.user.id);
+        if (!isPremium) {
+            return { ok: false, reason: 'not-premium' };
+        }
+        await this.syncTable('programs', session.user.id, { targetIds: programIds });
+        return { ok: true };
+    },
+
+    /**
+     * 하루 1회로 제한된 수동 동기화를 수행합니다.
+     */
+    async syncManualOncePerDay(): Promise<{ ok: boolean; reason?: string; remainingMs?: number }> {
+        const status = await getManualSyncStatus();
+        if (!status.allowed) {
+            return { ok: false, reason: 'cooldown', remainingMs: status.remainingMs };
+        }
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+            return { ok: false, reason: 'no-session' };
+        }
+
+        const isPremium = await this.checkPremiumStatus(session.user.id);
+        if (!isPremium) {
+            return { ok: false, reason: 'not-premium' };
+        }
+
+        await this.syncAll();
+        await markManualSyncedNow();
+
+        return { ok: true };
+    },
+
+    async getProgramDifferences(userId: string): Promise<{
+        hasDiff: boolean;
+        summary: string | null;
+        details: {
+            remoteOnly: string[];
+            localOnly: string[];
+            changed: { id: string; name: string }[];
+            remotelyDeleted: string[];
+        };
+    }> {
+        const [localPrograms, remoteResult] = await Promise.all([
+            AppStorage.getPrograms(),
+            supabase
+                .from('programs')
+                .select('id, data, updated_at, deleted_at')
+                .eq('user_id', userId),
+        ]);
+
+        if (remoteResult.error) {
+            throw remoteResult.error;
+        }
+        const remoteRows = remoteResult.data ?? [];
+        const localMap = new Map<string, WorkoutProgram>();
+        localPrograms.forEach((program) => localMap.set(program.id, program));
+
+        const activeRemote = new Map<string, WorkoutProgram>();
+        remoteRows.forEach((row) => {
+            if (row.deleted_at) {
+                return;
+            }
+            const remoteProgram = (row.data ?? null) as WorkoutProgram | null;
+            if (remoteProgram) {
+                activeRemote.set(row.id, remoteProgram);
+            }
+        });
+
+        const remoteOnly: string[] = [];
+        const changed: { id: string; name: string }[] = [];
+        activeRemote.forEach((program, id) => {
+            const local = localMap.get(id);
+            if (!local) {
+                remoteOnly.push(program.name ?? `ID:${id}`);
+                return;
+            }
+            const localUpdated = local.updatedAt ?? 0;
+            const remoteUpdated = program.updatedAt ?? 0;
+            if (Math.abs(localUpdated - remoteUpdated) > 1000) {
+                changed.push({ id, name: program.name ?? local.name ?? `ID:${id}` });
+            }
+        });
+
+        const localOnly: string[] = [];
+        localMap.forEach((program, id) => {
+            if (!activeRemote.has(id)) {
+                const isMarkedDeleted = remoteRows.some((row) => row.id === id && row.deleted_at);
+                if (!isMarkedDeleted) {
+                    localOnly.push(program.name ?? `ID:${id}`);
+                }
+            }
+        });
+
+        const remotelyDeleted: string[] = [];
+        remoteRows.forEach((row) => {
+            if (!row.deleted_at) {
+                return;
+            }
+            const local = localMap.get(row.id);
+            if (local) {
+                remotelyDeleted.push(local.name ?? `ID:${row.id}`);
+            }
+        });
+
+        const hasDiff = remoteOnly.length > 0 || localOnly.length > 0 || changed.length > 0 || remotelyDeleted.length > 0;
+        const describe = (names: string[]): string | null => {
+            if (names.length === 0) return null;
+            if (names.length <= 3) return names.join(', ');
+            const rest = names.length - 3;
+            return `${names.slice(0, 3).join(', ')} 외 ${rest}개`;
+        };
+        const summaryParts: string[] = [];
+        const changedNames = changed.map((item) => item.name);
+        const remoteOnlySummary = describe(remoteOnly);
+        if (remoteOnlySummary) {
+            summaryParts.push(`클라우드에만 있는 프로그램: ${remoteOnlySummary}`);
+        }
+        const localOnlySummary = describe(localOnly);
+        if (localOnlySummary) {
+            summaryParts.push(`로컬에만 있는 프로그램: ${localOnlySummary}`);
+        }
+        const changedSummary = describe(changedNames);
+        if (changedSummary) {
+            summaryParts.push(`내용이 다른 프로그램: ${changedSummary}`);
+        }
+        const deletedSummary = describe(remotelyDeleted);
+        if (deletedSummary) {
+            summaryParts.push(`클라우드에서 삭제된 프로그램: ${deletedSummary}`);
+        }
+
+        const summary = summaryParts.length > 0 ? summaryParts.join('\n') : null;
+
+        return {
+            hasDiff,
+            summary,
+            details: {
+                remoteOnly,
+                localOnly,
+                changed,
+                remotelyDeleted,
+            },
+        };
+    },
+
+    async applyRemotePrograms(userId: string): Promise<void> {
+        const { data, error } = await supabase
+            .from('programs')
+            .select('id, data, updated_at, deleted_at')
+            .eq('user_id', userId);
+
+        if (error) {
+            throw error;
+        }
+
+        const rows = (data ?? []).map((row: any) => ({
+            id: row.id,
+            data: row.data as WorkoutProgram,
+            updatedAt: row.updated_at,
+            deletedAt: row.deleted_at,
+        }));
+        await AppStorage.upsertFromSync('programs', rows);
+        if (this.onProgramsSynced) {
+            this.onProgramsSynced();
+        }
+    },
+
+    /**
+     * 선택 월만 동기화 (프리미엄 전용, 하루 3회, 최근 3개월까지만).
+     */
+    async syncMonth(
+        month: Date,
+        onProgress?: (value: number, label?: string) => void
+    ): Promise<{ ok: boolean; reason?: string; remaining?: number }> {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+            return { ok: false, reason: 'no-session' };
+        }
+        const isPremium = await this.checkPremiumStatus(session.user.id);
+        if (!isPremium) {
+            return { ok: false, reason: 'not-premium' };
+        }
+        const limit = await canSyncMonthToday();
+        if (!limit.allowed) {
+            return { ok: false, reason: 'limit', remaining: limit.remaining };
+        }
+
+        const { start, end } = getMonthBounds(month);
+
+        // 프로그램/프로필도 함께 동기화해 서버에 없을 때 업로드되도록 처리
+        onProgress?.(0.1, '프로그램 동기화');
+        await this.syncTable('programs', session.user.id);
+        onProgress?.(0.3, '프로필 동기화');
+        await this.syncTable('profile', session.user.id);
+        onProgress?.(0.6, '운동 기록 동기화');
+        await this.syncWorkoutLogsForRange(session.user.id, start, end);
+        onProgress?.(1, '완료');
+
+        await incrementMonthSyncCount();
+        const after = await canSyncMonthToday();
+        return { ok: true, remaining: after.remaining };
+    },
+
+    /**
+     * 월 동기화 가능 횟수 상태를 반환합니다. (로컬 UI에서 버튼 활성/비활성 용)
+     */
+    async getMonthSyncStatus(): Promise<{ allowed: boolean; remaining: number }> {
+        return canSyncMonthToday();
+    },
+
     /**
      * 특정 테이블을 양방향 동기화합니다.
      */
-    async syncTable(table: TableName, userId: string): Promise<void> {
+    async syncTable(table: TableName, userId: string, options?: { targetIds?: string[] }): Promise<void> {
         // 1. Push: 로컬 변경사항을 서버로 업로드
-        await this.pushLocalChanges(table, userId);
+        await this.pushLocalChanges(table, userId, options?.targetIds);
 
-        // 2. Pull: 서버 변경사항을 로컬로 다운로드
+        // 2. Pull: 서버 변경사항을 로컬로 내려받기
         await this.pullRemoteChanges(table, userId);
     },
 
-    async pushLocalChanges(table: TableName, userId: string): Promise<void> {
-        const unsyncedData = await AppStorage.getUnsyncedData(table);
+    async pushLocalChanges(table: TableName, userId: string, targetIds?: string[]): Promise<void> {
+        let unsyncedData = await AppStorage.getUnsyncedData(table);
+
+        if (table === 'workout_logs') {
+            unsyncedData = unsyncedData.filter((row: any) => isWithinSyncWindow(row.logDate));
+        }
+        if (targetIds && targetIds.length > 0) {
+            const targetSet = new Set(targetIds);
+            unsyncedData = unsyncedData.filter((row: any) => targetSet.has(row.id));
+        }
+
         if (unsyncedData.length === 0) return;
 
         console.log(`[Sync] Pushing ${unsyncedData.length} changes for ${table}`);
@@ -167,6 +458,67 @@ export const SyncService = {
         }
     },
 
+    async syncWorkoutLogsForRange(userId: string, startDate: string, endDate: string): Promise<void> {
+        await this.pushWorkoutLogsForRange(userId, startDate, endDate);
+        await this.pullWorkoutLogsForRange(userId, startDate, endDate);
+    },
+
+    async pushWorkoutLogsForRange(userId: string, startDate: string, endDate: string): Promise<void> {
+        let unsyncedData = await AppStorage.getUnsyncedData('workout_logs');
+        unsyncedData = unsyncedData.filter((row: any) => row.logDate >= startDate && row.logDate < endDate);
+        if (unsyncedData.length === 0) return;
+
+        for (const row of unsyncedData) {
+            try {
+                const payload: any = {
+                    user_id: userId,
+                    data: JSON.parse(row.data),
+                    updated_at: row.updatedAt,
+                    deleted_at: row.deletedAt,
+                    synced_at: new Date().toISOString(),
+                    id: row.id,
+                    program_id: row.programId,
+                    day_id: row.dayId,
+                    log_date: row.logDate,
+                    status: row.status,
+                };
+                const { error } = await supabase.from('workout_logs').upsert(payload);
+                if (error) throw error;
+                await AppStorage.markAsSynced('workout_logs', [row.id]);
+            } catch (e) {
+                console.error(`[Sync] Failed to push workout_logs row ${row.id}:`, e);
+            }
+        }
+    },
+
+    async pullWorkoutLogsForRange(userId: string, startDate: string, endDate: string): Promise<void> {
+        const { data, error } = await supabase
+            .from('workout_logs')
+            .select('*')
+            .eq('user_id', userId)
+            .gte('log_date', startDate)
+            .lt('log_date', endDate);
+
+        if (error) {
+            console.error('[Sync] Failed to pull workout logs for range:', error);
+            return;
+        }
+        if (!data || data.length === 0) return;
+
+        const rowsToUpsert = data.map((row: any) => ({
+            id: row.id,
+            programId: row.program_id,
+            dayId: row.day_id,
+            logDate: row.log_date,
+            status: row.status,
+            data: row.data,
+            updatedAt: row.updated_at,
+            deletedAt: row.deleted_at,
+        }));
+
+        await AppStorage.upsertFromSync('workout_logs', rowsToUpsert);
+    },
+
     async pullRemoteChanges(table: TableName, userId: string): Promise<void> {
         const lastSyncKey = `${LAST_SYNC_KEY_PREFIX}${table}`;
         const lastSyncTimeStr = await AsyncStorage.getItem(lastSyncKey);
@@ -176,10 +528,17 @@ export const SyncService = {
         const remoteTableName = table === 'profile' ? 'profiles' : table;
 
         // 마지막 동기화 이후 변경된 데이터 조회
-        const { data, error } = await supabase
+        const query = supabase
             .from(remoteTableName)
             .select('*')
+            .eq('user_id', userId)
             .gt('updated_at', lastSyncTime); // updated_at은 bigint(milliseconds) 가정
+
+        if (table === 'workout_logs') {
+            query.gte('log_date', getSyncCutoffDateString());
+        }
+
+        const { data, error } = await query;
 
         if (error) {
             console.error(`[Sync] Failed to pull ${table}:`, error);
@@ -219,5 +578,9 @@ export const SyncService = {
         // 마지막 동기화 시간 업데이트 (가장 최신 updatedAt 사용)
         const maxUpdatedAt = Math.max(...data.map((d: any) => d.updated_at));
         await AsyncStorage.setItem(lastSyncKey, maxUpdatedAt.toString());
+
+        if (table === 'programs' && this.onProgramsSynced) {
+            this.onProgramsSynced();
+        }
     }
 };

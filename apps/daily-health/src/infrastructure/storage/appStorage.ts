@@ -182,7 +182,16 @@ export const AppStorage = {
   },
 
   async saveWorkoutSession(session: WorkoutSessionLog): Promise<void> {
-    const updatedAt = session.endedAt ?? Date.now();
+    const now = Date.now();
+    const updatedAt = session.endedAt ?? now;
+
+    // 업로드된 기록을 다시 수정하면 isSynced를 풀고 동기화 대상이 되도록 처리
+    const existing = await getDb().getFirstAsync<{ isSynced?: number }>(
+      `SELECT isSynced FROM ${WORKOUT_LOG_TABLE} WHERE id = ? LIMIT 1`,
+      [session.id]
+    );
+    const effectiveUpdatedAt = existing?.isSynced === 1 ? now : updatedAt;
+
     await getDb().runAsync(
       `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
       [
@@ -191,7 +200,7 @@ export const AppStorage = {
         session.dayId,
         session.date,
         session.status,
-        updatedAt,
+        effectiveUpdatedAt,
         JSON.stringify(session),
       ]
     );

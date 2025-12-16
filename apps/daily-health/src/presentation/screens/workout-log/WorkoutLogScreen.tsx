@@ -730,10 +730,23 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!sessionId || !activeSession) {
         return;
       }
-      updateSession(sessionId, (session) => ({
-        ...session,
-        exerciseLogs: session.exerciseLogs.filter((exercise) => exercise.id !== exerciseId),
-      }));
+      Alert.alert(
+        '운동 삭제',
+        '해당 운동을 세션에서 삭제할까요?',
+        [
+          { text: '취소', style: 'cancel' },
+          {
+            text: '삭제',
+            style: 'destructive',
+            onPress: () => {
+              updateSession(sessionId, (session) => ({
+                ...session,
+                exerciseLogs: session.exerciseLogs.filter((exercise) => exercise.id !== exerciseId),
+              }));
+            },
+          },
+        ]
+      );
     },
     [activeSession, sessionId, updateSession]
   );
@@ -1093,9 +1106,16 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           }
           return {
             ...exercise,
-            setLogs: exercise.setLogs.map((set) =>
-              set.id === editingSet.setId ? { ...set, [field]: value } : set
-            ),
+            setLogs: exercise.setLogs.map((set) => {
+              if (set.id !== editingSet.setId) {
+                return set;
+              }
+              if (field === 'actualWeightKg') {
+                // 무게를 조정하면 목표/실제 무게를 함께 반영해 원판 계산/표시가 즉시 갱신되도록 한다.
+                return { ...set, actualWeightKg: value, targetWeightKg: value };
+              }
+              return { ...set, actualReps: value };
+            }),
           };
         }),
       }));

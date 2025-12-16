@@ -10,7 +10,7 @@ export type CommunityPostType = 'workout' | 'question';
 
 export type CommunityPost = {
     id: string;
-    type: CommunityPostType;
+    type: CommunityPostType | 'legacy';
     title: string;
     difficulty?: 'beginner' | 'intermediate' | 'advanced';
     author: CommunityPostAuthor;

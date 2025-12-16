@@ -21,6 +21,7 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
   const [selectedDateState, setSelectedDateState] = useState<string>(() => routeDate ?? todayKey);
   const manualOverrideRef = useRef<ManualOverride>(routeDayId ? { date: routeDate ?? todayKey, dayId: routeDayId } : null);
   const dateLockedRef = useRef<boolean>(Boolean(routeDate));
+  const lastAppliedSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (programs.length === 0) {
@@ -88,11 +89,22 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
 
   // If 선택한 날짜에 존재하는 세션의 프로그램이 현재 선택과 다르면 프로그램을 맞춰준다.
   useEffect(() => {
-    if (sessionForSelectedDate && sessionForSelectedDate.programId !== selectedProgramId) {
+    if (!sessionForSelectedDate) {
+      lastAppliedSessionRef.current = null;
+      return;
+    }
+    if (sessionForSelectedDate.id === lastAppliedSessionRef.current) {
+      return;
+    }
+    if (
+      sessionForSelectedDate.programId !== selectedProgramId ||
+      sessionForSelectedDate.dayId !== selectedDayIdState
+    ) {
+      lastAppliedSessionRef.current = sessionForSelectedDate.id;
       setSelectedProgramId(sessionForSelectedDate.programId);
       setSelectedDayIdState(sessionForSelectedDate.dayId);
     }
-  }, [sessionForSelectedDate, selectedProgramId]);
+  }, [selectedDayIdState, selectedProgramId, sessionForSelectedDate]);
 
   const todaySessions = useMemo(
     () => sessionsForProgram.filter((session) => session.date === todayKey),

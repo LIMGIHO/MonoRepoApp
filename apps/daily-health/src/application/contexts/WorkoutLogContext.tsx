@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
 
 import type { ExerciseMetricType, ProgramDay, ProgramExercise, WorkoutProgram } from '../../domain/entities/program';
 import type {
@@ -34,6 +35,7 @@ type WorkoutLogContextValue = {
   getSessionFor: (programId: string, dayId: string, date: string) => WorkoutSessionLog | undefined;
   clearSessions: () => void;
   deleteSessionById: (sessionId: string) => void;
+  reloadSessions: () => Promise<void>;
 };
 
 const WorkoutLogContext = createContext<WorkoutLogContextValue | undefined>(undefined);
@@ -84,19 +86,26 @@ const resolveSetTargets = (exercise: ProgramExercise): number[] => {
 const createSetLogs = (
   metricType: ExerciseMetricType,
   targets: number[],
-  baseWeightKg?: number
+  baseWeightKg?: number,
+  perSetWeights?: number[]
 ): WorkoutSetLog[] => {
-  const normalizedBase = metricType === 'weight' ? normalizeWeight(baseWeightKg, 0) : 0;
-  return targets.map((target, index) => ({
-    id: createId('set'),
-    setNumber: index + 1,
-    targetReps: target,
-    targetWeightKg: normalizedBase,
-    actualReps: target,
-    actualWeightKg: normalizedBase,
-    status: 'pending',
-    note: null,
-  }));
+  return targets.map((target, index) => {
+    const perSet = perSetWeights?.[index];
+    const normalizedBase =
+      metricType === 'weight'
+        ? normalizeWeight(perSet ?? baseWeightKg, 0)
+        : Number.isFinite(perSet) ? normalizeWeight(perSet as number, 0) : 0;
+    return {
+      id: createId('set'),
+      setNumber: index + 1,
+      targetReps: target,
+      targetWeightKg: normalizedBase,
+      actualReps: target,
+      actualWeightKg: normalizedBase,
+      status: 'pending',
+      note: null,
+    };
+  });
 };
 
 const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWeightKg?: number): WorkoutExerciseLog => {
@@ -112,7 +121,7 @@ const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWei
     weightIncrementKg: metricType === 'weight' ? normalizeIncrement(exercise.autoIncrementKg) : null,
     metricType,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
-    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight),
+    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight, exercise.setWeights),
   };
 };
 
@@ -230,20 +239,21 @@ const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[]
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<WorkoutSessionLog[]>([]);
 
-  useEffect(() => {
-    AppStorage.init();
-    AppStorage.getWorkoutSessions()
-      .then(async (stored) => {
-        const normalized = stored.map(normalizeSession);
-        const deduped = deduplicateSessions(normalized);
-        setSessions(deduped);
-        if (deduped.length !== normalized.length) {
-          await AppStorage.clearWorkoutSessions();
-          await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session)));
-        }
-      })
-      .catch(console.error);
+  const reloadSessions = useCallback(async () => {
+    await AppStorage.init();
+    const stored = await AppStorage.getWorkoutSessions();
+    const normalized = stored.map(normalizeSession);
+    const deduped = deduplicateSessions(normalized);
+    setSessions(deduped);
+    if (deduped.length !== normalized.length) {
+      await AppStorage.clearWorkoutSessions();
+      await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session)));
+    }
   }, []);
+
+  useEffect(() => {
+    reloadSessions().catch(console.error);
+  }, [reloadSessions]);
 
   const saveSession = useCallback(async (session: WorkoutSessionLog) => {
     await AppStorage.saveWorkoutSession(session).catch(console.error);
@@ -325,6 +335,10 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const autoProgressionEnabled =
         (program.settings?.autoProgressionEnabled ?? true) && (applyAutoProgression ?? true);
 
+      const findSuccessLogForExercise = (exercise: ProgramExercise): WorkoutExerciseLog | undefined => {
+        return lastSuccessMap.get(exercise.id);
+      };
+
       const computeProgression = (exercise: ProgramExercise) => {
         const metricType = exercise.metricType ?? 'weight';
         const successfulLog = lastSuccessMap.get(exercise.id);
@@ -348,43 +362,127 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       };
 
-      const resolveTargetsForExercise = (exercise: ProgramExercise, progression: { repsDelta: number; timeDelta: number }): number[] => {
+      const resolveTargetsForExercise = (
+        exercise: ProgramExercise,
+        progression: { repsDelta: number; timeDelta: number }
+      ): number[] => {
         const baseTargets = resolveSetTargets(exercise);
+        const metricType = exercise.metricType ?? 'weight';
+
+        if (metricType === 'reps') {
+          const successLog = findSuccessLogForExercise(exercise);
+          const canReuse =
+            successLog &&
+            Array.isArray(successLog.setLogs) &&
+            successLog.setLogs.length === exercise.sets;
+          if (canReuse) {
+            const reused = successLog.setLogs.map((set: WorkoutSetLog, idx: number) => {
+              const value = Number.isFinite(set.actualReps)
+                ? Math.max(1, Math.round((set.actualReps ?? 0) as number))
+                : baseTargets[idx];
+              return value ?? baseTargets[idx];
+            });
+            return reused;
+          }
+          // 이전 기록이 없을 때만 자동 증량 적용
+          if (autoProgressionEnabled && progression.repsDelta > 0) {
+            return baseTargets.map((value) => value + progression.repsDelta);
+          }
+          return baseTargets;
+        }
+
         if (!autoProgressionEnabled) {
           return baseTargets;
         }
-        const metricType = exercise.metricType ?? 'weight';
-        if (metricType === 'reps' && progression.repsDelta > 0) {
-          return baseTargets.map((value) => value + progression.repsDelta);
-        }
+
         if (metricType === 'time' && progression.timeDelta > 0) {
           return baseTargets.map((value) => value + progression.timeDelta);
         }
         return baseTargets;
       };
 
-      const resolveBaseWeightFor = (exercise: ProgramExercise): number | undefined => {
+      const canReuseSuccessLog = (exercise: ProgramExercise, log: WorkoutExerciseLog | undefined | null): boolean => {
+        if (!log) return false;
+        return Array.isArray(log.setLogs) && log.setLogs.length === exercise.sets;
+      };
+
+      const resolveBaseWeightFor = (
+        exercise: ProgramExercise,
+        baseStrategy: 'program' | 'last'
+      ): number | undefined => {
         if ((exercise.metricType ?? 'weight') !== 'weight') {
           return undefined;
         }
         const fallbackWeight = normalizeWeight(exercise.weightKg ?? 0, 0);
-        let weight = extractLastActualWeight(lastAttemptMap.get(exercise.id)) ?? fallbackWeight;
-        if (autoProgressionEnabled) {
-          const successfulLog = lastSuccessMap.get(exercise.id);
+        const successfulLog = findSuccessLogForExercise(exercise);
+        const canReuse = canReuseSuccessLog(exercise, successfulLog);
+        const successWeight = canReuse ? extractLastActualWeight(successfulLog) : null;
+
+        let weight = fallbackWeight;
+        if (baseStrategy === 'last' && successWeight != null) {
+          weight = successWeight;
+        }
+
+        const metricType = exercise.metricType ?? 'weight';
+        if (
+          metricType === 'weight' &&
+          autoProgressionEnabled &&
+          canReuse &&
+          successfulLog &&
+          didCompleteExerciseSuccessfully(successfulLog)
+        ) {
           const increment = normalizeIncrement(exercise.autoIncrementKg);
-          if (successfulLog && increment > 0 && didCompleteExerciseSuccessfully(successfulLog)) {
-            const successWeight = extractLastActualWeight(successfulLog) ?? weight;
-            weight = successWeight + increment;
+          if (increment > 0) {
+            weight = (baseStrategy === 'last' && successWeight != null ? successWeight : fallbackWeight) + increment;
           }
         }
         return weight;
       };
 
+      let baseStrategy: 'program' | 'last' = 'last';
+      const programUpdatedAfterLastSuccess =
+        latestSuccessfulSession &&
+        (program.updatedAt ?? 0) > (latestSuccessfulSession.endedAt ?? latestSuccessfulSession.startedAt ?? 0);
+
+      if (programUpdatedAfterLastSuccess && latestSuccessfulSession) {
+        baseStrategy = await new Promise<'program' | 'last'>((resolve) => {
+          Alert.alert(
+            '값 불러오기 기준',
+            '프로그램을 수정했습니다. 다음 세션의 기본값을 무엇으로 불러올까요?',
+            [
+              { text: '기본값 사용', onPress: () => resolve('program') },
+              { text: '직전 세션 이어받기', onPress: () => resolve('last') },
+            ],
+            { cancelable: false }
+          );
+        });
+      }
+
       const exerciseLogs = day.exercises.map((exercise) => {
         const progression = computeProgression(exercise);
         const targets = resolveTargetsForExercise(exercise, progression);
-        const baseWeight = resolveBaseWeightFor(exercise);
-        const log = createExerciseLog(exercise, targets, autoProgressionEnabled ? baseWeight : resolveBaseWeightFor(exercise));
+        const perSetWeights =
+          exercise.setWeights && exercise.setWeights.length === exercise.sets
+            ? exercise.setWeights
+            : Array.from({ length: exercise.sets }, () => exercise.weightKg ?? 0);
+        const baseWeight = resolveBaseWeightFor(exercise, baseStrategy);
+        const log = createExerciseLog(
+          exercise,
+          targets,
+          autoProgressionEnabled ? baseWeight : resolveBaseWeightFor(exercise, 'program')
+        );
+        // 세트별 기본 무게를 보존
+        if (perSetWeights) {
+          log.setLogs = log.setLogs.map((setLog, idx) => {
+            const value = perSetWeights[idx];
+            const normalized = Number.isFinite(value) ? Math.max(0, Math.round((value as number) * 10) / 10) : setLog.targetWeightKg;
+            return {
+              ...setLog,
+              targetWeightKg: normalized,
+              actualWeightKg: normalized,
+            };
+          });
+        }
         log.progression = {
           weightDelta: progression.weightDelta,
           repsDelta: progression.repsDelta,
@@ -538,8 +636,9 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       getSessionFor,
       clearSessions,
       deleteSessionById,
+      reloadSessions,
     }),
-    [abortSession, clearSessions, completeSession, deleteSessionById, getSessionFor, sessions, startSession, updateSession]
+    [abortSession, clearSessions, completeSession, deleteSessionById, getSessionFor, reloadSessions, sessions, startSession, updateSession]
   );
 
   return <WorkoutLogContext.Provider value={value}>{children}</WorkoutLogContext.Provider>;

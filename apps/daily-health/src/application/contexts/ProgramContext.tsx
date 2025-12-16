@@ -15,6 +15,7 @@ import type {
 import { createId } from '../../utils/id';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain/exerciseImageKeys';
+import { SyncService } from '../../infrastructure/sync/SyncService';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -23,6 +24,7 @@ type ProgramContextValue = {
   createProgram: (draft: ProgramDraft) => WorkoutProgram;
   updateProgram: (programId: string, updater: (program: WorkoutProgram) => WorkoutProgram) => void;
   removeProgram: (programId: string) => void;
+  reloadPrograms: () => Promise<void>;
 };
 
 const ProgramContext = createContext<ProgramContextValue | undefined>(undefined);
@@ -67,6 +69,27 @@ const withDefaultFlag = (program: WorkoutProgram): WorkoutProgram => {
   return program.isDefault === isDefault ? program : { ...program, isDefault };
 };
 
+const dedupeById = (programs: WorkoutProgram[]): WorkoutProgram[] => {
+  const map = new Map<string, WorkoutProgram>();
+  programs.forEach((p) => map.set(p.id, p));
+  return Array.from(map.values());
+};
+
+const dedupeDefaultPrograms = (programs: WorkoutProgram[]): WorkoutProgram[] => {
+  const latestByName = new Map<string, WorkoutProgram>();
+  programs.forEach((program) => {
+    if (!DEFAULT_PROGRAM_NAMES.includes(program.name)) {
+      latestByName.set(`${program.id}-${program.name}`, program);
+      return;
+    }
+    const existing = latestByName.get(program.name);
+    if (!existing || (program.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
+      latestByName.set(program.name, program);
+    }
+  });
+  return Array.from(latestByName.values());
+};
+
 const normalizeDays = (splitCount: number, input: ProgramDay[]): ProgramDay[] => {
   const limited = input.slice(0, splitCount).map((day, index) => ({
     ...day,
@@ -101,14 +124,25 @@ const normalizeSetTargets = (sets: number, targets: number[] | undefined, fallba
   return normalized;
 };
 
+const normalizeSetWeights = (sets: number, weights: number[] | undefined, fallback: number): number[] => {
+  const normalized: number[] = [];
+  for (let i = 0; i < sets; i += 1) {
+    const value = weights?.[i];
+    const base = Number.isFinite(value) ? (value as number) : fallback;
+    normalized[i] = Math.max(0, Math.round(base * 10) / 10);
+  }
+  return normalized;
+};
+
 const normalizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
   exercises.map((exercise) => {
     const normalizedSets = Number.isFinite(exercise.sets) && exercise.sets > 0 ? Math.floor(exercise.sets) : 3;
     const normalizedReps = Number.isFinite(exercise.reps) && exercise.reps > 0 ? Math.floor(exercise.reps) : 8;
     const normalizedTargets = normalizeSetTargets(normalizedSets, exercise.setTargets, normalizedReps);
+    const normalizedWeights = normalizeSetWeights(normalizedSets, exercise.setWeights, exercise.weightKg ?? 0);
     const metricType = exercise.metricType ?? 'weight';
     const normalizedWeight =
-      metricType === 'weight' && Number.isFinite(exercise.weightKg) && exercise.weightKg >= 0
+      Number.isFinite(exercise.weightKg) && exercise.weightKg >= 0
         ? Math.round((exercise.weightKg ?? 0) * 10) / 10
         : 0;
     const normalizedIncrement =
@@ -124,6 +158,7 @@ const normalizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
       sets: normalizedSets,
       reps: normalizedReps,
       setTargets: normalizedTargets,
+      setWeights: normalizedWeights,
       restSeconds:
         Number.isFinite(exercise.restSeconds) && exercise.restSeconds >= 0 ? Math.floor(exercise.restSeconds) : 90,
       weightKg: normalizedWeight,
@@ -159,6 +194,7 @@ const createPresetExercise = (
     sets,
     reps,
     setTargets: Array.from({ length: sets }, () => reps),
+    setWeights: Array.from({ length: sets }, () => overrides?.weightKg ?? (preset?.equipment === 'bodyweight' ? 0 : 20)),
     restSeconds,
     weightKg: overrides?.weightKg ?? (preset?.equipment === 'bodyweight' ? 0 : 20),
     notes: overrides?.notes ?? null,
@@ -271,25 +307,35 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
 export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [programs, setPrograms] = useState<WorkoutProgram[]>([]);
 
-  useEffect(() => {
-    AppStorage.init();
-    AppStorage.getPrograms()
-      .then((stored) => {
-        if (stored.length === 0) {
-          const starter = buildFiveByFiveProgram();
-          setPrograms([starter]);
-          return AppStorage.saveProgram(starter);
-        }
-        const normalized = stored.map(withDefaultFlag);
-        setPrograms(normalized);
-        normalized.forEach((program, index) => {
-          if (program.isDefault !== stored[index]?.isDefault) {
-            AppStorage.saveProgram(program).catch(console.error);
-          }
-        });
-        return Promise.resolve();
-      });
+  const reloadPrograms = useCallback(async () => {
+    await AppStorage.init();
+    const stored = await AppStorage.getPrograms();
+    if (stored.length === 0) {
+      const starter = buildFiveByFiveProgram();
+      setPrograms([starter]);
+      await AppStorage.saveProgram(starter);
+      return;
+    }
+    const normalized = dedupeDefaultPrograms(dedupeById(stored).map(withDefaultFlag));
+    setPrograms(normalized);
+    normalized.forEach((program) => {
+      const original = stored.find((p) => p.id === program.id);
+      if (original && program.isDefault !== original.isDefault) {
+        AppStorage.saveProgram(program).catch(console.error);
+      }
+    });
   }, []);
+
+  useEffect(() => {
+    reloadPrograms().catch(console.error);
+  }, [reloadPrograms]);
+
+  useEffect(() => {
+    SyncService.onProgramsSynced = reloadPrograms;
+    return () => {
+      SyncService.onProgramsSynced = null;
+    };
+  }, [reloadPrograms]);
 
   const createProgram = useCallback((draft: ProgramDraft) => {
     const now = Date.now();
@@ -359,8 +405,9 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createProgram,
       updateProgram,
       removeProgram,
+      reloadPrograms,
     }),
-    [createProgram, programs, removeProgram, updateProgram]
+    [createProgram, programs, reloadPrograms, removeProgram, updateProgram]
   );
 
   return <ProgramContext.Provider value={value}>{children}</ProgramContext.Provider>;

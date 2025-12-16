@@ -20,6 +20,7 @@ const defaultSettings: ProgramSettings = {
   feedback: { voiceCues: true, haptics: true, hapticIntensity: 'medium' },
   rest: { autoStart: true, defaultSeconds: 90, backgroundNotifications: true, extensionSeconds: [30, 60, 120] },
   oneHand: { enabled: true, primaryHand: 'right' },
+  equipment: { barbellWeight: 20, availablePlates: [1.25, 2.5, 5, 10, 15, 20], minPlateWeight: 1.25 },
   autoProgressionEnabled: true,
 };
 

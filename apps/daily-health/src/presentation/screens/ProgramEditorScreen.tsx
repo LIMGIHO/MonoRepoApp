@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -32,6 +32,7 @@ import { ToggleRow } from '../components/ToggleRow';
 import { ExerciseImage } from '../components/ExerciseImage';
 import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
+import { SyncService } from '../../infrastructure/sync/SyncService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProgramEditor'>;
 
@@ -59,6 +60,46 @@ const normalizeSetTargets = (exercise: ProgramExercise): number[] => {
   return normalized;
 };
 
+const normalizeSetWeights = (exercise: ProgramExercise): number[] => {
+  const baseWeight = exercise.weightKg ?? 0;
+  const base = exercise.setWeights ?? [];
+  const normalized: number[] = [];
+  for (let i = 0; i < exercise.sets; i += 1) {
+    const value = base[i];
+    normalized[i] = Number.isFinite(value) ? Math.max(0, Math.round((value ?? baseWeight) * 10) / 10) : baseWeight;
+  }
+  return normalized;
+};
+
+const formatWeightInput = (weight: number | undefined): string => {
+  if (!Number.isFinite(weight)) {
+    return '';
+  }
+  const rounded = Math.round((weight ?? 0) * 10) / 10;
+  const fixed = rounded.toFixed(1);
+  return fixed.endsWith('.0') ? fixed.slice(0, -2) : fixed;
+};
+
+const buildSetWeightKey = (exerciseId: string, setIndex: number) => `${exerciseId}-${setIndex}`;
+
+const parseSetWeightInput = (text: string): number | null => {
+  const normalized = text.replace(',', '.').trim();
+  if (normalized.length === 0 || normalized === '.' || normalized === '-') {
+    return null;
+  }
+  if (normalized.endsWith('.')) {
+    return null;
+  }
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+    return null;
+  }
+  const value = Number.parseFloat(normalized);
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  return value;
+};
+
 const formatRestDuration = (seconds: number): string => {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -79,6 +120,7 @@ const cloneExercise = (exercise: ProgramExercise): ProgramExercise => ({
   ...exercise,
   referenceResources: exercise.referenceResources.map(cloneReference),
   setTargets: exercise.setTargets ? [...exercise.setTargets] : undefined,
+  setWeights: exercise.setWeights ? [...exercise.setWeights] : undefined,
 });
 
 const METRIC_OPTIONS = [
@@ -130,6 +172,7 @@ const createExerciseFromPreset = (preset: PresetExercise): ProgramExercise => ({
   sets: 3,
   reps: preset.primaryMuscle === '전신' ? 5 : 8,
   setTargets: Array.from({ length: 3 }, () => (preset.primaryMuscle === '전신' ? 5 : 8)),
+  setWeights: Array.from({ length: 3 }, () => (preset.equipment === 'bodyweight' ? 0 : 20)),
   restSeconds: preset.primaryMuscle === '전신' ? 150 : 90,
   weightKg: preset.equipment === 'bodyweight' ? 0 : 20,
   notes: preset.description ?? null,
@@ -147,6 +190,7 @@ const createCustomExercise = (name: string): ProgramExercise => ({
   sets: 3,
   reps: 10,
   setTargets: Array.from({ length: 3 }, () => 10),
+  setWeights: Array.from({ length: 3 }, () => 0),
   restSeconds: 90,
   weightKg: 0,
   notes: null,
@@ -183,8 +227,8 @@ const cloneSettings = (settings: ProgramSettings): ProgramSettings => ({
 
 const roundToStep = (value: number, step: number): number => {
   if (step <= 0) return value;
-  const factor = Math.max(1, Math.round(1 / step));
-  return Math.round(value * factor) / factor;
+  const rounded = Math.round(value / step) * step;
+  return Math.round(rounded * 100) / 100;
 };
 
 const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
@@ -230,8 +274,12 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     dayId: string;
     exerciseId: string;
     scope: 'all' | number;
+    kind: 'reps' | 'weight';
   } | null>(null);
   const [repInputValue, setRepInputValue] = useState('');
+  const repInputRef = useRef<TextInput | null>(null);
+  const [bulkAdjustMode, setBulkAdjustMode] = useState<Record<string, 'reps' | 'weight'>>({});
+  const [setWeightInputs, setSetWeightInputs] = useState<Record<string, string>>({});
   const [undoDay, setUndoDay] = useState<{ day: ProgramDay; index: number } | null>(null);
   const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
@@ -411,6 +459,14 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
           if (exercise.id !== exerciseId) {
             return exercise;
           }
+          if (field === 'weightKg') {
+            const weights = normalizeSetWeights(exercise).map(() => Math.max(0, Math.round(value * 10) / 10));
+            return {
+              ...exercise,
+              weightKg: Math.max(0, Math.round(value * 10) / 10),
+              setWeights: weights,
+            };
+          }
           return {
             ...exercise,
             [field]: value,
@@ -428,10 +484,9 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         exercises: day.exercises.map((exercise) =>
           exercise.id === exerciseId
             ? {
-              ...exercise,
-              metricType,
-              weightKg: metricType === 'weight' ? exercise.weightKg : 0,
-            }
+                ...exercise,
+                metricType,
+              }
             : exercise
         ),
       }));
@@ -649,10 +704,13 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         }
         const targets = normalizeSetTargets(exercise);
         const fallback = targets[targets.length - 1] ?? exercise.reps;
+        const weights = normalizeSetWeights(exercise);
+        const lastWeight = weights[weights.length - 1] ?? exercise.weightKg ?? 0;
         return {
           ...exercise,
           sets: exercise.sets + 1,
           setTargets: [...targets, fallback],
+          setWeights: [...weights, lastWeight],
         };
       });
     },
@@ -667,10 +725,15 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         }
         const targets = normalizeSetTargets(exercise);
         targets.pop();
+        const weights = normalizeSetWeights(exercise);
+        if (weights.length > 0) {
+          weights.pop();
+        }
         return {
           ...exercise,
           sets: exercise.sets - 1,
           setTargets: targets,
+          setWeights: weights,
         };
       });
     },
@@ -706,6 +769,18 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     [updateExercise]
   );
 
+  const handleAdjustAllWeight = useCallback(
+    (dayId: string, exerciseId: string, delta: number, step: number) => {
+      updateExercise(dayId, exerciseId, (exercise) => {
+        const current = Number.isFinite(exercise.weightKg) ? exercise.weightKg ?? 0 : 0;
+        const next = Math.max(0, roundToStep(current + delta * step, step || 0.5));
+        const weights = normalizeSetWeights(exercise).map(() => next);
+        return { ...exercise, weightKg: next, setWeights: weights };
+      });
+    },
+    [updateExercise]
+  );
+
   const handleTapSetCircle = useCallback(
     (dayId: string, exerciseId: string, setIndex: number) => {
       handleAdjustSetReps(dayId, exerciseId, setIndex, 1);
@@ -713,13 +788,47 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     [handleAdjustSetReps]
   );
 
-  const openRepInput = useCallback(
-    (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
-      setRepInputValue(String(currentValue));
-      setRepInputTarget({ dayId, exerciseId, scope });
+  const handleAdjustSetWeight = useCallback(
+    (dayId: string, exerciseId: string, setIndex: number, nextWeight: number) => {
+      updateDay(dayId, (day) => ({
+        ...day,
+        exercises: day.exercises.map((exercise) => {
+          if (exercise.id !== exerciseId) return exercise;
+          const weights = normalizeSetWeights(exercise);
+          const weight = Math.max(0, Math.round(nextWeight * 10) / 10);
+          weights[setIndex] = weight;
+          return {
+            ...exercise,
+            setWeights: weights,
+            weightKg: weight, // 대표값도 갱신
+          };
+        }),
+      }));
     },
-    []
+    [updateDay]
   );
+
+const openRepInput = useCallback(
+  (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
+    setRepInputValue(String(currentValue));
+    setRepInputTarget({ dayId, exerciseId, scope, kind: 'reps' });
+    setTimeout(() => {
+      repInputRef.current?.focus();
+    }, 50);
+  },
+  []
+);
+
+const openWeightInput = useCallback(
+  (dayId: string, exerciseId: string, currentValue: number) => {
+    setRepInputValue(String(currentValue));
+    setRepInputTarget({ dayId, exerciseId, scope: 'all', kind: 'weight' });
+    setTimeout(() => {
+      repInputRef.current?.focus();
+    }, 50);
+  },
+  []
+);
 
   const closeRepInput = useCallback(() => {
     setRepInputTarget(null);
@@ -730,31 +839,42 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!repInputTarget) {
       return;
     }
-    const parsed = Number(repInputValue);
+    const parsed = Number.parseFloat(repInputValue.replace(',', '.'));
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      Alert.alert('반복 횟수', '1 이상의 숫자를 입력해주세요.');
+      Alert.alert('유효한 숫자를 입력해주세요.');
       return;
     }
-    const { dayId, exerciseId, scope } = repInputTarget;
-    const sanitized = clampValue(Math.round(parsed));
-    if (scope === 'all') {
-      updateExercise(dayId, exerciseId, (exercise) => ({
-        ...exercise,
-        reps: sanitized,
-        setTargets: Array.from({ length: exercise.sets }, () => sanitized),
-      }));
+    const { dayId, exerciseId, scope, kind } = repInputTarget;
+
+    if (kind === 'reps') {
+      const sanitized = clampValue(Math.round(parsed));
+      if (scope === 'all') {
+        updateExercise(dayId, exerciseId, (exercise) => ({
+          ...exercise,
+          reps: sanitized,
+          setTargets: Array.from({ length: exercise.sets }, () => sanitized),
+        }));
+      } else {
+        updateExercise(dayId, exerciseId, (exercise) => {
+          const targets = normalizeSetTargets(exercise);
+          targets[scope] = sanitized;
+          return {
+            ...exercise,
+            setTargets: targets,
+          };
+        });
+      }
     } else {
       updateExercise(dayId, exerciseId, (exercise) => {
-        const targets = normalizeSetTargets(exercise);
-        targets[scope] = sanitized;
-        return {
-          ...exercise,
-          setTargets: targets,
-        };
+        // 사용자가 직접 입력한 값은 증량 단위와 무관하게 그대로 반영(최대 두 자리 소수)
+        const next = Math.max(0, Math.round(parsed * 100) / 100);
+        const weights = normalizeSetWeights(exercise).map(() => next);
+        return { ...exercise, weightKg: next, setWeights: weights };
       });
     }
+
     closeRepInput();
-  }, [closeRepInput, repInputTarget, repInputValue, updateExercise]);
+  }, [closeRepInput, repInputTarget, repInputValue, updateExercise, settings.equipment.minPlateWeight]);
 
   const updateSettings = useCallback((updater: (prev: ProgramSettings) => ProgramSettings) => {
     setSettings((prev) => updater(cloneSettings(prev)));
@@ -782,7 +902,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, []);
 
-  const handleSaveProgram = useCallback(() => {
+  const handleSaveProgram = useCallback(async () => {
     const sanitizedName = name.trim().length > 0 ? name.trim() : '새 운동 프로그램';
     const draft = {
       id: existingProgram?.id,
@@ -791,6 +911,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       days,
       settings,
     };
+    let programIdForSync: string | null = existingProgram?.id ?? null;
 
     if (existingProgram) {
       updateProgram(existingProgram.id, () => ({
@@ -801,9 +922,20 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         settings,
       }));
     } else {
-      createProgram(draft);
+      const created = createProgram(draft);
+      programIdForSync = created.id;
     }
     Alert.alert('저장 완료', existingProgram ? '프로그램이 업데이트됐어요.' : '새 프로그램을 저장했어요.');
+    try {
+      const result = await SyncService.syncProgramsIfPremium(
+        programIdForSync ? [programIdForSync] : undefined
+      );
+      if (!result.ok && result.reason && result.reason !== 'not-premium') {
+        console.warn('[ProgramEditor] Failed to sync program changes:', result.reason);
+      }
+    } catch (error) {
+      console.warn('[ProgramEditor] Program sync error', error);
+    }
   }, [createProgram, days, existingProgram, name, settings, splitCount, updateProgram]);
 
   const handleDeleteProgram = useCallback(() => {
@@ -989,12 +1121,11 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                 const repsSummary = uniformSet
                   ? `${setTargets[0]}${unitLabel}`
                   : `${Math.min(...setTargets)}~${Math.max(...setTargets)}${unitLabel}`;
+                const maxWeight = Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10);
                 const weightSummary =
-                  metricType === 'weight'
-                    ? `${exercise.weightKg}kg`
-                    : metricType === 'reps'
-                      ? '체중 기준'
-                      : '시간 운동';
+                  metricType === 'time'
+                    ? '시간 운동'
+                    : `${maxWeight}kg 최고중량`;
                 const summaryParts = [
                   `${exercise.sets}세트`,
                   repsSummary,
@@ -1111,12 +1242,10 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                             })}
                           </View>
                         </View>
-                        <View style={styles.setSection}>
+                          <View style={styles.setSection}>
                           <View style={styles.setSectionHeader}>
                             <View>
-                              <Text style={styles.sectionSubtitle}>
-                                세트 & {metricType === 'time' ? '시간' : '반복'}
-                              </Text>
+                              <Text style={styles.sectionSubtitle}>세트 설정</Text>
                               <Text style={styles.setSectionHelper}>
                                 {metricType === 'time'
                                   ? '탭으로 +5초, 길게 눌러 직접 입력'
@@ -1140,8 +1269,11 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               </Pressable>
                             </View>
                           </View>
+                          {/* 세트별 무게 입력은 각 세트 카드 하단에서 관리 */}
                           <View style={styles.setCirclesRow}>
                             {setTargets.map((value, circleIndex) => {
+                              const setWeights = normalizeSetWeights(exercise);
+                              const weightValue = setWeights[circleIndex] ?? exercise.weightKg ?? 0;
                               const isRowEnd =
                                 ((circleIndex + 1) % setCircleLayout.columns === 0) ||
                                 circleIndex === setTargets.length - 1;
@@ -1188,116 +1320,267 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                                     <Text style={styles.setAdjustButtonText}>−</Text>
                                   </Pressable>
                                   <Text style={styles.setCircleLabel}>{circleIndex + 1}세트</Text>
+                                  <TextInput
+                                    style={styles.setCircleWeightInput}
+                                    keyboardType="decimal-pad"
+                                    value={
+                                      setWeightInputs[buildSetWeightKey(exercise.id, circleIndex)] ??
+                                      formatWeightInput(weightValue)
+                                    }
+                                    onFocus={() => {
+                                      const key = buildSetWeightKey(exercise.id, circleIndex);
+                                      setSetWeightInputs((prev) => ({
+                                        ...prev,
+                                        [key]: formatWeightInput(weightValue),
+                                      }));
+                                    }}
+                                    onBlur={() => {
+                                      const key = buildSetWeightKey(exercise.id, circleIndex);
+                                      setSetWeightInputs((prev) => {
+                                        const next = { ...prev };
+                                        delete next[key];
+                                        return next;
+                                      });
+                                      const pending = parseSetWeightInput(
+                                        setWeightInputs[key] ?? formatWeightInput(weightValue)
+                                      );
+                                      if (pending !== null) {
+                                        handleAdjustSetWeight(
+                                          selectedDay.id,
+                                          exercise.id,
+                                          circleIndex,
+                                          pending
+                                        );
+                                      }
+                                    }}
+                                    onChangeText={(text) => {
+                                      const key = buildSetWeightKey(exercise.id, circleIndex);
+                                      setSetWeightInputs((prev) => ({ ...prev, [key]: text }));
+                                      const parsed = parseSetWeightInput(text);
+                                      if (parsed !== null) {
+                                        handleAdjustSetWeight(
+                                          selectedDay.id,
+                                          exercise.id,
+                                          circleIndex,
+                                          parsed
+                                        );
+                                      }
+                                    }}
+                                    selectTextOnFocus
+                                    placeholder="무게"
+                                    placeholderTextColor="#5B6B80"
+                                  />
                                 </View>
                               );
                             })}
                           </View>
-                          <View style={styles.setActionsRow}>
-                            <Pressable
-                              style={styles.setActionButton}
-                              onPress={() => handleAdjustAllReps(selectedDay.id, exercise.id, -1)}
-                            >
-                              <Text style={styles.setActionButtonText}>전체 -1</Text>
-                            </Pressable>
-                            <Pressable
-                              style={styles.setActionButton}
-                              onPress={() => openRepInput(selectedDay.id, exercise.id, 'all', exercise.reps)}
-                            >
-                              <Text style={styles.setActionButtonText}>전체 입력</Text>
-                            </Pressable>
-                            <Pressable
-                              style={styles.setActionButton}
-                              onPress={() => handleAdjustAllReps(selectedDay.id, exercise.id, 1)}
-                            >
-                              <Text style={styles.setActionButtonText}>전체 +1</Text>
-                            </Pressable>
+                          <View style={styles.setActionsContainer}>
+                            <View style={styles.bulkModeChips}>
+                              {(['reps', 'weight'] as const).map((mode) => {
+                                const isActive = (bulkAdjustMode[exercise.id] ?? 'reps') === mode;
+                                return (
+                                  <Pressable
+                                    key={mode}
+                                    style={[styles.bulkModeChip, isActive && styles.bulkModeChipActive]}
+                                    onPress={() =>
+                                      setBulkAdjustMode((prev) => ({ ...prev, [exercise.id]: mode }))
+                                    }
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.bulkModeChipText,
+                                        isActive && styles.bulkModeChipTextActive,
+                                      ]}
+                                    >
+                                      {mode === 'reps' ? '횟수' : '무게'}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                            <View style={styles.setActionsRow}>
+                              <Pressable
+                                style={styles.setActionButton}
+                                onPress={() => {
+                                  const mode = bulkAdjustMode[exercise.id] ?? 'reps';
+                                  if (mode === 'reps') {
+                                    handleAdjustAllReps(selectedDay.id, exercise.id, -1);
+                                  } else {
+                                    const step = exercise.autoIncrementKg ?? settings.equipment.minPlateWeight ?? 0.5;
+                                    handleAdjustAllWeight(selectedDay.id, exercise.id, -1, step);
+                                  }
+                                }}
+                              >
+                                <Text style={styles.setActionButtonText}>전체 -1</Text>
+                              </Pressable>
+                              <Pressable
+                                style={styles.setActionButton}
+                                onPress={() => {
+                                  const mode = bulkAdjustMode[exercise.id] ?? 'reps';
+                                  if (mode === 'reps') {
+                                    openRepInput(selectedDay.id, exercise.id, 'all', exercise.reps);
+                                  } else {
+                                    openWeightInput(selectedDay.id, exercise.id, exercise.weightKg ?? 0);
+                                  }
+                                }}
+                              >
+                                <Text style={styles.setActionButtonText}>전체 입력</Text>
+                              </Pressable>
+                              <Pressable
+                                style={styles.setActionButton}
+                                onPress={() => {
+                                  const mode = bulkAdjustMode[exercise.id] ?? 'reps';
+                                  if (mode === 'reps') {
+                                    handleAdjustAllReps(selectedDay.id, exercise.id, 1);
+                                  } else {
+                                    const step = exercise.autoIncrementKg ?? settings.equipment.minPlateWeight ?? 0.5;
+                                    handleAdjustAllWeight(selectedDay.id, exercise.id, 1, step);
+                                  }
+                                }}
+                              >
+                                <Text style={styles.setActionButtonText}>전체 +1</Text>
+                              </Pressable>
+                            </View>
                           </View>
                         </View>
                         <View style={styles.exerciseControlsRow}>
-                          <View style={styles.stepperWrapper}>
-                            <NumericStepper
-                              label="휴식(초)"
-                              value={exercise.restSeconds}
-                              min={0}
-                              step={15}
-                              helperText={`약 ${formatRestDuration(exercise.restSeconds)}`}
-                              orientation="vertical"
-                              size="compact"
-                              editable
-                              onChange={(value) =>
-                                handleAdjustExercise(
-                                  selectedDay.id,
-                                  exercise.id,
-                                  'restSeconds',
-                                  Math.max(0, Math.round(value))
-                                )
-                              }
-                            />
-                          </View>
-                          <View style={styles.stepperWrapper}>
-                            <NumericStepper
-                              label="무게(kg)"
-                              value={exercise.weightKg}
-                              min={0}
-                              step={settings.equipment.minPlateWeight ?? 0.5}
-                              orientation="vertical"
-                              size="compact"
-                              editable
-                              onChange={(value) => {
-                                const step = settings.equipment.minPlateWeight ?? 0.5;
-                                handleAdjustExercise(
-                                  selectedDay.id,
-                                  exercise.id,
-                                  'weightKg',
-                                  Math.max(0, roundToStep(value, step))
-                                );
-                              }}
-                            />
-                          </View>
-                          {metricType === 'time' ? (
-                            <View style={styles.stepperWrapper}>
-                              <NumericStepper
-                                label="증가 시간(초)"
-                                value={exercise.autoIncrementSeconds ?? 0}
-                                min={0}
-                                step={1}
-                                orientation="vertical"
-                                size="compact"
-                                editable
-                                onChange={(value) =>
+                          <View style={styles.inlineControl}>
+                            <Text style={styles.inlineControlLabel}>휴식(초)</Text>
+                            <View style={styles.inlineControlRow}>
+                              <Pressable
+                                style={styles.inlineSmallButton}
+                                onPress={() =>
                                   handleAdjustExercise(
                                     selectedDay.id,
                                     exercise.id,
-                                    'autoIncrementSeconds',
-                                    Math.max(0, Math.round(value))
+                                    'restSeconds',
+                                    Math.max(0, Math.round(exercise.restSeconds - 5))
                                   )
                                 }
+                              >
+                                <Text style={styles.inlineSmallButtonText}>-</Text>
+                              </Pressable>
+                              <TextInput
+                                style={styles.inlineControlInput}
+                                keyboardType="number-pad"
+                                value={String(exercise.restSeconds)}
+                                onChangeText={(text) => {
+                                  const parsed = Number.parseInt(text, 10);
+                                  if (Number.isFinite(parsed) && parsed >= 0) {
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'restSeconds',
+                                      Math.max(0, parsed)
+                                    );
+                                  }
+                                }}
+                                selectTextOnFocus
                               />
-                            </View>
-                          ) : null}
-                          {metricType !== 'time' ? (
-                            <View style={styles.stepperWrapper}>
-                              <NumericStepper
-                                label={metricType === 'reps' ? '증가 반복수' : '증량(kg)'}
-                                value={exercise.autoIncrementKg ?? 0}
-                                min={0}
-                                step={metricType === 'reps' ? 1 : 0.5}
-                                orientation="vertical"
-                                size="compact"
-                                editable
-                                onChange={(value) =>
+                              <Pressable
+                                style={styles.inlineSmallButton}
+                                onPress={() =>
                                   handleAdjustExercise(
                                     selectedDay.id,
                                     exercise.id,
-                                    'autoIncrementKg',
-                                    metricType === 'reps'
-                                      ? Math.max(0, Math.floor(value))
-                                      : Math.max(0, Math.round(value * 10) / 10)
+                                    'restSeconds',
+                                    Math.max(0, Math.round(exercise.restSeconds + 5))
                                   )
                                 }
-                              />
+                              >
+                                <Text style={styles.inlineSmallButtonText}>+</Text>
+                              </Pressable>
                             </View>
-                          ) : null}
+                          </View>
+                          <View style={styles.inlineControl}>
+                            <Text style={styles.inlineControlLabel}>
+                              {metricType === 'time' ? '증가 시간(초)' : '증량/증가'}
+                            </Text>
+                            <View style={styles.inlineControlRow}>
+                              <Pressable
+                                style={styles.inlineSmallButton}
+                                onPress={() => {
+                                  if (metricType === 'time') {
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementSeconds',
+                                      Math.max(0, (exercise.autoIncrementSeconds ?? 0) - 1)
+                                    );
+                                  } else {
+                                    const step = metricType === 'reps' ? 1 : settings.equipment.minPlateWeight ?? 0.5;
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementKg',
+                                      Math.max(
+                                        0,
+                                        roundToStep((exercise.autoIncrementKg ?? 0) - step, step || 0.5)
+                                      )
+                                    );
+                                  }
+                                }}
+                              >
+                                <Text style={styles.inlineSmallButtonText}>-</Text>
+                              </Pressable>
+                              <TextInput
+                                style={styles.inlineControlInput}
+                                keyboardType="decimal-pad"
+                                value={
+                                  metricType === 'time'
+                                    ? String(exercise.autoIncrementSeconds ?? 0)
+                                    : String(exercise.autoIncrementKg ?? 0)
+                                }
+                                onChangeText={(text) => {
+                                  const parsed = Number.parseFloat(text.replace(',', '.'));
+                                  if (!Number.isFinite(parsed) || parsed < 0) return;
+                                  if (metricType === 'time') {
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementSeconds',
+                                      Math.max(0, Math.round(parsed))
+                                    );
+                                  } else {
+                                    const step = metricType === 'reps' ? 1 : settings.equipment.minPlateWeight ?? 0.5;
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementKg',
+                                      Math.max(0, roundToStep(parsed, step || 0.5))
+                                    );
+                                  }
+                                }}
+                                selectTextOnFocus
+                              />
+                              <Pressable
+                                style={styles.inlineSmallButton}
+                                onPress={() => {
+                                  if (metricType === 'time') {
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementSeconds',
+                                      Math.max(0, (exercise.autoIncrementSeconds ?? 0) + 1)
+                                    );
+                                  } else {
+                                    const step = metricType === 'reps' ? 1 : settings.equipment.minPlateWeight ?? 0.5;
+                                    handleAdjustExercise(
+                                      selectedDay.id,
+                                      exercise.id,
+                                      'autoIncrementKg',
+                                      Math.max(
+                                        0,
+                                        roundToStep((exercise.autoIncrementKg ?? 0) + step, step || 0.5)
+                                      )
+                                    );
+                                  }
+                                }}
+                              >
+                                <Text style={styles.inlineSmallButtonText}>+</Text>
+                              </Pressable>
+                            </View>
+                          </View>
                         </View>
                         {exercise.notes ? <Text style={styles.exerciseNotes}>{exercise.notes}</Text> : null}
                         <View style={styles.offlineNotesSection}>
@@ -1603,15 +1886,19 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       <Modal visible={!!repInputTarget} transparent animationType="fade" onRequestClose={closeRepInput}>
         <Pressable style={styles.repModalBackdrop} onPress={closeRepInput}>
           <Pressable style={styles.repModalContent} onPress={(event) => event.stopPropagation()}>
-            <Text style={styles.repModalTitle}>반복 횟수 입력</Text>
+            <Text style={styles.repModalTitle}>
+              {repInputTarget?.kind === 'weight' ? '무게 입력' : '반복 횟수 입력'}
+            </Text>
             <TextInput
               style={styles.repModalInput}
               value={repInputValue}
               onChangeText={setRepInputValue}
-              keyboardType="number-pad"
+              ref={repInputRef}
+              keyboardType={repInputTarget?.kind === 'weight' ? 'decimal-pad' : 'number-pad'}
               returnKeyType="done"
               autoFocus
-              placeholder="예: 12"
+              selectTextOnFocus
+              placeholder={repInputTarget?.kind === 'weight' ? '예: 55.5' : '예: 12'}
               placeholderTextColor="#6B7280"
               onSubmitEditing={handleConfirmRepInput}
             />
@@ -2146,6 +2433,25 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontSize: 11,
   },
+  setCircleWeightInput: {
+    marginTop: 4,
+    width: 52,
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2B40',
+    backgroundColor: '#0C1424',
+    color: '#E5E7EB',
+    textAlign: 'center',
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  setCircleWeightText: {
+    color: '#E5E7EB',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   setRailButton: {
     paddingHorizontal: 10,
     paddingVertical: 32,
@@ -2185,7 +2491,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    alignItems: 'center',
+  },
+  setActionsContainer: {
     marginTop: 12,
+    gap: 6,
   },
   setActionButton: {
     paddingHorizontal: 12,
@@ -2200,13 +2510,80 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  inlineControl: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  inlineControlLabel: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  inlineControlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inlineControlInput: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#243554',
+    backgroundColor: '#0C1424',
+    color: '#E5E7EB',
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  inlineSmallButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#111F36',
+    borderWidth: 1,
+    borderColor: '#243554',
+  },
+  inlineSmallButtonText: {
+    color: '#E5E7EB',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  bulkModeChips: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
+  },
+  bulkModeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#243554',
+    backgroundColor: '#0A172A',
+  },
+  bulkModeChipActive: {
+    borderColor: '#38BDF8',
+    backgroundColor: '#0EA5E933',
+  },
+  bulkModeChipText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  bulkModeChipTextActive: {
+    color: '#38BDF8',
+  },
   setActionDisabled: {
     opacity: 0.4,
   },
   exerciseControlsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+    flexWrap: 'nowrap',
+    gap: 8,
   },
   metricSelectorRow: {
     marginTop: 8,

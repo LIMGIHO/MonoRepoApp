@@ -12,6 +12,7 @@ import type { AppTabParamList, RootStackParamList, HistoryStackParamList } from 
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 import { SwipeableTabContainer } from '../components/SwipeableTabContainer';
 import { supabase } from '../../infrastructure/supabase/supabase';
+import { SyncService } from '../../infrastructure/sync/SyncService';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -101,13 +102,18 @@ type RecordsNavigation = CompositeNavigationProp<
 
 export const RecordHistoryScreen: React.FC = () => {
   const navigation = useNavigation<RecordsNavigation>();
-  const { programs } = useProgramContext();
-  const { sessions, deleteSessionById, clearSessions, startSession, updateSession } = useWorkoutLogContext();
+  const { programs, reloadPrograms } = useProgramContext();
+  const { sessions, deleteSessionById, clearSessions, startSession, updateSession, reloadSessions } = useWorkoutLogContext();
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [calendarMode, setCalendarMode] = useState<CalendarViewMode>('month');
   const [focusedMonth, setFocusedMonth] = useState<Date>(() => startOfMonth(todayUtc()));
   const [selectedDate, setSelectedDate] = useState<Date>(() => todayUtc());
   const [isImportingHistory, setIsImportingHistory] = useState(false);
+  const [monthSyncing, setMonthSyncing] = useState(false);
+  const [monthSyncRemaining, setMonthSyncRemaining] = useState<number | null>(null);
+  const [monthSyncProgress, setMonthSyncProgress] = useState<number>(0);
+  const [monthSyncStatus, setMonthSyncStatus] = useState<string>('');
+  const [monthSyncAllowed, setMonthSyncAllowed] = useState<boolean>(true);
 
   // Premium status
   const [isPremium, setIsPremium] = useState(false);
@@ -117,6 +123,15 @@ export const RecordHistoryScreen: React.FC = () => {
   // Load premium status
   useEffect(() => {
     loadPremiumStatus();
+  }, []);
+
+  useEffect(() => {
+    SyncService.getMonthSyncStatus()
+      .then((status) => {
+        setMonthSyncAllowed(status.allowed);
+        setMonthSyncRemaining(status.remaining);
+      })
+      .catch(() => null);
   }, []);
 
   const loadPremiumStatus = async () => {
@@ -150,6 +165,55 @@ export const RecordHistoryScreen: React.FC = () => {
   const isActivePremium = useMemo(() => {
     return isPremium || (premiumUntil && premiumUntil > new Date());
   }, [isPremium, premiumUntil]);
+
+  const focusedMonthLabel = useMemo(() => {
+    const y = focusedMonth.getUTCFullYear();
+    const m = focusedMonth.getUTCMonth() + 1;
+    return `${y}년 ${m}월`;
+  }, [focusedMonth]);
+
+  const handleMonthSync = useCallback(async () => {
+    setMonthSyncing(true);
+    setMonthSyncProgress(0);
+    setMonthSyncStatus('준비 중');
+    try {
+      const result = await SyncService.syncMonth(focusedMonth, (value, label) => {
+        setMonthSyncProgress(value);
+        if (label) setMonthSyncStatus(label);
+      });
+        if (!result.ok) {
+          if (result.reason === 'no-session') {
+            Alert.alert('로그인이 필요합니다.');
+          } else if (result.reason === 'not-premium') {
+            Alert.alert('프리미엄 전용', '프리미엄 구독자만 동기화할 수 있습니다.');
+        } else if (result.reason === 'limit') {
+          Alert.alert('동기화 제한', '오늘은 월 동기화 한도를 모두 사용했습니다.');
+        } else {
+          Alert.alert('동기화 실패', '다시 시도해주세요.');
+        }
+        return;
+      }
+      setMonthSyncRemaining(result.remaining ?? null);
+      if (result.remaining != null) {
+        setMonthSyncAllowed(result.remaining > 0);
+      }
+      setMonthSyncProgress(1);
+      setMonthSyncStatus('완료');
+      await Promise.all([reloadSessions(), reloadPrograms()]);
+      Alert.alert('동기화 완료', `${focusedMonthLabel} 데이터가 동기화되었습니다.`);
+    } catch (e) {
+      console.warn('[RecordHistory] Month sync failed', e);
+      Alert.alert('동기화 실패', '다시 시도해주세요.');
+      setMonthSyncProgress(0);
+      setMonthSyncStatus('');
+    } finally {
+      setMonthSyncing(false);
+      setTimeout(() => {
+        setMonthSyncProgress(0);
+        setMonthSyncStatus('');
+      }, 600);
+    }
+  }, [focusedMonth, focusedMonthLabel, reloadSessions]);
 
 
   const sortedSessions = useMemo(
@@ -409,6 +473,39 @@ export const RecordHistoryScreen: React.FC = () => {
             </Pressable>
           ))}
         </View>
+        {viewMode === 'calendar' ? (
+          <>
+            <View style={styles.syncBar}>
+              <View>
+                <Text style={styles.syncBarTitle}>{focusedMonthLabel}</Text>
+                <Text style={styles.syncBarSub}>프리미엄 · 선택한 월 동기화 (하루 1회)</Text>
+              </View>
+              <Pressable
+                style={[
+                  styles.syncBarButton,
+                  (monthSyncing || !monthSyncAllowed || (monthSyncRemaining !== null && monthSyncRemaining <= 0)) && styles.syncBarButtonDisabled,
+                ]}
+                onPress={handleMonthSync}
+                disabled={monthSyncing || !monthSyncAllowed || (monthSyncRemaining !== null && monthSyncRemaining <= 0)}
+              >
+                <Text style={styles.syncBarButtonText}>
+                  {monthSyncing ? '동기화 중...' : '이 달 동기화'}
+                </Text>
+              </Pressable>
+            </View>
+            {(monthSyncing || monthSyncProgress > 0) && (
+              <View style={styles.syncProgress}>
+                <View style={styles.syncProgressHeader}>
+                  <Text style={styles.syncProgressLabel}>{monthSyncStatus || '동기화 중...'}</Text>
+                  <Text style={styles.syncProgressValue}>{Math.round(monthSyncProgress * 100)}%</Text>
+                </View>
+                <View style={styles.syncProgressBar}>
+                  <View style={[styles.syncProgressFill, { width: `${Math.min(100, Math.max(0, monthSyncProgress * 100))}%` }]} />
+                </View>
+              </View>
+            )}
+          </>
+        ) : null}
         {viewMode === 'list' ? (
           <>
             <View style={styles.devActions}>
@@ -614,6 +711,73 @@ const styles = StyleSheet.create({
   },
   toggleLabelActive: {
     color: '#F9FAFB',
+  },
+  syncBar: {
+    marginHorizontal: 16,
+    marginBottom: 6,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0B1424',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  syncBarTitle: {
+    color: '#F9FAFB',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  syncBarSub: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  syncProgress: {
+    marginTop: 10,
+    backgroundColor: '#1F2530',
+    padding: 12,
+    borderRadius: 10,
+    gap: 6,
+  },
+  syncProgressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  syncProgressLabel: {
+    fontSize: 12,
+    color: '#DDE3EE',
+  },
+  syncProgressValue: {
+    fontSize: 12,
+    color: '#8FA3C2',
+  },
+  syncProgressBar: {
+    height: 8,
+    backgroundColor: '#111723',
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  syncProgressFill: {
+    height: '100%',
+    backgroundColor: '#4C8DF6',
+  },
+  syncBarButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#2563EB',
+  },
+  syncBarButtonDisabled: {
+    opacity: 0.35,
+  },
+  syncBarButtonText: {
+    color: '#F9FAFB',
+    fontWeight: '700',
+    fontSize: 13,
   },
   listContent: {
     paddingHorizontal: 16,

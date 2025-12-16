@@ -14,12 +14,14 @@ import Constants from 'expo-constants';
 import * as WebBrowser from 'expo-web-browser';
 import { useGoogleOAuth } from '@packages/lib/auth';
 import { firebase } from '@packages/lib';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../infrastructure/supabase/supabase';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
 import { useProfileContext } from '../../application/contexts/ProfileContext';
+import { SyncService } from '../../infrastructure/sync/SyncService';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
@@ -35,6 +37,7 @@ export const LoginScreen: React.FC = () => {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
   const [uiLocked, setUiLocked] = useState(false);
+  const [pendingProgramSync, setPendingProgramSync] = useState<string | null>(null);
 
   // Android 에뮬레이터에서 첫 로그인 실패 방지
   useEffect(() => {
@@ -74,6 +77,15 @@ export const LoginScreen: React.FC = () => {
       }
     );
   }, []);
+
+  useEffect(() => {
+    console.log('[LoginScreen] googleAuthConfig', {
+      expoClientId: googleAuthConfig?.expoClientId,
+      iosClientId: googleAuthConfig?.iosClientId,
+      androidClientId: googleAuthConfig?.androidClientId,
+      webClientId: googleAuthConfig?.webClientId,
+    });
+  }, [googleAuthConfig]);
 
 
   const { loading, error, isConfigured, requestReady, signIn: googleSignIn, signInSilently, resetError } =
@@ -143,6 +155,46 @@ export const LoginScreen: React.FC = () => {
     }
   }, [generalError, googleErrorMessage, resetError]);
 
+  const confirmProgramSync = useCallback(async (userId: string) => {
+    try {
+      const diff = await SyncService.getProgramDifferences(userId);
+      if (!diff.hasDiff) {
+        return;
+      }
+      const summary =
+        diff.summary ??
+        '클라우드 프로그램과 로컬 프로그램이 서로 다릅니다. 클라우드 내용을 로컬에 반영할까요?';
+      const shouldApply = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          '클라우드 프로그램 동기화',
+          `${summary}\n\n클라우드 내용을 로컬에 적용하시겠어요?`,
+          [
+            { text: '로컬 유지', style: 'cancel', onPress: () => resolve(false) },
+            { text: '반영하기', onPress: () => resolve(true) },
+          ],
+          { cancelable: false }
+        );
+      });
+      if (shouldApply) {
+        await SyncService.applyRemotePrograms(userId);
+      }
+    } catch (error) {
+      console.warn('[LoginScreen] Failed to compare programs', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pendingProgramSync) {
+      return;
+    }
+    const timeout = setTimeout(async () => {
+      const userId = pendingProgramSync;
+      setPendingProgramSync(null);
+      await confirmProgramSync(userId);
+    }, 1000);
+    return () => clearTimeout(timeout);
+  }, [confirmProgramSync, pendingProgramSync]);
+
   const handleGoogleSignIn = useCallback(async () => {
     setGeneralError(null);
     resetError();
@@ -155,10 +207,14 @@ export const LoginScreen: React.FC = () => {
         return;
       }
 
-      // Firebase Auth에 Google Credential로 로그인
-      let firebaseUid = result.user.id; // fallback to Google ID
+      const googleUid = result.user.id;
       let supabaseUid: string | null = null;
       const idToken = result.tokens.idToken ?? null;
+      console.log('[LoginScreen] Google sign-in success', {
+        googleUid,
+        hasIdToken: Boolean(idToken),
+        hasAccessToken: Boolean(result.tokens.accessToken),
+      });
       const savedNickname = await AppStorage.getPreference('nickname');
       const defaultNickname = savedNickname ?? result.user.name ?? null;
       let resolvedNickname = defaultNickname;
@@ -171,18 +227,11 @@ export const LoginScreen: React.FC = () => {
         restingHeartRate?: number | null;
       } | null = null;
 
-      if (result.tokens.idToken || result.tokens.accessToken) {
-        try {
-          const credential = firebase.GoogleAuthProvider.credential(
-            result.tokens.idToken ?? null,
-            result.tokens.accessToken ?? undefined
-          );
-          const firebaseUser = await firebase.firebaseSignInWithCredential(credential);
-          firebaseUid = firebaseUser.user.uid;
-        } catch (firebaseError: any) {
-          console.warn('[LoginScreen] Firebase sign-in failed, using Google ID', firebaseError);
-          Alert.alert('Firebase 로그인 실패', firebaseError.message);
-        }
+      if (!idToken) {
+        console.warn('[LoginScreen] Missing idToken after Google sign-in, aborting backend login');
+        Alert.alert('로그인 오류', 'Google 로그인 토큰을 받지 못했습니다. 다시 시도해주세요.');
+        setUiLocked(false);
+        return;
       }
 
       // Supabase 세션 생성 (RLS 통과용)
@@ -245,13 +294,39 @@ export const LoginScreen: React.FC = () => {
       }
 
       // 프리미엄 아닌 경우 기본값으로 리셋
-    if (!resolvedPremiumFlag) {
-      await AppStorage.setPreference('is_premium', 'false');
-      await AppStorage.setPreference('premium_until', '');
+      if (!resolvedPremiumFlag) {
+        await AppStorage.setPreference('is_premium', 'false');
+        await AppStorage.setPreference('premium_until', '');
+      }
+
+      if (resolvedPremiumFlag && supabaseUid) {
+        setPendingProgramSync(supabaseUid);
+      }
+
+    // Firestore 연동 기능(커뮤니티/프로그램 공유)을 위해 Firebase Auth에도 로그인
+    try {
+      if (!idToken) {
+        console.warn('[LoginScreen] Firebase sign-in skipped: missing idToken');
+      } else {
+        const accessToken = result.tokens.accessToken ?? undefined;
+        console.log('[LoginScreen] Firebase credential attempt', {
+          hasIdToken: Boolean(idToken),
+          hasAccessToken: Boolean(accessToken),
+        });
+        const credential = firebase.GoogleAuthProvider.credential(idToken, accessToken);
+        const fbResult = await firebase.firebaseSignInWithCredential(credential);
+        console.log('[LoginScreen] Firebase sign-in success', {
+          uid: fbResult.user?.uid,
+          providerData: fbResult.user?.providerData?.map((p) => p?.providerId),
+        });
+      }
+    } catch (fbError) {
+      console.warn('[LoginScreen] Firebase sign-in failed', fbError);
+      Alert.alert('로그인 알림', 'Firebase 연동에 실패했습니다. 일부 기능(커뮤니티 좋아요/공유)에 제한이 있을 수 있어요.');
     }
 
     signIn({
-      id: supabaseUid ?? firebaseUid,
+      id: supabaseUid ?? googleUid,
       email: result.user.email,
       name: resolvedNickname ?? defaultNickname ?? result.user.name,
       avatar: result.user.avatar,
@@ -273,29 +348,30 @@ export const LoginScreen: React.FC = () => {
       setGeneralError(message);
       setUiLocked(false);
     }
-  }, [googleSignIn, resetError, signIn]);
+  }, [confirmProgramSync, googleSignIn, resetError, signIn]);
 
   const handleGuestSignIn = useCallback(async () => {
     try {
-      const credential = await firebase.firebaseSignInAnonymously();
-
       const savedNickname = await AppStorage.getPreference('nickname');
 
-      signIn({
-        id: credential.user.uid,
-        name: savedNickname ?? '게스트',
-        provider: 'guest',
-      });
-    } catch (error: any) {
-      console.warn('[LoginScreen] Anonymous login failed', error);
-      Alert.alert('게스트 로그인 오류', error.message);
-      // Fallback to local guest ID if firebase fails (e.g. offline)
-      const savedNickname = await AppStorage.getPreference('nickname');
+      // 게스트 진입 시 프리미엄 캐시/플래그를 초기화
+      await supabase.auth.signOut().catch(() => { });
+      await firebase.firebaseSignOut().catch(() => { });
+      await AppStorage.setPreference('is_premium', 'false');
+      await AppStorage.setPreference('premium_until', '');
+      SyncService._isPremium = null;
+      SyncService._lastCheck = 0;
+      await AsyncStorage.removeItem('premium_status_cache');
+
+      // Firebase 없이 로컬 게스트 세션 생성
       signIn({
         id: `guest-${Date.now()}`,
         name: savedNickname ?? '게스트',
         provider: 'guest',
       });
+    } catch (error: any) {
+      console.warn('[LoginScreen] Guest sign-in failed', error);
+      Alert.alert('게스트 로그인 실패', '잠시 후 다시 시도해주세요.');
     }
   }, [signIn]);
 

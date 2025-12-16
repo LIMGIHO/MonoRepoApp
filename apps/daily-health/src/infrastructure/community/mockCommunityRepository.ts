@@ -143,11 +143,15 @@ export class MockCommunityRepository implements CommunityRepository {
 }
 
 export const createCommunityRepository = (): CommunityRepository => {
-    // Try Firestore first; fall back to mock if something goes wrong during init.
-    try {
-        return new FirebaseCommunityRepository();
-    } catch (error) {
-        console.warn('[Community] Falling back to mock repository', error);
-        return new MockCommunityRepository();
+    const forceMock = process.env.EXPO_PUBLIC_USE_MOCK_COMMUNITY === 'true';
+
+    if (!forceMock) {
+        try {
+            return new FirebaseCommunityRepository();
+        } catch (error) {
+            console.warn('[Community] Falling back to mock repository', error);
+        }
     }
+
+    return new MockCommunityRepository();
 };
