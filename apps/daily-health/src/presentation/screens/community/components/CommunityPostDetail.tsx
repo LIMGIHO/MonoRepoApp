@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { CommunityPost } from '../../../../domain/entities/community';
+import type { WorkoutProgram } from '../../../../domain/entities/program';
 import { useProgramContext } from '../../../../application/contexts/ProgramContext';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -12,6 +13,34 @@ type Props = {
   onImport: (postId: string) => void;
   onLike: (postId: string) => void;
   importDisabled?: boolean;
+};
+
+const isGenericDayTitle = (title: string, order: number): boolean => {
+  const trimmed = title.trim();
+  if (!trimmed) return true;
+  return trimmed.toLowerCase() === `day ${order + 1}`;
+};
+
+const formatProgramSummaryLines = (program: WorkoutProgram): string[] => {
+  const days = Array.isArray(program.days)
+    ? [...program.days].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : [];
+  return days.flatMap((day, dayIndex) => {
+    const order = day.order ?? 0;
+    const baseLabel = `${order + 1}분할`;
+    const title = (day.title ?? '').trim();
+    const label = title && !isGenericDayTitle(title, order) ? `${baseLabel}(${title})` : baseLabel;
+
+    const exercises = Array.isArray(day.exercises) ? day.exercises : [];
+    const lines: string[] = [label];
+    exercises.forEach((exercise) => {
+      lines.push(`  - ${exercise.name} ${exercise.sets}세트`);
+    });
+    if (dayIndex < days.length - 1) {
+      lines.push('');
+    }
+    return lines;
+  });
 };
 
 export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, onImport, onLike, importDisabled }) => {
@@ -25,6 +54,13 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
   const typeLabel = post.type === 'workout' ? '운동 게시' : '질문/요청';
   const difficultyLabel =
     post.difficulty === 'advanced' ? '고급' : post.difficulty === 'intermediate' ? '중급' : '초급';
+  const showDifficulty = post.type === 'workout';
+  const showProgramSummary = post.type === 'workout' && Boolean(post.program);
+  const programSummaryLines = showProgramSummary ? formatProgramSummaryLines(post.program as WorkoutProgram) : [];
+  const showDownloadCount = post.type === 'workout';
+  const metaLine = `${post.author.name} · ${new Date(post.createdAt).toLocaleDateString()} · 좋아요 ${post.likes}${
+    showDownloadCount ? ` · 다운로드 ${post.downloads ?? 0}` : ''
+  }`;
 
   const handleImport = () => {
     if (!post.program || importDisabled || alreadyHaveProgram) {
@@ -39,7 +75,7 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.card}>
-          <ScrollView>
+          <View style={styles.header}>
             <View style={styles.typeBadgeRow}>
               <View
                 style={[
@@ -58,23 +94,29 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
               </View>
             </View>
             <Text style={styles.title}>{post.title}</Text>
-            <Text style={styles.meta}>{post.author.name} · {new Date(post.createdAt).toLocaleDateString()}</Text>
+            <Text style={styles.meta} numberOfLines={1} ellipsizeMode="tail">
+              {metaLine}
+            </Text>
+          </View>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             <Text style={styles.content}>{post.content}</Text>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionValue}>난이도 {difficultyLabel}</Text>
-            </View>
+            {showDifficulty ? (
+              <View style={styles.sectionRow}>
+                <Text style={styles.sectionValue}>난이도 {difficultyLabel}</Text>
+              </View>
+            ) : null}
             {post.programName && post.type === 'workout' ? (
               <View style={styles.section}>
                 <Text style={styles.sectionLabel}>프로그램</Text>
                 <Text style={styles.sectionValue}>{post.programName}</Text>
               </View>
             ) : null}
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionValue}>좋아요 {post.likes}</Text>
-              {post.type === 'workout' ? (
-                <Text style={styles.sectionValue}>다운로드 {post.downloads ?? 0}</Text>
-              ) : null}
-            </View>
+            {showProgramSummary ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>운동 구성</Text>
+                <Text style={styles.programSummaryText}>{programSummaryLines.join('\n')}</Text>
+              </View>
+            ) : null}
           </ScrollView>
           <View style={styles.actions}>
             <Pressable style={[styles.actionButton, styles.secondary]} onPress={onClose}>
@@ -124,6 +166,17 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: '#1F2937',
+    flexDirection: 'column',
+  },
+  header: {
+    flexShrink: 0,
+  },
+  body: {
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  bodyContent: {
+    paddingBottom: 6,
   },
   title: {
     color: '#F9FAFB',
@@ -180,6 +233,11 @@ const styles = StyleSheet.create({
     color: '#F1F5F9',
     fontSize: 14,
     fontWeight: '600',
+  },
+  programSummaryText: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    lineHeight: 19,
   },
   sectionRow: {
     flexDirection: 'row',

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   FlatList,
+  InteractionManager,
   Modal,
   Platform,
   Pressable,
@@ -310,6 +311,29 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     setSettings(cloneSettings(baseSettings));
   }, [baseSettings]);
+
+  useEffect(() => {
+    if (!repInputTarget) {
+      return;
+    }
+
+    let cancelled = false;
+    const focus = () => {
+      if (cancelled) return;
+      repInputRef.current?.focus();
+    };
+
+    const task = InteractionManager.runAfterInteractions(() => {
+      focus();
+      setTimeout(focus, 120);
+      setTimeout(focus, 280);
+    });
+
+    return () => {
+      cancelled = true;
+      task.cancel?.();
+    };
+  }, [repInputTarget]);
 
   useEffect(() => {
     if (!selectedDayId && days.length > 0) {
@@ -812,9 +836,6 @@ const openRepInput = useCallback(
   (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
     setRepInputValue(String(currentValue));
     setRepInputTarget({ dayId, exerciseId, scope, kind: 'reps' });
-    setTimeout(() => {
-      repInputRef.current?.focus();
-    }, 50);
   },
   []
 );
@@ -823,9 +844,6 @@ const openWeightInput = useCallback(
   (dayId: string, exerciseId: string, currentValue: number) => {
     setRepInputValue(String(currentValue));
     setRepInputTarget({ dayId, exerciseId, scope: 'all', kind: 'weight' });
-    setTimeout(() => {
-      repInputRef.current?.focus();
-    }, 50);
   },
   []
 );
@@ -833,6 +851,12 @@ const openWeightInput = useCallback(
   const closeRepInput = useCallback(() => {
     setRepInputTarget(null);
     setRepInputValue('');
+  }, []);
+
+  const handleRepInputModalShow = useCallback(() => {
+    setTimeout(() => {
+      repInputRef.current?.focus();
+    }, 50);
   }, []);
 
   const handleConfirmRepInput = useCallback(() => {
@@ -1883,7 +1907,13 @@ const openWeightInput = useCallback(
         </View>
       </Modal>
 
-      <Modal visible={!!repInputTarget} transparent animationType="fade" onRequestClose={closeRepInput}>
+      <Modal
+        visible={!!repInputTarget}
+        transparent
+        animationType="fade"
+        onRequestClose={closeRepInput}
+        onShow={handleRepInputModalShow}
+      >
         <Pressable style={styles.repModalBackdrop} onPress={closeRepInput}>
           <Pressable style={styles.repModalContent} onPress={(event) => event.stopPropagation()}>
             <Text style={styles.repModalTitle}>

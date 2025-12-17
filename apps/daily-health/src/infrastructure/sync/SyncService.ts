@@ -16,6 +16,261 @@ const MANUAL_SYNC_COOLDOWN_MS = 1000 * 60 * 60 * 24; // 하루 1회
 const MONTH_SYNC_LIMIT_PER_DAY = 1;
 const MONTH_SYNC_COUNT_PREFIX = 'month_sync_count_'; // + YYYY-MM-DD
 
+const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
+
+const isDefaultProgram = (program: Partial<WorkoutProgram> | null | undefined): boolean => {
+    if (!program) return false;
+    if ((program as any).isDefault === true) return true;
+    const name = (program as any).name;
+    return typeof name === 'string' && DEFAULT_PROGRAM_NAMES.includes(name);
+};
+
+const safeParseProgram = (raw: unknown): WorkoutProgram | null => {
+    if (raw && typeof raw === 'object') {
+        return raw as WorkoutProgram;
+    }
+    if (typeof raw !== 'string') {
+        return null;
+    }
+    try {
+        return JSON.parse(raw) as WorkoutProgram;
+    } catch {
+        return null;
+    }
+};
+
+const formatMaybeNumber = (value: unknown): string => {
+    if (Number.isFinite(value as number)) {
+        const numeric = value as number;
+        return Number.isInteger(numeric) ? `${numeric}` : `${Math.round(numeric * 10) / 10}`;
+    }
+    return '-';
+};
+
+const summarizeExerciseDiff = (localExercise: any, remoteExercise: any): string[] => {
+    const diffs: string[] = [];
+
+    if ((localExercise?.metricType ?? 'weight') !== (remoteExercise?.metricType ?? 'weight')) {
+        diffs.push(`기록 ${localExercise?.metricType ?? 'weight'}→${remoteExercise?.metricType ?? 'weight'}`);
+    }
+    if ((localExercise?.sets ?? 0) !== (remoteExercise?.sets ?? 0)) {
+        diffs.push(`세트 ${formatMaybeNumber(localExercise?.sets)}→${formatMaybeNumber(remoteExercise?.sets)}`);
+    }
+    if ((localExercise?.reps ?? 0) !== (remoteExercise?.reps ?? 0)) {
+        diffs.push(`기본횟수 ${formatMaybeNumber(localExercise?.reps)}→${formatMaybeNumber(remoteExercise?.reps)}`);
+    }
+    if ((localExercise?.restSeconds ?? 0) !== (remoteExercise?.restSeconds ?? 0)) {
+        diffs.push(`휴식 ${formatMaybeNumber(localExercise?.restSeconds)}→${formatMaybeNumber(remoteExercise?.restSeconds)}`);
+    }
+    if ((localExercise?.weightKg ?? 0) !== (remoteExercise?.weightKg ?? 0)) {
+        diffs.push(`중량 ${formatMaybeNumber(localExercise?.weightKg)}→${formatMaybeNumber(remoteExercise?.weightKg)}`);
+    }
+    if ((localExercise?.autoIncrementKg ?? 0) !== (remoteExercise?.autoIncrementKg ?? 0)) {
+        diffs.push(`증량 ${formatMaybeNumber(localExercise?.autoIncrementKg)}→${formatMaybeNumber(remoteExercise?.autoIncrementKg)}`);
+    }
+    if ((localExercise?.autoIncrementSeconds ?? 0) !== (remoteExercise?.autoIncrementSeconds ?? 0)) {
+        diffs.push(
+            `증가(초) ${formatMaybeNumber(localExercise?.autoIncrementSeconds)}→${formatMaybeNumber(remoteExercise?.autoIncrementSeconds)}`
+        );
+    }
+    if (JSON.stringify(localExercise?.setTargets ?? null) !== JSON.stringify(remoteExercise?.setTargets ?? null)) {
+        diffs.push('세트별 목표 변경');
+    }
+    if (JSON.stringify(localExercise?.setWeights ?? null) !== JSON.stringify(remoteExercise?.setWeights ?? null)) {
+        diffs.push('세트별 중량 변경');
+    }
+
+    return diffs;
+};
+
+const summarizeProgramDiff = (
+    localProgram: WorkoutProgram,
+    remoteProgram: WorkoutProgram
+): { summary: string; details: string[] } => {
+    const details: string[] = [];
+
+    if ((localProgram.name ?? '') !== (remoteProgram.name ?? '')) {
+        details.push(`이름 "${localProgram.name}"→"${remoteProgram.name}"`);
+    }
+    if ((localProgram.splitCount ?? 0) !== (remoteProgram.splitCount ?? 0)) {
+        details.push(`분할 ${formatMaybeNumber(localProgram.splitCount)}→${formatMaybeNumber(remoteProgram.splitCount)}`);
+    }
+
+    const localDays = Array.isArray(localProgram.days) ? localProgram.days : [];
+    const remoteDays = Array.isArray(remoteProgram.days) ? remoteProgram.days : [];
+    const maxDays = Math.max(localDays.length, remoteDays.length);
+    let changedExerciseDays = 0;
+    const changedExerciseLabels: string[] = [];
+
+    for (let idx = 0; idx < maxDays; idx += 1) {
+        const localDay = localDays[idx];
+        const remoteDay = remoteDays[idx];
+        const dayLabel = `Day ${idx + 1}`;
+
+        if (!localDay && remoteDay) {
+            details.push(`${dayLabel} 추가`);
+            continue;
+        }
+        if (localDay && !remoteDay) {
+            details.push(`${dayLabel} 삭제`);
+            continue;
+        }
+        if (!localDay || !remoteDay) {
+            continue;
+        }
+
+        const localTitle = (localDay.title ?? '').trim();
+        const remoteTitle = (remoteDay.title ?? '').trim();
+        if (localTitle !== remoteTitle) {
+            details.push(`${dayLabel} 제목 "${localTitle || dayLabel}"→"${remoteTitle || dayLabel}"`);
+        }
+
+        const localExercises = Array.isArray((localDay as any).exercises) ? (localDay as any).exercises : [];
+        const remoteExercises = Array.isArray((remoteDay as any).exercises) ? (remoteDay as any).exercises : [];
+        const localMap = new Map<string, any>();
+        localExercises.forEach((exercise: any) => localMap.set(exercise.id, exercise));
+        const remoteMap = new Map<string, any>();
+        remoteExercises.forEach((exercise: any) => remoteMap.set(exercise.id, exercise));
+
+        const added = remoteExercises.filter((exercise: any) => !localMap.has(exercise.id));
+        const removed = localExercises.filter((exercise: any) => !remoteMap.has(exercise.id));
+
+        let changedExercises = 0;
+        remoteExercises.forEach((exercise: any) => {
+            const localExercise = localMap.get(exercise.id);
+            if (!localExercise) return;
+            const diffs = summarizeExerciseDiff(localExercise, exercise);
+            if (diffs.length === 0) return;
+            changedExercises += 1;
+            if (changedExerciseLabels.length < 3) {
+                changedExerciseLabels.push(`${dayLabel} ${exercise.name ?? '운동'}(${diffs.slice(0, 2).join(', ')})`);
+            }
+        });
+
+        if (added.length > 0 || removed.length > 0 || changedExercises > 0) {
+            changedExerciseDays += 1;
+            const title = remoteTitle || localTitle || dayLabel;
+            const counts: string[] = [];
+            if (added.length > 0) counts.push(`추가 ${added.length}`);
+            if (removed.length > 0) counts.push(`삭제 ${removed.length}`);
+            if (changedExercises > 0) counts.push(`변경 ${changedExercises}`);
+            details.push(`${dayLabel}(${title}) 운동 ${counts.join(', ')}`);
+        }
+    }
+
+    if (JSON.stringify(localProgram.settings ?? null) !== JSON.stringify(remoteProgram.settings ?? null)) {
+        details.push('설정 변경');
+    }
+
+    if (details.length === 0) {
+        const localUpdated = localProgram.updatedAt ?? 0;
+        const remoteUpdated = remoteProgram.updatedAt ?? 0;
+        if (localUpdated !== remoteUpdated) {
+            details.push('수정 시간만 다름');
+        }
+    }
+
+    const summaryParts: string[] = [];
+    const splitDiff = details.find((item) => item.startsWith('분할 '));
+    if (splitDiff) summaryParts.push(splitDiff);
+    if (changedExerciseDays > 0) summaryParts.push(`운동 변경 Day ${changedExerciseDays}개`);
+    if (changedExerciseLabels.length > 0) summaryParts.push(changedExerciseLabels.join(' / '));
+    if (details.includes('설정 변경')) summaryParts.push('설정 변경');
+    if (summaryParts.length === 0) summaryParts.push(details[0] ?? '내용 변경');
+
+    return { summary: summaryParts.join(', '), details };
+};
+
+const formatExerciseNameList = (items: any[], limit = 4): string => {
+    const names = items
+        .map((item) => (item?.name ?? '').toString().trim())
+        .filter((name) => name.length > 0);
+    if (names.length === 0) return '-';
+    if (names.length <= limit) return names.join(', ');
+    return `${names.slice(0, limit).join(', ')} 외 ${names.length - limit}개`;
+};
+
+const formatProgramDiffForPopup = (localProgram: WorkoutProgram, remoteProgram: WorkoutProgram): string[] => {
+    const lines: string[] = [];
+
+    if ((localProgram.splitCount ?? 0) !== (remoteProgram.splitCount ?? 0)) {
+        lines.push(`- 분할: ${formatMaybeNumber(localProgram.splitCount)} → ${formatMaybeNumber(remoteProgram.splitCount)}`);
+    }
+
+    const localDays = Array.isArray(localProgram.days) ? localProgram.days : [];
+    const remoteDays = Array.isArray(remoteProgram.days) ? remoteProgram.days : [];
+    const maxDays = Math.max(localDays.length, remoteDays.length);
+
+    for (let idx = 0; idx < maxDays; idx += 1) {
+        const localDay = localDays[idx];
+        const remoteDay = remoteDays[idx];
+        const dayIndex = idx + 1;
+        const dayLabel = `Day ${dayIndex}`;
+
+        if (!localDay && remoteDay) {
+            lines.push(`- ${dayLabel}: 추가됨`);
+            continue;
+        }
+        if (localDay && !remoteDay) {
+            lines.push(`- ${dayLabel}: 삭제됨`);
+            continue;
+        }
+        if (!localDay || !remoteDay) continue;
+
+        const localTitle = (localDay.title ?? '').trim();
+        const remoteTitle = (remoteDay.title ?? '').trim();
+        const title = remoteTitle || localTitle || dayLabel;
+
+        const localExercises = Array.isArray((localDay as any).exercises) ? (localDay as any).exercises : [];
+        const remoteExercises = Array.isArray((remoteDay as any).exercises) ? (remoteDay as any).exercises : [];
+        const localMap = new Map<string, any>();
+        localExercises.forEach((exercise: any) => localMap.set(exercise.id, exercise));
+        const remoteMap = new Map<string, any>();
+        remoteExercises.forEach((exercise: any) => remoteMap.set(exercise.id, exercise));
+
+        const added = remoteExercises.filter((exercise: any) => !localMap.has(exercise.id));
+        const removed = localExercises.filter((exercise: any) => !remoteMap.has(exercise.id));
+        const changed: Array<{ name: string; diffs: string[] }> = [];
+
+        remoteExercises.forEach((exercise: any) => {
+            const localExercise = localMap.get(exercise.id);
+            if (!localExercise) return;
+            const diffs = summarizeExerciseDiff(localExercise, exercise);
+            if (diffs.length === 0) return;
+            changed.push({
+                name: (exercise.name ?? '운동').toString(),
+                diffs,
+            });
+        });
+
+        const titleChanged = localTitle !== remoteTitle;
+        const hasExerciseChange = added.length > 0 || removed.length > 0 || changed.length > 0;
+        if (!titleChanged && !hasExerciseChange) {
+            continue;
+        }
+
+        const parts: string[] = [];
+        if (added.length > 0) parts.push(`추가: ${formatExerciseNameList(added)}`);
+        if (removed.length > 0) parts.push(`삭제: ${formatExerciseNameList(removed)}`);
+        if (changed.length > 0) {
+            const changedLabels = changed.slice(0, 3).map((item) => `${item.name}(${item.diffs.slice(0, 2).join(', ')})`);
+            parts.push(`변경: ${changedLabels.join(', ')}${changed.length > 3 ? ` 외 ${changed.length - 3}개` : ''}`);
+        }
+
+        if (titleChanged) {
+            lines.push(`- ${dayLabel}(${localTitle || dayLabel} → ${remoteTitle || dayLabel}): ${parts.join(' / ') || '변경됨'}`);
+        } else {
+            lines.push(`- ${dayLabel}(${title}): ${parts.join(' / ') || '변경됨'}`);
+        }
+    }
+
+    if (JSON.stringify(localProgram.settings ?? null) !== JSON.stringify(remoteProgram.settings ?? null)) {
+        lines.push('- 설정: 변경됨');
+    }
+
+    return lines.length > 0 ? lines : ['- 변경된 항목을 요약할 수 없어요.'];
+};
+
 const isWithinSyncWindow = (logDate?: string | null): boolean => {
     if (!logDate) return false;
     const cutoff = new Date(Date.now() - SYNC_WINDOW_MS);
@@ -215,10 +470,11 @@ export const SyncService = {
     async getProgramDifferences(userId: string): Promise<{
         hasDiff: boolean;
         summary: string | null;
+        popupMessage?: string | null;
         details: {
             remoteOnly: string[];
             localOnly: string[];
-            changed: { id: string; name: string }[];
+            changed: { id: string; name: string; summary?: string; details?: string[] }[];
             remotelyDeleted: string[];
         };
     }> {
@@ -235,7 +491,7 @@ export const SyncService = {
         }
         const remoteRows = remoteResult.data ?? [];
         const localMap = new Map<string, WorkoutProgram>();
-        localPrograms.forEach((program) => localMap.set(program.id, program));
+        localPrograms.filter((program) => !isDefaultProgram(program)).forEach((program) => localMap.set(program.id, program));
 
         const activeRemote = new Map<string, WorkoutProgram>();
         remoteRows.forEach((row) => {
@@ -243,23 +499,27 @@ export const SyncService = {
                 return;
             }
             const remoteProgram = (row.data ?? null) as WorkoutProgram | null;
-            if (remoteProgram) {
+            if (remoteProgram && !isDefaultProgram(remoteProgram)) {
                 activeRemote.set(row.id, remoteProgram);
             }
         });
 
         const remoteOnly: string[] = [];
-        const changed: { id: string; name: string }[] = [];
+        const changed: { id: string; name: string; summary?: string; details?: string[] }[] = [];
         activeRemote.forEach((program, id) => {
             const local = localMap.get(id);
             if (!local) {
                 remoteOnly.push(program.name ?? `ID:${id}`);
                 return;
             }
-            const localUpdated = local.updatedAt ?? 0;
-            const remoteUpdated = program.updatedAt ?? 0;
-            if (Math.abs(localUpdated - remoteUpdated) > 1000) {
-                changed.push({ id, name: program.name ?? local.name ?? `ID:${id}` });
+            const diff = summarizeProgramDiff(local, program);
+            if (diff.details.length > 0) {
+                changed.push({
+                    id,
+                    name: program.name ?? local.name ?? `ID:${id}`,
+                    summary: diff.summary,
+                    details: diff.details,
+                });
             }
         });
 
@@ -292,7 +552,6 @@ export const SyncService = {
             return `${names.slice(0, 3).join(', ')} 외 ${rest}개`;
         };
         const summaryParts: string[] = [];
-        const changedNames = changed.map((item) => item.name);
         const remoteOnlySummary = describe(remoteOnly);
         if (remoteOnlySummary) {
             summaryParts.push(`클라우드에만 있는 프로그램: ${remoteOnlySummary}`);
@@ -301,9 +560,12 @@ export const SyncService = {
         if (localOnlySummary) {
             summaryParts.push(`로컬에만 있는 프로그램: ${localOnlySummary}`);
         }
-        const changedSummary = describe(changedNames);
-        if (changedSummary) {
-            summaryParts.push(`내용이 다른 프로그램: ${changedSummary}`);
+        if (changed.length > 0) {
+            const lines = changed.slice(0, 3).map((item) => `- ${item.name}${item.summary ? `: ${item.summary}` : ''}`);
+            if (changed.length > 3) {
+                lines.push(`- ... 외 ${changed.length - 3}개`);
+            }
+            summaryParts.push(`내용이 다른 프로그램:\n${lines.join('\n')}`);
         }
         const deletedSummary = describe(remotelyDeleted);
         if (deletedSummary) {
@@ -315,6 +577,33 @@ export const SyncService = {
         return {
             hasDiff,
             summary,
+            popupMessage: (() => {
+                if (!hasDiff) return null;
+                const parts: string[] = [];
+                if (remoteOnlySummary) parts.push(`클라우드에만 있는 프로그램: ${remoteOnlySummary}`);
+                if (localOnlySummary) parts.push(`로컬에만 있는 프로그램: ${localOnlySummary}`);
+                if (deletedSummary) parts.push(`클라우드에서 삭제된 프로그램: ${deletedSummary}`);
+
+                if (changed.length > 0) {
+                    const maxPrograms = 2;
+                    parts.push(`내용이 다른 프로그램 (최대 ${maxPrograms}개 표시):`);
+                    changed.slice(0, maxPrograms).forEach((item) => {
+                        const local = localMap.get(item.id);
+                        const remote = activeRemote.get(item.id);
+                        if (!local || !remote) {
+                            parts.push(`\n[${item.name}]`);
+                            parts.push(`- ${item.summary ?? '내용 변경'}`);
+                            return;
+                        }
+                        parts.push(`\n[${item.name}]`);
+                        formatProgramDiffForPopup(local, remote).slice(0, 10).forEach((line) => parts.push(line));
+                    });
+                    if (changed.length > maxPrograms) {
+                        parts.push(`\n... 외 ${changed.length - maxPrograms}개 프로그램도 변경됨`);
+                    }
+                }
+                return parts.length > 0 ? parts.join('\n') : summary;
+            })(),
             details: {
                 remoteOnly,
                 localOnly,
@@ -339,7 +628,7 @@ export const SyncService = {
             data: row.data as WorkoutProgram,
             updatedAt: row.updated_at,
             deletedAt: row.deleted_at,
-        }));
+        })).filter((row) => !isDefaultProgram(row.data));
         await AppStorage.upsertFromSync('programs', rows);
         if (this.onProgramsSynced) {
             this.onProgramsSynced();
@@ -409,6 +698,22 @@ export const SyncService = {
         if (targetIds && targetIds.length > 0) {
             const targetSet = new Set(targetIds);
             unsyncedData = unsyncedData.filter((row: any) => targetSet.has(row.id));
+        }
+
+        if (table === 'programs' && unsyncedData.length > 0) {
+            const excludedIds: string[] = [];
+            const included = unsyncedData.filter((row: any) => {
+                const program = safeParseProgram(row.data);
+                const excluded = isDefaultProgram(program);
+                if (excluded) {
+                    excludedIds.push(row.id);
+                }
+                return !excluded;
+            });
+            if (excludedIds.length > 0) {
+                await AppStorage.markAsSynced('programs', excludedIds);
+            }
+            unsyncedData = included;
         }
 
         if (unsyncedData.length === 0) return;
@@ -559,6 +864,9 @@ export const SyncService = {
 
             if (table === 'programs') {
                 localRow.id = row.id;
+                if (isDefaultProgram(row.data as WorkoutProgram | null)) {
+                    return null;
+                }
             } else if (table === 'workout_logs') {
                 localRow.id = row.id;
                 localRow.programId = row.program_id;
@@ -570,7 +878,7 @@ export const SyncService = {
             }
 
             return localRow;
-        });
+        }).filter(Boolean);
 
         // 로컬 DB 업데이트
         await AppStorage.upsertFromSync(table, rowsToUpsert);

@@ -484,7 +484,7 @@ export const communityStyles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: 8,
   },
   publishBackdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -492,6 +492,7 @@ export const communityStyles = StyleSheet.create({
   publishCard: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '98%',
   },
 });
 

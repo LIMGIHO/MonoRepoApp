@@ -623,8 +623,16 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const deleteSessionById = useCallback((sessionId: string) => {
     setSessions((current) => current.filter((session) => session.id !== sessionId));
-    AppStorage.deleteWorkoutSession(sessionId).catch(console.error);
-  }, []);
+    (async () => {
+      try {
+        await AppStorage.deleteWorkoutSession(sessionId);
+        // 프리미엄 유저면 삭제도 클라우드에 전파 (fire-and-forget).
+        await syncWorkoutLogs();
+      } catch (error) {
+        console.error('[WorkoutLog] Failed to delete/sync workout session:', error);
+      }
+    })();
+  }, [syncWorkoutLogs]);
 
   const value = useMemo(
     () => ({

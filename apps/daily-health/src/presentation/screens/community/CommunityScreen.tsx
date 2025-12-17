@@ -11,6 +11,7 @@ import { CommunityFeed } from './components/CommunityFeed';
 import { CreatePostModal } from './components/CreatePostModal';
 import { CommunityPostDetail } from './components/CommunityPostDetail';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
+import type { CommunityPostType } from '../../../domain/entities/community';
 
 export const CommunityScreen: React.FC = () => {
   return (
@@ -39,7 +40,7 @@ const CommunityScreenContent: React.FC = () => {
   const [createPostVisible, setCreatePostVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<CommunityPost['type']>('workout');
+  const [selectedCategory, setSelectedCategory] = useState<CommunityPostType>('workout');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
 
   const checkAlreadyHave = (post: CommunityPost | undefined) => {
@@ -79,13 +80,18 @@ const CommunityScreenContent: React.FC = () => {
               {([
                 { label: '운동 게시', value: 'workout' },
                 { label: '질문/요청', value: 'question' },
-              ] as { label: string; value: CommunityPost['type'] }[]).map((option) => {
+              ] as { label: string; value: CommunityPostType }[]).map((option) => {
                 const active = selectedCategory === option.value;
                 return (
                   <Pressable
                     key={option.value}
                     style={[styles.filterChip, active && styles.filterChipActive]}
-                    onPress={() => setSelectedCategory(option.value)}
+                    onPress={() => {
+                      setSelectedCategory(option.value);
+                      if (option.value === 'question') {
+                        setDifficultyFilter('all');
+                      }
+                    }}
                   >
                     <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
                       {option.label}
@@ -94,33 +100,35 @@ const CommunityScreenContent: React.FC = () => {
                 );
               })}
             </View>
-            <View style={styles.filterRow}>
-              {[
-                { label: '전체 난이도', value: 'all' },
-                { label: '초급', value: 'beginner' },
-                { label: '중급', value: 'intermediate' },
-                { label: '고급', value: 'advanced' },
-              ].map((option) => {
-                const active = difficultyFilter === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    style={[styles.filterChip, active && styles.filterChipActive]}
-                    onPress={() => setDifficultyFilter(option.value as any)}
-                  >
-                    <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {selectedCategory === 'workout' ? (
+              <View style={styles.filterRow}>
+                {[
+                  { label: '전체 난이도', value: 'all' },
+                  { label: '초급', value: 'beginner' },
+                  { label: '중급', value: 'intermediate' },
+                  { label: '고급', value: 'advanced' },
+                ].map((option) => {
+                  const active = difficultyFilter === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      style={[styles.filterChip, active && styles.filterChipActive]}
+                      onPress={() => setDifficultyFilter(option.value as any)}
+                    >
+                      <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
           </View>
 
           <CommunityFeed
             searchQuery={searchQuery}
             category={selectedCategory}
-            difficulty={difficultyFilter}
+            difficulty={selectedCategory === 'workout' ? difficultyFilter : 'all'}
             onSelectPost={(id) => setSelectedPostId(id)}
           />
 

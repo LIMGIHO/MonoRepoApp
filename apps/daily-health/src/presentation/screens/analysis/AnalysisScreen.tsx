@@ -12,9 +12,11 @@ import { analysisStyles as styles } from './styles';
 import { computeAnalysisMetrics, formatKg, formatVolume, type ChartPoint } from './useAnalysisMetrics';
 
 const PERIOD_OPTIONS: Array<{ id: string; label: string; days: number }> = [
-  { id: '1M', label: '1개월', days: 30 },
   { id: '3M', label: '3개월', days: 90 },
   { id: '6M', label: '6개월', days: 180 },
+  { id: '1Y', label: '1년', days: 365 },
+  { id: '3Y', label: '3년', days: 365 * 3 },
+  { id: '5Y', label: '5년', days: 365 * 5 },
 ];
 
 const resolveTabNavigation = (nav: any) => {
@@ -40,8 +42,8 @@ const SectionWrapper: React.FC<{ title: string; helper?: string; children: React
 export const AnalysisScreen: React.FC = () => {
   const { sessions } = useWorkoutLogContext();
   const navigation = useNavigation();
-  const [period, setPeriod] = useState('1M');
-  const selectedPeriod = PERIOD_OPTIONS.find((option) => option.id === period) ?? PERIOD_OPTIONS[0];
+  const [period, setPeriod] = useState('3M');
+  const selectedPeriod = PERIOD_OPTIONS.find((option) => option.id === period) ?? PERIOD_OPTIONS[0]!;
   const metrics = useMemo(
     () => computeAnalysisMetrics(sessions, selectedPeriod.days),
     [sessions, selectedPeriod.days]
@@ -87,7 +89,7 @@ export const AnalysisScreen: React.FC = () => {
               </SectionWrapper>
 
               <SectionWrapper title="3대 중량 추세" helper="주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산)">
-                <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} />
+                <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} yMaxHeadroomRatio={0.15} yMaxRoundStep="auto" />
               </SectionWrapper>
             </>
           ) : (

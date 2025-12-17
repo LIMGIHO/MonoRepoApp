@@ -22,7 +22,11 @@ export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, cate
         );
         const byCategory = category ? source.filter((p) => p.type === category) : source;
         const byDifficulty =
-            difficulty === 'all' ? byCategory : byCategory.filter((p) => (p.difficulty ?? 'beginner') === difficulty);
+            difficulty === 'all'
+                ? byCategory
+                : byCategory.filter((p) =>
+                    p.type !== 'workout' ? true : (p.difficulty ?? 'beginner') === difficulty
+                );
         if (!q) return byDifficulty;
         return byDifficulty.filter(
             (p) =>

@@ -89,13 +89,28 @@ const describeIntensity = (score: number): string => {
   return '데이터 없음';
 };
 
+const computeSetWork = (metricType: string, weightKg: number, repsOrSeconds: number): number => {
+  const weight = safeNumber(weightKg);
+  const reps = safeNumber(repsOrSeconds);
+  if (metricType === 'weight') {
+    return weight * reps;
+  }
+
+  // 기록 방식이 reps/time인 세션도 "방금 완료한 세션"이 분석에 반영되도록
+  // 중량이 0이면 reps/seconds를 기반으로 대략적인 작업량을 계산한다.
+  if (weight > 0) {
+    return weight * reps;
+  }
+  // Scale factor: kg*reps 볼륨과 스케일을 맞추기 위한 보정치(차트/일관성 계산용)
+  return reps * 10;
+};
+
 const computeSessionVolume = (session: WorkoutSessionLog): number =>
   session.exerciseLogs?.reduce((exerciseSum, exercise) => {
+    const metricType = exercise.metricType ?? 'weight';
     const setVolume =
       exercise.setLogs?.reduce((setSum, set) => {
-        const weight = safeNumber(set.actualWeightKg);
-        const reps = safeNumber(set.actualReps);
-        return setSum + weight * reps;
+        return setSum + computeSetWork(metricType, set.actualWeightKg, set.actualReps);
       }, 0) ?? 0;
     return exerciseSum + setVolume;
   }, 0) ?? 0;
@@ -181,7 +196,7 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       }
 
       const exerciseVolume = exercise.setLogs?.reduce((sum, set) => {
-        return sum + safeNumber(set.actualWeightKg) * safeNumber(set.actualReps);
+        return sum + computeSetWork(exercise.metricType ?? 'weight', set.actualWeightKg, set.actualReps);
       }, 0) ?? 0;
       const muscle = getMuscleGroup(exercise.name);
       if (MUSCLE_GROUPS.includes(muscle as any)) {

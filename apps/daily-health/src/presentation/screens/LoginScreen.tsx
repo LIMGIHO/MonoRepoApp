@@ -162,6 +162,7 @@ export const LoginScreen: React.FC = () => {
         return;
       }
       const summary =
+        diff.popupMessage ??
         diff.summary ??
         '클라우드 프로그램과 로컬 프로그램이 서로 다릅니다. 클라우드 내용을 로컬에 반영할까요?';
       const shouldApply = await new Promise<boolean>((resolve) => {

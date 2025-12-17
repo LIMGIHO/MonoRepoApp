@@ -23,7 +23,6 @@ type QuestionPostPayload = {
     type: 'question';
     title: string;
     content: string;
-    difficulty?: CommunityPost['difficulty'];
 };
 
 export type CreatePostPayload = WorkoutPostPayload | QuestionPostPayload;
@@ -168,7 +167,6 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                         }
                         : {
                             ...payload,
-                            difficulty: payload.difficulty ?? 'beginner',
                             author: {
                                 id: user.id,
                                 name: user.name ?? '사용자',

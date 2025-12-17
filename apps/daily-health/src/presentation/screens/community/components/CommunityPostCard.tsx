@@ -25,6 +25,7 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
     const typeLabel = post.type === 'workout' ? '운동 게시' : '질문/요청';
     const difficultyLabel =
         post.difficulty === 'advanced' ? '고급' : post.difficulty === 'intermediate' ? '중급' : '초급';
+    const showDifficulty = post.type === 'workout';
 
     const handleImportProgram = () => {
         if (!post.program) return;
@@ -67,9 +68,11 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
                             {typeLabel}
                         </Text>
                     </View>
-                    <View style={styles.difficultyBadge}>
-                        <Text style={styles.difficultyBadgeText}>{difficultyLabel}</Text>
-                    </View>
+                    {showDifficulty ? (
+                        <View style={styles.difficultyBadge}>
+                            <Text style={styles.difficultyBadgeText}>{difficultyLabel}</Text>
+                        </View>
+                    ) : null}
                 </View>
             </View>
             <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">

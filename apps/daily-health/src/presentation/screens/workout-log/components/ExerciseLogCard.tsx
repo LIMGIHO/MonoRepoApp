@@ -64,11 +64,6 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     return 0;
   };
 
-  const nextPendingSet = exercise.setLogs.find(set => set.status !== 'completed' && set.status !== 'skipped');
-  const nextSetPlateSummary =
-    metricType !== 'time' && nextPendingSet && resolveWeightForPlates(nextPendingSet) > 0
-      ? formatPlateSummary(calculatePlates(resolveWeightForPlates(nextPendingSet), barbellWeight, availablePlates))
-      : null;
   const progression = exercise.progression;
   const weightDelta = progression?.weightDelta ?? (exercise.weightIncrementKg ?? 0);
   const repsDelta = progression?.repsDelta ?? 0;
@@ -111,14 +106,6 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           ) : null}
         </View>
       </View>
-      {nextSetPlateSummary ? (
-        <View style={styles.plateCalculatorBanner}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.plateCalculatorLabel}>다음 세트 원판</Text>
-            <Text style={styles.plateCalculatorText}>{nextSetPlateSummary}</Text>
-          </View>
-        </View>
-      ) : null}
       <View
         style={[
           styles.setCircleGrid,

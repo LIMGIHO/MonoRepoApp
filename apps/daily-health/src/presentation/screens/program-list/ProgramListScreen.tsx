@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -70,6 +70,10 @@ export const ProgramListScreen: React.FC = () => {
   const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
   const [loadingPremium, setLoadingPremium] = useState(true);
   const [programSyncPrompted, setProgramSyncPrompted] = useState(false);
+  const [programSyncModal, setProgramSyncModal] = useState<{
+    userId: string;
+    message: string;
+  } | null>(null);
 
   // Load premium status
   useEffect(() => {
@@ -192,30 +196,12 @@ export const ProgramListScreen: React.FC = () => {
         if (!active) {
           return;
         }
-        const summary = diff.summary ?? '클라우드 프로그램과 로컬 프로그램이 다릅니다. 클라우드 내용을 로컬에 적용할까요?';
-        Alert.alert(
-          '클라우드 프로그램 동기화',
-          `${summary}`,
-          [
-            {
-              text: '로컬 유지',
-              style: 'cancel',
-              onPress: () => setProgramSyncPrompted(true),
-            },
-            {
-              text: '반영하기',
-              onPress: async () => {
-                setProgramSyncPrompted(true);
-                try {
-                  await SyncService.applyRemotePrograms(userId);
-                } catch (error) {
-                  console.warn('[ProgramList] Failed to apply remote programs', error);
-                  Alert.alert('동기화 오류', '클라우드 프로그램을 적용하지 못했습니다. 잠시 후 다시 시도해주세요.');
-                }
-              },
-            },
-          ]
-        );
+        const summary =
+          diff.popupMessage ??
+          diff.summary ??
+          '클라우드 프로그램과 로컬 프로그램이 다릅니다. 클라우드 내용을 로컬에 적용할까요?';
+        setProgramSyncPrompted(true);
+        setProgramSyncModal({ userId, message: summary });
       } catch (error) {
         console.warn('[ProgramList] Failed to compare programs', error);
         setProgramSyncPrompted(true);
@@ -535,6 +521,22 @@ export const ProgramListScreen: React.FC = () => {
   };
   const tabNavigation = resolveTabNavigation(navigation as any);
 
+  const handleDismissProgramSyncModal = useCallback(() => {
+    setProgramSyncModal(null);
+  }, []);
+
+  const handleApplyProgramSync = useCallback(async () => {
+    if (!programSyncModal) return;
+    const { userId } = programSyncModal;
+    setProgramSyncModal(null);
+    try {
+      await SyncService.applyRemotePrograms(userId);
+    } catch (error) {
+      console.warn('[ProgramList] Failed to apply remote programs', error);
+      Alert.alert('동기화 오류', '클라우드 프로그램을 적용하지 못했습니다. 잠시 후 다시 시도해주세요.');
+    }
+  }, [programSyncModal]);
+
   return (
     <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
       <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
@@ -579,6 +581,31 @@ export const ProgramListScreen: React.FC = () => {
           onSelectProgram={(programId) => handleOpenWorkoutLog(programId)}
           onRequestClose={() => setLogPickerVisible(false)}
         />
+
+        <Modal
+          visible={Boolean(programSyncModal)}
+          transparent
+          animationType="fade"
+          onRequestClose={handleDismissProgramSyncModal}
+        >
+          <View style={styles.syncOverlay}>
+            <Pressable style={styles.syncBackdrop} onPress={handleDismissProgramSyncModal} />
+            <View style={styles.syncCard}>
+              <Text style={styles.syncTitle}>클라우드 프로그램 동기화</Text>
+              <ScrollView style={styles.syncScroll} contentContainerStyle={styles.syncScrollContent}>
+                <Text style={styles.syncMessage}>{programSyncModal?.message ?? ''}</Text>
+              </ScrollView>
+              <View style={styles.syncActions}>
+                <Pressable style={[styles.syncButton, styles.syncButtonSecondary]} onPress={handleDismissProgramSyncModal}>
+                  <Text style={styles.syncButtonText}>로컬 유지</Text>
+                </Pressable>
+                <Pressable style={[styles.syncButton, styles.syncButtonPrimary]} onPress={handleApplyProgramSync}>
+                  <Text style={styles.syncButtonText}>반영하기</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </SwipeableTabContainer>
   );
@@ -595,6 +622,68 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#050607',
     paddingHorizontal: 20,
+  },
+  syncOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  syncBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  syncCard: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '85%',
+    backgroundColor: '#0B1220',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  syncTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 10,
+  },
+  syncScroll: {
+    flexGrow: 0,
+  },
+  syncScrollContent: {
+    paddingBottom: 8,
+  },
+  syncMessage: {
+    color: '#E5E7EB',
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  syncActions: {
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'flex-end',
+    marginTop: 12,
+  },
+  syncButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+  },
+  syncButtonSecondary: {
+    backgroundColor: '#111827',
+  },
+  syncButtonPrimary: {
+    backgroundColor: '#3B82F6',
+    borderColor: '#3B82F6',
+  },
+  syncButtonText: {
+    color: '#F9FAFB',
+    fontSize: 13,
+    fontWeight: '700',
   },
   premiumBanner: {
     backgroundColor: '#1A1F2E',

@@ -32,6 +32,12 @@ type WorkoutLogRow = {
   data: string;
 };
 
+type WorkoutLogSyncRow = {
+  id: string;
+  logDate: string;
+  isSynced?: number;
+};
+
 let database: SQLiteDatabase | null = null;
 
 const getDb = (): SQLiteDatabase => {
@@ -250,6 +256,13 @@ export const AppStorage = {
       `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE programId = ? AND dayId = ? AND logDate = ?`,
       [now, now, programId, dayId, logDate]
     );
+  },
+
+  async getWorkoutSessionSyncFlags(): Promise<Array<{ id: string; logDate: string; isSynced: boolean }>> {
+    const rows = await getDb().getAllAsync<WorkoutLogSyncRow>(
+      `SELECT id, logDate, isSynced FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL`
+    );
+    return rows.map((row) => ({ id: row.id, logDate: row.logDate, isSynced: row.isSynced === 1 }));
   },
 
   // --- Sync Helpers ---

@@ -19,14 +19,20 @@ const sanitizeExercises = (exercises: ProgramExercise[]): ProgramExercise[] =>
     const sets = Number.isFinite(exercise.sets) && exercise.sets > 0 ? Math.floor(exercise.sets) : 3;
     const reps = Number.isFinite(exercise.reps) && exercise.reps > 0 ? Math.floor(exercise.reps) : 8;
     const setTargets = Array.from({ length: sets }, (_, idx) => exercise.setTargets?.[idx] ?? reps);
+    const baseWeight = Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10);
+    const setWeights = Array.from({ length: sets }, (_, idx) => {
+      const value = exercise.setWeights?.[idx] ?? baseWeight;
+      return Math.max(0, Math.round((value ?? 0) * 10) / 10);
+    });
     const metricType = exercise.metricType ?? 'weight';
     return {
       ...exercise,
       sets,
       reps,
       setTargets,
+      setWeights,
       metricType,
-      weightKg: Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10),
+      weightKg: baseWeight,
       autoIncrementKg: Math.max(0, Math.round((exercise.autoIncrementKg ?? 0) * 10) / 10),
       autoIncrementSeconds: Math.max(0, Math.round(exercise.autoIncrementSeconds ?? 0)),
       restSeconds: Math.max(0, Math.round(exercise.restSeconds ?? 0)),

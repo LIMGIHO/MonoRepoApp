@@ -103,7 +103,6 @@ export class FirebaseCommunityRepository implements CommunityRepository {
             title: input.title,
             content: input.content,
             author,
-            difficulty: input.difficulty ?? null,
             createdAt,
             likes: 0,
             commentCount: 0,
@@ -113,6 +112,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         };
 
         if (input.type === 'workout') {
+            payload.difficulty = input.difficulty ?? null;
             payload.programId = input.programId;
             payload.programName = input.programName;
             payload.program = JSON.parse(JSON.stringify(input.program));
