@@ -234,8 +234,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [coachVisible, setCoachVisible] = useState(false);
   const [coachIndex, setCoachIndex] = useState(0);
   const activeSession = useMemo(() => {
+    const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
     if (!selectedProgram || !selectedDayId) {
-      return undefined;
+      return anySessionOnDate ?? undefined;
     }
     // First try to get session from the currently selected program
     const sessionFromCurrentProgram = getSessionFor(selectedProgram.id, selectedDayId, selectedDate);
@@ -243,7 +244,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return sessionFromCurrentProgram;
     }
     // If no session from current program, check if ANY session exists on this date
-    const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
     return anySessionOnDate;
   }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
   const sessionId = activeSession?.id ?? null;
@@ -497,13 +497,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, []);
 
   useLayoutEffect(() => {
+    const sessionTitle = activeSession ? `${activeSession.programName} · ${activeSession.dayTitle}` : null;
     navigation.setOptions({
       title:
-        selectedProgram && selectedDay
+        sessionTitle ??
+        (selectedProgram && selectedDay
           ? `${selectedProgram.name} · ${selectedDay.title}`
           : selectedProgram
             ? selectedProgram.name
-            : '운동 기록',
+            : '운동 기록'),
       headerRight: () =>
         programs.length > 0 ? (
           <Pressable
@@ -515,7 +517,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           </Pressable>
         ) : null,
     });
-  }, [navigation, programs.length, selectedDay?.title, selectedProgram?.name]);
+  }, [activeSession, navigation, programs.length, selectedDay?.title, selectedProgram?.name]);
 
   useEffect(() => {
     if (programs.length === 0) {
@@ -936,7 +938,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         );
         return;
       }
-      if (selectedProgram.settings?.autoProgressionEnabled === false) {
+      if (selectedProgram?.settings?.autoProgressionEnabled === false) {
         executeStart();
         return;
       }

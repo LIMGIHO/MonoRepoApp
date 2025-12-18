@@ -18,6 +18,76 @@ const MONTH_SYNC_COUNT_PREFIX = 'month_sync_count_'; // + YYYY-MM-DD
 
 const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
 
+const getTodayKey = (): string => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const FULL_DOWNLOAD_USAGE_KEY = 'full_workout_download';
+const FULL_DOWNLOAD_LIMIT_PER_DAY = 1;
+
+type FullDownloadUsage = { date: string; count: number };
+
+const parseFullDownloadUsage = (value: unknown): FullDownloadUsage | null => {
+    if (!value || typeof value !== 'object') return null;
+    const v = value as any;
+    if (typeof v.date !== 'string') return null;
+    if (!Number.isFinite(v.count)) return null;
+    return { date: v.date.slice(0, 10), count: Math.max(0, Math.floor(v.count)) };
+};
+
+const getProfileDataObject = (row: any): Record<string, unknown> => {
+    if (row && typeof row === 'object' && row.data && typeof row.data === 'object') {
+        return row.data as Record<string, unknown>;
+    }
+    return {};
+};
+
+const parsePremiumUntilValue = (value: unknown): Date | null => {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        const parsed = new Date(value);
+        return Number.isFinite(parsed.getTime()) ? parsed : null;
+    }
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+        const asNumber = Number(trimmed);
+        if (Number.isFinite(asNumber) && asNumber > 0) {
+            const parsed = new Date(asNumber);
+            return Number.isFinite(parsed.getTime()) ? parsed : null;
+        }
+    }
+    const parsed = new Date(trimmed);
+    return Number.isFinite(parsed.getTime()) ? parsed : null;
+};
+
+type PremiumCachePayload = { isPremium: boolean; timestamp: number; premiumUntilMs?: number | null };
+
+const parsePremiumCachePayload = (raw: string, now: number): PremiumCachePayload | null => {
+    try {
+        const parsed = JSON.parse(raw) as any;
+        if (!parsed || typeof parsed !== 'object') return null;
+        if (!Number.isFinite(parsed.timestamp)) return null;
+        if (now - parsed.timestamp >= CACHE_DURATION) return null;
+        const isPremium = Boolean(parsed.isPremium);
+        const premiumUntilMs =
+            Number.isFinite(parsed.premiumUntilMs) ? (parsed.premiumUntilMs as number) : null;
+        // If cached premium is true but expiry has passed, invalidate it.
+        if (isPremium && premiumUntilMs && premiumUntilMs <= now) {
+            return null;
+        }
+        return { isPremium, timestamp: parsed.timestamp, premiumUntilMs };
+    } catch {
+        return null;
+    }
+};
+
 const isDefaultProgram = (program: Partial<WorkoutProgram> | null | undefined): boolean => {
     if (!program) return false;
     if ((program as any).isDefault === true) return true;
@@ -351,11 +421,11 @@ export const SyncService = {
         try {
             const cached = await AsyncStorage.getItem(PREMIUM_CACHE_KEY);
             if (cached) {
-                const { isPremium, timestamp } = JSON.parse(cached);
-                if (now - timestamp < CACHE_DURATION) {
-                    this._isPremium = isPremium;
-                    this._lastCheck = timestamp;
-                    return isPremium;
+                const payload = parsePremiumCachePayload(cached, now);
+                if (payload) {
+                    this._isPremium = payload.isPremium;
+                    this._lastCheck = payload.timestamp;
+                    return payload.isPremium;
                 }
             }
         } catch (e) {
@@ -376,18 +446,18 @@ export const SyncService = {
             }
 
             const profile = data as any;
-            const isLifetimePremium = profile.is_premium === true;
-            const hasValidSubscription = profile.premium_until
-                ? new Date(profile.premium_until) > new Date()
-                : false;
-
-            const isPremium = isLifetimePremium || hasValidSubscription;
+            const premiumUntil = parsePremiumUntilValue(profile.premium_until);
+            // Premium is active only when the flag is true, and the time window (if any) is valid.
+            const isPremium = profile.is_premium === true && (!premiumUntil || premiumUntil.getTime() > now);
 
 
             // 캐시 업데이트
             this._isPremium = isPremium;
             this._lastCheck = now;
-            await AsyncStorage.setItem(PREMIUM_CACHE_KEY, JSON.stringify({ isPremium, timestamp: now }));
+            await AsyncStorage.setItem(
+                PREMIUM_CACHE_KEY,
+                JSON.stringify({ isPremium, timestamp: now, premiumUntilMs: premiumUntil ? premiumUntil.getTime() : null })
+            );
 
             return isPremium;
         } catch (e) {
@@ -617,7 +687,8 @@ export const SyncService = {
         const { data, error } = await supabase
             .from('programs')
             .select('id, data, updated_at, deleted_at')
-            .eq('user_id', userId);
+            .eq('user_id', userId)
+            .is('deleted_at', null);
 
         if (error) {
             throw error;
@@ -768,6 +839,109 @@ export const SyncService = {
         await this.pullWorkoutLogsForRange(userId, startDate, endDate);
     },
 
+    async downloadAllWorkoutLogs(
+        userId: string,
+        onProgress?: (value: number, label?: string) => void
+    ): Promise<{ ok: boolean; reason?: 'no-session' | 'not-premium' | 'limit' | 'failed'; total?: number }> {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) {
+            return { ok: false, reason: 'no-session' };
+        }
+        const premium = await this.checkPremiumStatus(userId);
+        if (!premium) {
+            return { ok: false, reason: 'not-premium' };
+        }
+
+        const todayKey = getTodayKey();
+        try {
+            onProgress?.(0.02, '한도 확인');
+            const { data: profileRow, error: profileError } = await supabase
+                .from('profiles')
+                .select('user_id, data, updated_at')
+                .eq('user_id', userId)
+                .single();
+            if (profileError) {
+                console.warn('[Sync] Failed to fetch profile usage', profileError);
+            }
+
+            const profileData = getProfileDataObject(profileRow);
+            const existingUsage = parseFullDownloadUsage((profileData as any)[FULL_DOWNLOAD_USAGE_KEY]);
+            const usage: FullDownloadUsage =
+                existingUsage && existingUsage.date === todayKey
+                    ? existingUsage
+                    : { date: todayKey, count: 0 };
+
+            if (usage.count >= FULL_DOWNLOAD_LIMIT_PER_DAY) {
+                return { ok: false, reason: 'limit' };
+            }
+
+            onProgress?.(0.06, '기록 내려받기');
+            const pageSize = 1000;
+            let offset = 0;
+            let totalPulled = 0;
+
+            while (true) {
+                const { data, error } = await supabase
+                    .from('workout_logs')
+                    .select('*')
+                    .eq('user_id', userId)
+                    .is('deleted_at', null)
+                    .order('log_date', { ascending: false })
+                    .range(offset, offset + pageSize - 1);
+
+                if (error) {
+                    console.error('[Sync] Failed to download workout logs page', error);
+                    return { ok: false, reason: 'failed' };
+                }
+
+                const page = data ?? [];
+                if (page.length === 0) {
+                    break;
+                }
+
+                const rowsToUpsert = page.map((row: any) => ({
+                    id: row.id,
+                    programId: row.program_id,
+                    dayId: row.day_id,
+                    logDate: row.log_date,
+                    status: row.status,
+                    data: row.data,
+                    updatedAt: row.updated_at,
+                    deletedAt: row.deleted_at,
+                }));
+
+                await AppStorage.upsertFromSync('workout_logs', rowsToUpsert);
+
+                totalPulled += page.length;
+                offset += pageSize;
+                onProgress?.(Math.min(0.92, 0.06 + Math.min(0.86, totalPulled / Math.max(1, totalPulled + pageSize))), `내려받는 중... (${totalPulled}개)`);
+
+                if (page.length < pageSize) {
+                    break;
+                }
+            }
+
+            onProgress?.(0.95, '한도 기록');
+            const nextUsage: FullDownloadUsage = { date: todayKey, count: usage.count + 1 };
+            const nextProfileData = { ...profileData, [FULL_DOWNLOAD_USAGE_KEY]: nextUsage };
+            const payload: any = {
+                user_id: userId,
+                data: nextProfileData,
+                updated_at: Date.now(),
+            };
+            const { error: upsertError } = await supabase.from('profiles').upsert(payload, { onConflict: 'user_id' });
+            if (upsertError) {
+                console.warn('[Sync] Failed to record full download usage', upsertError);
+            }
+
+            onProgress?.(1, '완료');
+            return { ok: true, total: totalPulled };
+        } catch (error) {
+            console.error('[Sync] downloadAllWorkoutLogs failed', error);
+            return { ok: false, reason: 'failed' };
+        }
+    },
+
     async pushWorkoutLogsForRange(userId: string, startDate: string, endDate: string): Promise<void> {
         let unsyncedData = await AppStorage.getUnsyncedData('workout_logs');
         unsyncedData = unsyncedData.filter((row: any) => row.logDate >= startDate && row.logDate < endDate);
@@ -802,7 +976,8 @@ export const SyncService = {
             .select('*')
             .eq('user_id', userId)
             .gte('log_date', startDate)
-            .lt('log_date', endDate);
+            .lt('log_date', endDate)
+            .is('deleted_at', null);
 
         if (error) {
             console.error('[Sync] Failed to pull workout logs for range:', error);
@@ -833,14 +1008,16 @@ export const SyncService = {
         const remoteTableName = table === 'profile' ? 'profiles' : table;
 
         // 마지막 동기화 이후 변경된 데이터 조회
-        const query = supabase
+        let query = supabase
             .from(remoteTableName)
             .select('*')
             .eq('user_id', userId)
             .gt('updated_at', lastSyncTime); // updated_at은 bigint(milliseconds) 가정
 
         if (table === 'workout_logs') {
-            query.gte('log_date', getSyncCutoffDateString());
+            query = query.gte('log_date', getSyncCutoffDateString()).is('deleted_at', null);
+        } else if (table === 'programs') {
+            query = query.is('deleted_at', null);
         }
 
         const { data, error } = await query;

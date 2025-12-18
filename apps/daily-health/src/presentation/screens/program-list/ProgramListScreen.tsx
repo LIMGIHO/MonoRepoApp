@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 
 import { useAuthContext } from '../../../application/contexts/AuthContext';
@@ -23,6 +23,7 @@ import { SwipeableTabContainer } from '../../components/SwipeableTabContainer';
 import { AppStorage } from '../../../infrastructure/storage/appStorage';
 import { supabase } from '../../../infrastructure/supabase/supabase';
 import { SyncService } from '../../../infrastructure/sync/SyncService';
+import { usePremiumContext } from '../../../application/contexts/PremiumContext';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -61,27 +62,17 @@ export const ProgramListScreen: React.FC = () => {
   const { programs, removeProgram, createProgram } = useProgramContext();
   const { sessions, completeSession } = useWorkoutLogContext();
   const { user, signOut } = useAuthContext();
+  const { isActivePremium, loadingPremium } = usePremiumContext();
+  const insets = useSafeAreaInsets();
   const [logPickerVisible, setLogPickerVisible] = useState(false);
   const isGuest = __DEV__ ? false : user?.provider === 'guest';
   const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
 
-  // Premium status
-  const [isPremium, setIsPremium] = useState(false);
-  const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
-  const [loadingPremium, setLoadingPremium] = useState(true);
   const [programSyncPrompted, setProgramSyncPrompted] = useState(false);
   const [programSyncModal, setProgramSyncModal] = useState<{
     userId: string;
     message: string;
   } | null>(null);
-
-  // Load premium status
-  useEffect(() => {
-    setIsPremium(false);
-    setPremiumUntil(null);
-    setLoadingPremium(true);
-    loadPremiumStatus();
-  }, [user?.id]);
 
   useEffect(() => {
     setDisplayName(user?.name ?? null);
@@ -105,54 +96,7 @@ export const ProgramListScreen: React.FC = () => {
     };
   }, [user?.id]);
 
-  const loadPremiumStatus = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) {
-        setIsPremium(false);
-        setPremiumUntil(null);
-        setLoadingPremium(false);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('is_premium, premium_until, data')
-        .eq('user_id', session.user.id)
-        .single();
-
-      if (!error && data) {
-        const profileData = data as any;
-        const premiumFlag = profileData.is_premium || false;
-        setIsPremium(premiumFlag);
-        if (premiumFlag && profileData.premium_until) {
-          setPremiumUntil(new Date(profileData.premium_until));
-        } else {
-          setPremiumUntil(null);
-        }
-        const remoteNickname = profileData?.data?.nickname;
-        if (remoteNickname) {
-          setDisplayName(remoteNickname);
-        }
-      } else {
-        setIsPremium(false);
-        setPremiumUntil(null);
-        if (error) {
-          console.warn('프리미엄 상태를 불러오지 못했습니다.', error);
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load premium status:', e);
-      setIsPremium(false);
-      setPremiumUntil(null);
-    } finally {
-      setLoadingPremium(false);
-    }
-  };
-
-  const isActivePremium = useMemo(() => {
-    return isPremium || (premiumUntil && premiumUntil > new Date());
-  }, [isPremium, premiumUntil]);
+  const isActivePremiumMemo = useMemo(() => Boolean(isActivePremium), [isActivePremium]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -177,7 +121,7 @@ export const ProgramListScreen: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!isActivePremium || isGuest || programSyncPrompted) {
+    if (!isActivePremiumMemo || isGuest || programSyncPrompted) {
       return;
     }
     let active = true;
@@ -211,7 +155,7 @@ export const ProgramListScreen: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [isActivePremium, isGuest, programSyncPrompted, programs.length]);
+  }, [isActivePremiumMemo, isGuest, programSyncPrompted, programs.length]);
 
   const handleCreate = useCallback(() => {
     if (isGuest) {
@@ -405,6 +349,24 @@ export const ProgramListScreen: React.FC = () => {
         ? '분할 정보를 설정해주세요'
         : '새 운동을 만들어보세요';
 
+  const todayMetaLabel = useMemo(() => {
+    if (todayInProgressSession) return '오늘 진행';
+    if (todayCompletedSession) return '다음 예정';
+    return '오늘 예정';
+  }, [todayCompletedSession, todayInProgressSession]);
+
+  const todayMetaValue = useMemo(() => {
+    if (!todayInProgressSession) {
+      return nextDayDescriptor;
+    }
+    const program = programs.find((p) => p.id === todayInProgressSession.programId) ?? null;
+    const day = program?.days.find((d) => d.id === todayInProgressSession.dayId) ?? null;
+    if (day) {
+      return `${day.order + 1}일차 · ${day.title}`;
+    }
+    return nextDayDescriptor;
+  }, [nextDayDescriptor, programs, todayInProgressSession]);
+
   const handleOpenWorkoutLog = useCallback(
     (programId?: string, dayId?: string, options?: { autoStart?: boolean; date?: string }) => {
       setLogPickerVisible(false);
@@ -541,8 +503,8 @@ export const ProgramListScreen: React.FC = () => {
     <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
       <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
         {/* Premium Status Banner */}
-        {!loadingPremium && isActivePremium && (
-          <View style={styles.premiumBanner}>
+        {isActivePremiumMemo && (
+          <View style={[styles.premiumBanner, { paddingTop: Math.max(8, insets.top) }]}>
             <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
             <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
           </View>
@@ -553,7 +515,8 @@ export const ProgramListScreen: React.FC = () => {
           recentWorkoutName={recentWorkoutName}
           recentDayDescriptor={recentDayDescriptor}
           recentDateLabel={recentDateLabel}
-          nextDayDescriptor={nextDayDescriptor}
+          nextMetaLabel={todayMetaLabel}
+          nextDayDescriptor={todayMetaValue}
           onStart={handleOpenLogPicker}
         />
 

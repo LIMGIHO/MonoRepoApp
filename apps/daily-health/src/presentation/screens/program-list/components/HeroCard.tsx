@@ -6,6 +6,7 @@ interface HeroCardProps {
   recentWorkoutName: string;
   recentDayDescriptor: string;
   recentDateLabel: string;
+  nextMetaLabel?: string;
   nextDayDescriptor: string;
   onStart: () => void;
 }
@@ -15,6 +16,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({
   recentWorkoutName,
   recentDayDescriptor,
   recentDateLabel,
+  nextMetaLabel,
   nextDayDescriptor,
   onStart,
 }) => (
@@ -38,7 +40,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({
         <Text style={styles.recentMetaValue}>{recentDateLabel}</Text>
       </View>
       <View style={styles.recentMetaCard}>
-        <Text style={styles.recentMetaLabel}>오늘 예정</Text>
+        <Text style={styles.recentMetaLabel}>{nextMetaLabel ?? '오늘 예정'}</Text>
         <Text style={styles.recentMetaValue}>{nextDayDescriptor}</Text>
       </View>
     </View>

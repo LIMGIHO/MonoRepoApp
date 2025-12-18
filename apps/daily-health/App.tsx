@@ -32,6 +32,7 @@ import type {
 import { ProgramSharingProvider } from './src/application/contexts/ProgramSharingContext';
 import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
 import { ProgramEditorScreen } from '@/presentation/screens/ProgramEditorScreen';
+import { PremiumProvider } from './src/application/contexts/PremiumContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -224,16 +225,18 @@ export default function App(): React.ReactElement {
         <AuthProviderComponent>
           <ProfileProvider>
             <AccessibilityProvider>
-              <ProgramProvider>
-                <ProgramSharingProvider>
-                  <WorkoutLogProvider>
-                    <NavigationContainer theme={navigationTheme}>
-                      <StatusBar style="light" backgroundColor="#050607" translucent={false} />
-                      <RootNavigator />
-                    </NavigationContainer>
-                  </WorkoutLogProvider>
-                </ProgramSharingProvider>
-              </ProgramProvider>
+              <PremiumProvider>
+                <ProgramProvider>
+                  <ProgramSharingProvider>
+                    <WorkoutLogProvider>
+                      <NavigationContainer theme={navigationTheme}>
+                        <StatusBar style="light" backgroundColor="#050607" translucent={false} />
+                        <RootNavigator />
+                      </NavigationContainer>
+                    </WorkoutLogProvider>
+                  </ProgramSharingProvider>
+                </ProgramProvider>
+              </PremiumProvider>
             </AccessibilityProvider>
           </ProfileProvider>
         </AuthProviderComponent>

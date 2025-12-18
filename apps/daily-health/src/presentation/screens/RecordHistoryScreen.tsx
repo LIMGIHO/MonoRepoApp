@@ -9,11 +9,11 @@ import { useProgramContext } from '../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
 import type { AppTabParamList, RootStackParamList, HistoryStackParamList } from '../navigation/types';
-import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 import { SwipeableTabContainer } from '../components/SwipeableTabContainer';
-import { supabase } from '../../infrastructure/supabase/supabase';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { usePremiumContext } from '../../application/contexts/PremiumContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -26,14 +26,6 @@ const todayUtc = (): Date => {
 };
 
 const formatDateKey = (date: Date): string => date.toISOString().slice(0, 10);
-
-const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-
-const addDateKeyDays = (dateKey: string, amount: number): string => {
-  const date = new Date(`${dateKey}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + amount);
-  return formatDateKey(date);
-};
 
 const addDays = (date: Date, amount: number): Date => createUtcDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + amount);
 
@@ -114,12 +106,13 @@ type RecordsNavigation = CompositeNavigationProp<
 export const RecordHistoryScreen: React.FC = () => {
   const navigation = useNavigation<RecordsNavigation>();
   const { programs, reloadPrograms } = useProgramContext();
-  const { sessions, deleteSessionById, clearSessions, startSession, updateSession, reloadSessions } = useWorkoutLogContext();
+  const { sessions, deleteSessionById, reloadSessions, syncRevision } = useWorkoutLogContext();
+  const { isActivePremium } = usePremiumContext();
+  const insets = useSafeAreaInsets();
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [calendarMode, setCalendarMode] = useState<CalendarViewMode>('month');
   const [focusedMonth, setFocusedMonth] = useState<Date>(() => startOfMonth(todayUtc()));
   const [selectedDate, setSelectedDate] = useState<Date>(() => todayUtc());
-  const [isImportingHistory, setIsImportingHistory] = useState(false);
   const [monthSyncing, setMonthSyncing] = useState(false);
   const [monthSyncRemaining, setMonthSyncRemaining] = useState<number | null>(null);
   const [monthSyncProgress, setMonthSyncProgress] = useState<number>(0);
@@ -127,16 +120,6 @@ export const RecordHistoryScreen: React.FC = () => {
   const [monthSyncAllowed, setMonthSyncAllowed] = useState<boolean>(true);
   const [syncedSessionIds, setSyncedSessionIds] = useState<Set<string>>(() => new Set());
   const [syncedDates, setSyncedDates] = useState<Set<string>>(() => new Set());
-
-  // Premium status
-  const [isPremium, setIsPremium] = useState(false);
-  const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
-  const [loadingPremium, setLoadingPremium] = useState(true);
-
-  // Load premium status
-  useEffect(() => {
-    loadPremiumStatus();
-  }, []);
 
   useEffect(() => {
     SyncService.getMonthSyncStatus()
@@ -147,37 +130,7 @@ export const RecordHistoryScreen: React.FC = () => {
       .catch(() => null);
   }, []);
 
-  const loadPremiumStatus = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) {
-        setLoadingPremium(false);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('is_premium, premium_until')
-        .eq('user_id', session.user.id)
-        .single();
-
-      if (!error && data) {
-        const profileData = data as any;
-        setIsPremium(profileData.is_premium || false);
-        if (profileData.premium_until) {
-          setPremiumUntil(new Date(profileData.premium_until));
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load premium status:', e);
-    } finally {
-      setLoadingPremium(false);
-    }
-  };
-
-  const isActivePremium = useMemo(() => {
-    return isPremium || (premiumUntil && premiumUntil > new Date());
-  }, [isPremium, premiumUntil]);
+  const isActivePremiumMemo = useMemo(() => Boolean(isActivePremium), [isActivePremium]);
 
   const focusedMonthLabel = useMemo(() => {
     const y = focusedMonth.getUTCFullYear();
@@ -242,55 +195,6 @@ export const RecordHistoryScreen: React.FC = () => {
     // console.log('[Debug] All Sessions:', JSON.stringify(sessions, null, 2));
   }, [sessions]);
 
-  const handleCleanupDuplicates = useCallback(() => {
-    const groups: Record<string, WorkoutSessionLog[]> = {};
-    sessions.forEach(s => {
-      if (!groups[s.date]) groups[s.date] = [];
-      groups[s.date].push(s);
-    });
-
-    let toDelete: string[] = [];
-    Object.entries(groups).forEach(([date, group]) => {
-      if (group.length > 1) {
-        // Sort by status (completed=2 > aborted=1 > in-progress=0) then startedAt
-        const statusScore = (s: WorkoutSessionLog) =>
-          s.status === 'completed' ? 2 : s.status === 'aborted' ? 1 : 0;
-
-        group.sort((a, b) => {
-          const scoreA = statusScore(a);
-          const scoreB = statusScore(b);
-          if (scoreA !== scoreB) return scoreB - scoreA;
-          return (b.startedAt ?? 0) - (a.startedAt ?? 0);
-        });
-
-        // Keep the first one (best), delete the rest
-        const losers = group.slice(1);
-        losers.forEach(l => toDelete.push(l.id));
-      }
-    });
-
-    if (toDelete.length === 0) {
-      Alert.alert('정리할 중복 기록이 없습니다.');
-      return;
-    }
-
-    Alert.alert(
-      '중복 기록 정리',
-      `총 ${toDelete.length}건의 중복(진행 중 등) 기록을 삭제할까요?`,
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '삭제',
-          style: 'destructive',
-          onPress: () => {
-            toDelete.forEach(id => deleteSessionById(id));
-            Alert.alert('정리 완료');
-          }
-        }
-      ]
-    );
-  }, [sessions, deleteSessionById]);
-
   const sessionsByDate = useMemo(() => {
     const map: Record<string, WorkoutSessionLog[]> = {};
     sessions.forEach((session) => {
@@ -313,7 +217,7 @@ export const RecordHistoryScreen: React.FC = () => {
         flags.forEach((row) => {
           if (row.isSynced) {
             idSet.add(row.id);
-            dateSet.add(row.logDate);
+            dateSet.add(row.logDate.slice(0, 10));
           }
         });
         setSyncedSessionIds(idSet);
@@ -325,7 +229,7 @@ export const RecordHistoryScreen: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [sessions.length, monthSyncing, monthSyncProgress]);
+  }, [sessions.length, monthSyncing, monthSyncProgress, syncRevision]);
 
   const monthMatrix = useMemo(() => buildMonthMatrix(focusedMonth), [focusedMonth]);
   const weekStart = useMemo(() => startOfWeek(selectedDate), [selectedDate]);
@@ -351,6 +255,7 @@ export const RecordHistoryScreen: React.FC = () => {
   // }, [selectedDateKey, selectedSessions]);
 
   const today = todayUtc();
+  const todayKey = formatDateKey(today);
   const handleDeleteSession = useCallback(
     (session: WorkoutSessionLog) => {
       Alert.alert('기록 삭제', `${session.date} · ${session.dayTitle} 기록을 삭제할까요?`, [
@@ -364,82 +269,6 @@ export const RecordHistoryScreen: React.FC = () => {
     },
     [deleteSessionById]
   );
-
-  const handleClearAllSessions = useCallback(() => {
-    Alert.alert('전체 기록 삭제', '앱에 저장된 모든 운동 기록이 사라집니다. 계속할까요?', [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: () => {
-          clearSessions();
-        },
-      },
-    ]);
-  }, [clearSessions]);
-
-  const handleImportJsonHistory = useCallback(async () => {
-    setIsImportingHistory(true);
-    try {
-      const jsonModule = require('../../../backups/giho-3split-history.json');
-      const payload = Array.isArray(jsonModule) ? jsonModule : jsonModule?.default ?? jsonModule;
-      const jsonText = JSON.stringify(payload);
-      const result = await importGihoWorkoutLogsFromJson({
-        jsonText,
-        programs,
-        startSession,
-        updateSession,
-      });
-
-      let message = `총 ${result.imported}건의 기록을 불러왔어요.`;
-      if (result.skipped > 0) {
-        message += `\n${result.skipped}건은 건너뛰었습니다.`;
-      }
-
-      if (result.imported > 0) {
-        try {
-          const dates = Array.isArray(payload)
-            ? payload
-                .map((item) => (item && typeof item === 'object' ? (item as any).date : null))
-                .filter((value): value is string => typeof value === 'string' && DATE_KEY_REGEX.test(value))
-            : [];
-
-          const minDate = dates.length > 0 ? [...dates].sort()[0] : null;
-          const maxDate = dates.length > 0 ? [...dates].sort().at(-1) ?? null : null;
-
-          const { data: { session } } = await supabase.auth.getSession();
-          const userId = session?.user?.id ?? null;
-
-          if (!userId) {
-            message += '\n\n(로그인되어 있지 않아 클라우드 업로드는 건너뛰었습니다.)';
-          } else {
-            const premium = await SyncService.checkPremiumStatus(userId);
-            if (!premium) {
-              message += '\n\n(프리미엄이 아니라 클라우드 업로드는 건너뛰었습니다.)';
-            } else if (minDate && maxDate) {
-              const endExclusive = addDateKeyDays(maxDate, 1);
-              await SyncService.syncWorkoutLogsForRange(userId, minDate, endExclusive);
-              message += '\n\n클라우드 업로드까지 완료했어요.';
-            } else {
-              // date 범위를 계산하지 못했을 때는 기본 동기화(최근 30일 제한이 있을 수 있음)
-              await SyncService.syncTable('workout_logs', userId);
-              message += '\n\n클라우드 업로드를 시도했어요.';
-            }
-          }
-        } catch (syncError) {
-          console.warn('[RecordHistory] JSON import sync failed', syncError);
-          message += '\n\n(클라우드 업로드에 실패했어요. 나중에 수동 동기화를 시도해주세요.)';
-        }
-      }
-
-      Alert.alert('불러오기 완료', message);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '알 수 없는 오류가 발생했어요.';
-      Alert.alert('불러오기 실패', message);
-    } finally {
-      setIsImportingHistory(false);
-    }
-  }, [programs, startSession, updateSession]);
 
   useEffect(() => {
     if (calendarMode === 'month') {
@@ -531,8 +360,8 @@ export const RecordHistoryScreen: React.FC = () => {
     <SwipeableTabContainer currentTab="Calendar" navigation={tabNavigation}>
       <SafeAreaView style={styles.container}>
         {/* Premium Status Banner */}
-        {!loadingPremium && isActivePremium && (
-          <View style={styles.premiumBanner}>
+        {isActivePremiumMemo && (
+          <View style={[styles.premiumBanner, { paddingTop: Math.max(8, insets.top) }]}>
             <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
             <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
           </View>
@@ -575,13 +404,22 @@ export const RecordHistoryScreen: React.FC = () => {
               <Pressable
                 style={[
                   styles.syncBarButton,
-                  (monthSyncing || !monthSyncAllowed || (monthSyncRemaining !== null && monthSyncRemaining <= 0)) && styles.syncBarButtonDisabled,
+                  (monthSyncing ||
+                    !isActivePremiumMemo ||
+                    !monthSyncAllowed ||
+                    (monthSyncRemaining !== null && monthSyncRemaining <= 0)) &&
+                    styles.syncBarButtonDisabled,
                 ]}
                 onPress={handleMonthSync}
-                disabled={monthSyncing || !monthSyncAllowed || (monthSyncRemaining !== null && monthSyncRemaining <= 0)}
+                disabled={
+                  monthSyncing ||
+                  !isActivePremiumMemo ||
+                  !monthSyncAllowed ||
+                  (monthSyncRemaining !== null && monthSyncRemaining <= 0)
+                }
               >
                 <Text style={styles.syncBarButtonText}>
-                  {monthSyncing ? '동기화 중...' : '이 달 동기화'}
+                  {!isActivePremiumMemo ? '프리미엄 전용' : monthSyncing ? '동기화 중...' : '이 달 동기화'}
                 </Text>
               </Pressable>
             </View>
@@ -600,23 +438,6 @@ export const RecordHistoryScreen: React.FC = () => {
         ) : null}
         {viewMode === 'list' ? (
           <>
-            <View style={styles.devActions}>
-              <Pressable style={[styles.devButton, styles.devButtonDanger]} onPress={handleClearAllSessions}>
-                <Text style={styles.devButtonText}>전체 삭제</Text>
-              </Pressable>
-              <Pressable style={[styles.devButton, styles.devButtonPrimary]} onPress={handleCleanupDuplicates}>
-                <Text style={styles.devButtonText}>중복 정리</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.devButton, styles.devButtonPrimary, isImportingHistory && styles.devButtonDisabled]}
-                onPress={handleImportJsonHistory}
-                disabled={isImportingHistory}
-              >
-                <Text style={styles.devButtonText}>
-                  {isImportingHistory ? '로딩 중...' : 'JSON 불러오기'}
-                </Text>
-              </Pressable>
-            </View>
             <FlatList
               contentContainerStyle={sortedSessions.length === 0 ? styles.emptyPadding : styles.listContent}
               data={sortedSessions}
@@ -633,7 +454,7 @@ export const RecordHistoryScreen: React.FC = () => {
             />
           </>
         ) : (
-          <ScrollView style={styles.calendarScroll} contentContainerStyle={styles.calendarScrollContent}>
+          <>
             <View style={styles.calendarContainer}>
               <View style={styles.calendarHeader}>
                 <Pressable
@@ -706,25 +527,38 @@ export const RecordHistoryScreen: React.FC = () => {
             <View style={styles.selectionSummary}>
               <Text style={styles.selectionTitle}>선택 날짜: {selectedDateKey}</Text>
               {selectedSessions.length > 0 ? (
-                selectedSessions.map((session) => (
-                  <Pressable key={session.id} style={styles.selectionCard} onPress={() => handleOpenSession(session)}>
-                    <Text style={styles.selectionProgram}>{session.programName}</Text>
-                    <Text style={styles.selectionDay}>{session.dayTitle}</Text>
-                    <Text
-                      style={[
-                        styles.selectionStatus,
-                        session.status === 'completed' ? styles.selectionStatusCompleted : styles.selectionStatusInProgress,
-                      ]}
-                    >
-                      {session.status === 'completed' ? '완료' : '진행 중'}
-                    </Text>
-                  </Pressable>
-                ))
+                <ScrollView style={styles.selectionList} contentContainerStyle={styles.selectionListContent} showsVerticalScrollIndicator={false}>
+                  {selectedSessions.map((session) => (
+                    <Pressable key={session.id} style={styles.selectionCard} onPress={() => handleOpenSession(session)}>
+                      <Text style={styles.selectionProgram}>{session.programName}</Text>
+                      <Text style={styles.selectionDay}>{session.dayTitle}</Text>
+                      <Text
+                        style={[
+                          styles.selectionStatus,
+                          session.status === 'completed' ? styles.selectionStatusCompleted : styles.selectionStatusInProgress,
+                        ]}
+                      >
+                        {session.status === 'completed' ? '완료' : '진행 중'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
               ) : (
-                <Text style={styles.selectionEmpty}>해당 날짜에는 기록이 없어요.</Text>
+                <Pressable
+                  style={styles.selectionEmptyButton}
+                  onPress={() => {
+                    tabNavigation?.navigate('Workout', {
+                      screen: 'WorkoutLog',
+                      params: { date: todayKey },
+                    });
+                  }}
+                >
+                  <Text style={styles.selectionEmpty}>해당 날짜에는 기록이 없어요.</Text>
+                  <Text style={styles.selectionEmptyHint}>눌러서 오늘 운동 기록으로 이동</Text>
+                </Pressable>
               )}
             </View>
-          </ScrollView>
+          </>
         )}
       </SafeAreaView>
     </SwipeableTabContainer>
@@ -760,38 +594,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  devActions: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  devButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    backgroundColor: '#0F172A',
-  },
-  devButtonPrimary: {
-    borderColor: '#3B82F6',
-    backgroundColor: '#2563EB55',
-  },
-  devButtonDanger: {
-    borderColor: '#DC2626',
-    backgroundColor: '#DC262633',
-  },
-  devButtonDisabled: {
-    opacity: 0.6,
-  },
-  devButtonText: {
-    color: '#F9FAFB',
-    fontSize: 14,
-    fontWeight: '600',
-  },
   toggleButton: {
     flex: 1,
     paddingVertical: 10,
@@ -822,7 +624,7 @@ const styles = StyleSheet.create({
     borderColor: '#1F2937',
     backgroundColor: '#0B1424',
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
   },
@@ -1005,26 +807,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
   },
-  calendarScroll: {
-    flex: 1,
-  },
-  calendarScrollContent: {
-    paddingBottom: 20,
-  },
   calendarContainer: {
+    flexShrink: 0,
     paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingBottom: 8,
   },
   calendarHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   calendarNavButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#0F172A',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1033,7 +830,7 @@ const styles = StyleSheet.create({
   },
   calendarNavText: {
     color: '#F9FAFB',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
   },
   calendarTitleWrapper: {
@@ -1042,13 +839,13 @@ const styles = StyleSheet.create({
   },
   calendarTitle: {
     color: '#F9FAFB',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     textAlign: 'center',
   },
   monthlyCountText: {
     color: '#3B82F6',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     marginTop: 2,
     textAlign: 'center',
@@ -1057,11 +854,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 8,
+    marginTop: 6,
   },
   calendarModeButton: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: '#0F172A',
     borderWidth: 1,
@@ -1073,7 +870,7 @@ const styles = StyleSheet.create({
   },
   calendarModeLabel: {
     color: '#9CA3AF',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500',
   },
   calendarModeLabelActive: {
@@ -1083,25 +880,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 8,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   weekdayLabel: {
     width: `${100 / 7}%`,
     textAlign: 'center',
     color: '#9CA3AF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
   },
   weekRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 3,
   },
   dayCell: {
     width: `${100 / 7}%`,
-    aspectRatio: 1,
-    borderRadius: 12,
-    padding: 4,
+    height: 44,
+    borderRadius: 10,
+    padding: 2,
     justifyContent: 'space-between',
     alignItems: 'center',
     position: 'relative',
@@ -1118,7 +915,7 @@ const styles = StyleSheet.create({
   },
   dayLabel: {
     color: '#F9FAFB',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
   },
   dayLabelSelected: {
@@ -1136,12 +933,12 @@ const styles = StyleSheet.create({
   dayDotRow: {
     flexDirection: 'row',
     gap: 4,
-    marginTop: 6,
+    marginTop: 4,
   },
   dayDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   dayDotCompleted: {
     backgroundColor: '#34D399',
@@ -1153,17 +950,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#9CA3AF',
   },
   daySyncedUnderline: {
-    marginTop: 4,
+    marginTop: 3,
     height: 2,
-    width: 16,
+    width: 14,
     borderRadius: 999,
     backgroundColor: '#60A5FA',
   },
   selectionSummary: {
+    flex: 1,
     paddingHorizontal: 16,
     paddingBottom: 16,
     gap: 8,
-    marginTop: 8,
+    marginTop: 6,
+  },
+  selectionList: {
+    flex: 1,
+  },
+  selectionListContent: {
+    gap: 8,
+    paddingBottom: 6,
   },
   selectionTitle: {
     color: '#F9FAFB',
@@ -1201,5 +1006,19 @@ const styles = StyleSheet.create({
   selectionEmpty: {
     color: '#9CA3AF',
     fontSize: 13,
+  },
+  selectionEmptyButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    backgroundColor: '#0F172A',
+    gap: 4,
+  },
+  selectionEmptyHint: {
+    color: '#60A5FA',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

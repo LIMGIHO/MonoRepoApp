@@ -36,6 +36,7 @@ type WorkoutLogContextValue = {
   clearSessions: () => void;
   deleteSessionById: (sessionId: string) => void;
   reloadSessions: () => Promise<void>;
+  syncRevision: number;
 };
 
 const WorkoutLogContext = createContext<WorkoutLogContextValue | undefined>(undefined);
@@ -176,6 +177,7 @@ const computeStats = (session: WorkoutSessionLog): WorkoutSessionStats => {
 
 const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
   ...session,
+  date: typeof session.date === 'string' ? session.date.slice(0, 10) : session.date,
   exerciseLogs: session.exerciseLogs.map((exercise) => ({
     ...exercise,
     restSeconds:
@@ -238,6 +240,7 @@ const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[]
 
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<WorkoutSessionLog[]>([]);
+  const [syncRevision, setSyncRevision] = useState(0);
 
   const reloadSessions = useCallback(async () => {
     await AppStorage.init();
@@ -382,9 +385,11 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 : baseTargets[idx];
               return value ?? baseTargets[idx];
             });
+            if (autoProgressionEnabled && progression.repsDelta > 0) {
+              return reused.map((value) => value + progression.repsDelta);
+            }
             return reused;
           }
-          // 이전 기록이 없을 때만 자동 증량 적용
           if (autoProgressionEnabled && progression.repsDelta > 0) {
             return baseTargets.map((value) => value + progression.repsDelta);
           }
@@ -589,6 +594,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!isPremium) return;
 
       await SyncService.syncTable('workout_logs', userId);
+      setSyncRevision((current) => current + 1);
     } catch (error) {
       console.error('[WorkoutLog] Failed to sync workout logs:', error);
     }
@@ -645,8 +651,20 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       clearSessions,
       deleteSessionById,
       reloadSessions,
+      syncRevision,
     }),
-    [abortSession, clearSessions, completeSession, deleteSessionById, getSessionFor, reloadSessions, sessions, startSession, updateSession]
+    [
+      abortSession,
+      clearSessions,
+      completeSession,
+      deleteSessionById,
+      getSessionFor,
+      reloadSessions,
+      sessions,
+      startSession,
+      syncRevision,
+      updateSession,
+    ]
   );
 
   return <WorkoutLogContext.Provider value={value}>{children}</WorkoutLogContext.Provider>;

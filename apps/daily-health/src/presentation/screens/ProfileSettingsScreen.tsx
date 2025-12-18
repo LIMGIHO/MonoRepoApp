@@ -3,9 +3,24 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Activi
 
 import { useProfileContext } from '../../application/contexts/ProfileContext';
 import { useAuthContext } from '../../application/contexts/AuthContext';
+import { usePremiumContext } from '../../application/contexts/PremiumContext';
 import { supabase } from '../../infrastructure/supabase/supabase';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
+import { useProgramContext } from '../../application/contexts/ProgramContext';
+import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
+import giho3SplitHistory from '../../../backups/giho-3split-history.json';
+
+const ADMIN_HISTORY_UPLOAD_EMAIL = 'lasid84@gmail.com';
+
+const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const addDateKeyDays = (dateKey: string, amount: number): string => {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return date.toISOString().slice(0, 10);
+};
 
 // Placeholder payment processor: replace with real billing SDK later.
 const processMockSubscriptionPayment = async (): Promise<{ success: boolean }> => {
@@ -37,17 +52,24 @@ const normalizeUserIdToUuid = (userId: string): string => {
 export const ProfileSettingsScreen: React.FC = () => {
   const { profile, updateProfile, resetProfile } = useProfileContext();
   const { user, signIn } = useAuthContext();
+  const { isActivePremium, isPremiumFlag, premiumUntil, loadingPremium, refreshPremium } = usePremiumContext();
+  const { reloadSessions, startSession, updateSession } = useWorkoutLogContext();
+  const { programs } = useProgramContext();
   const [height, setHeight] = useState(formatNumber(profile.heightCm));
   const [weight, setWeight] = useState(formatNumber(profile.weightKg));
   const [bodyFat, setBodyFat] = useState(formatNumber(profile.bodyFatPercent));
 
   // Premium & Nickname state
   const [nickname, setNickname] = useState('');
-  const [isPremium, setIsPremium] = useState(false);
-  const [premiumUntil, setPremiumUntil] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [remoteProfileData, setRemoteProfileData] = useState<Record<string, unknown> | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadStatus, setDownloadStatus] = useState('');
+  const [gihoUploadDone, setGihoUploadDone] = useState(false);
+  const [gihoUploading, setGihoUploading] = useState(false);
+  const [gihoUploadStatus, setGihoUploadStatus] = useState('');
 
   // Load user profile from Supabase
   useEffect(() => {
@@ -56,6 +78,9 @@ export const ProfileSettingsScreen: React.FC = () => {
     } else {
       setLoading(false);
     }
+    AppStorage.getPreference('giho_3split_history_uploaded')
+      .then((value) => setGihoUploadDone(value === 'true'))
+      .catch(() => null);
     // 로컬에 저장된 닉네임을 초기에 불러와서 UI에 반영
     AppStorage.getPreference('nickname').then((saved) => {
       if (saved) {
@@ -68,8 +93,6 @@ export const ProfileSettingsScreen: React.FC = () => {
   const loadUserProfile = async () => {
     // 기본값 초기화 후 로컬 스토리지 기반으로 설정 (로그인 시 저장된 값 사용)
     setRemoteProfileData({});
-    setIsPremium(false);
-    setPremiumUntil(null);
 
     if (!user) {
       setLoading(false);
@@ -77,24 +100,12 @@ export const ProfileSettingsScreen: React.FC = () => {
     }
 
     try {
-      const [storedNickname, storedIsPremium, storedPremiumUntil] = await Promise.all([
+      const [storedNickname] = await Promise.all([
         AppStorage.getPreference('nickname'),
-        AppStorage.getPreference('is_premium'),
-        AppStorage.getPreference('premium_until'),
       ]);
 
       if (storedNickname) {
         setNickname(storedNickname);
-      }
-
-      const premiumFlag = storedIsPremium === 'true';
-      setIsPremium(premiumFlag);
-
-      if (storedPremiumUntil) {
-        const parsed = new Date(storedPremiumUntil);
-        if (!Number.isNaN(parsed.getTime())) {
-          setPremiumUntil(parsed);
-        }
       }
     } catch (e) {
       console.error('Error loading profile:', e);
@@ -119,7 +130,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     };
     updateProfile(nextProfile);
     // 프리미엄이면 Supabase에 바디 지표도 반영
-    if (isPremium) {
+    if (isActivePremium) {
       (async () => {
         try {
           const { data: { user: supaUser } } = await supabase.auth.getUser();
@@ -156,7 +167,7 @@ export const ProfileSettingsScreen: React.FC = () => {
       })();
     }
     Alert.alert('프로필 저장', '신체 지표 정보를 업데이트했어요.');
-  }, [bodyFat, height, isPremium, nickname, parseValue, remoteProfileData, updateProfile, weight]);
+  }, [bodyFat, height, isActivePremium, nickname, parseValue, remoteProfileData, updateProfile, weight]);
 
   const handleSaveNickname = useCallback(async () => {
     if (!nickname.trim()) {
@@ -178,7 +189,7 @@ export const ProfileSettingsScreen: React.FC = () => {
       signIn({ ...user, name: normalizedNickname });
 
       // 프리미엄일 때만 Supabase 프로필도 업데이트 (닉네임만)
-      if (isPremium) {
+      if (isActivePremium) {
         try {
           const { data: { user: supaUser } } = await supabase.auth.getUser();
           if (supaUser?.id) {
@@ -208,7 +219,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [isPremium, nickname, signIn, user, remoteProfileData]);
+  }, [isActivePremium, nickname, signIn, user, remoteProfileData]);
 
   const handleSubscribePremium = useCallback(async () => {
     Alert.alert(
@@ -294,11 +305,10 @@ export const ProfileSettingsScreen: React.FC = () => {
                   throw error;
                 }
                 console.log('[Profile] premium upsert success');
-                setPremiumUntil(premiumUntilDate);
-                setIsPremium(false); // 월 구독
                 // Clear cache to force re-check
                 SyncService._isPremium = null;
                 SyncService._lastCheck = 0;
+                await refreshPremium();
                 Alert.alert('구독 완료', '프리미엄 구독이 활성화되었습니다!');
               } catch (syncError) {
                 console.warn('Supabase 구독 동기화 실패:', syncError);
@@ -317,7 +327,110 @@ export const ProfileSettingsScreen: React.FC = () => {
         },
       ]
     );
-  }, [nickname, user]);
+  }, [nickname, refreshPremium, user]);
+
+  const handleDownloadAllWorkoutLogs = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id ?? null;
+      if (!userId) {
+        Alert.alert('로그인이 필요합니다.');
+        return;
+      }
+      if (!isActivePremium) {
+        Alert.alert('프리미엄 전용', '프리미엄 구독자만 전체 내려받기를 사용할 수 있습니다.');
+        return;
+      }
+      setDownloadingAll(true);
+      setDownloadProgress(0);
+      setDownloadStatus('준비 중');
+      const result = await SyncService.downloadAllWorkoutLogs(userId, (value, label) => {
+        setDownloadProgress(value);
+        if (label) setDownloadStatus(label);
+      });
+      if (!result.ok) {
+        if (result.reason === 'limit') {
+          Alert.alert('내려받기 제한', '전체 내려받기는 하루 1회만 가능합니다.');
+        } else {
+          Alert.alert('내려받기 실패', '다시 시도해주세요.');
+        }
+        return;
+      }
+      await reloadSessions();
+      Alert.alert('내려받기 완료', `클라우드 운동 기록 ${result.total ?? 0}개를 내려받았어요.`);
+    } catch (error) {
+      console.warn('[Profile] Full download failed', error);
+      Alert.alert('내려받기 실패', '다시 시도해주세요.');
+    } finally {
+      setDownloadingAll(false);
+      setTimeout(() => {
+        setDownloadProgress(0);
+        setDownloadStatus('');
+      }, 800);
+    }
+  }, [isActivePremium, reloadSessions]);
+
+  const handleAdminUploadGihoHistory = useCallback(async () => {
+    if (!user?.email || user.email.toLowerCase() !== ADMIN_HISTORY_UPLOAD_EMAIL) {
+      return;
+    }
+    if (gihoUploadDone || gihoUploading) {
+      return;
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id ?? null;
+      if (!userId) {
+        Alert.alert('로그인이 필요합니다.');
+        return;
+      }
+
+      const ok = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          '1회성 업로드',
+          'giho-3split-history.json 기록을 클라우드 운동기록(workout_logs)에 업로드할까요?\n\n(계정 제한 + 1회성)',
+          [
+            { text: '취소', style: 'cancel', onPress: () => resolve(false) },
+            { text: '업로드', style: 'destructive', onPress: () => resolve(true) },
+          ]
+        );
+      });
+      if (!ok) return;
+
+      setGihoUploading(true);
+      setGihoUploadStatus('로컬로 기록 생성 중...');
+      const jsonText = JSON.stringify(giho3SplitHistory);
+      const report = await importGihoWorkoutLogsFromJson({
+        jsonText,
+        programs,
+        startSession,
+        updateSession,
+      } as any);
+
+      const dates = (giho3SplitHistory as any[])
+        .map((item) => (item && typeof item === 'object' ? (item as any).date : null))
+        .filter((value): value is string => typeof value === 'string' && DATE_KEY_REGEX.test(value))
+        .sort();
+      const minDate = dates[0] ?? null;
+      const maxDate = dates.length ? dates[dates.length - 1] : null;
+
+      if (minDate && maxDate) {
+        setGihoUploadStatus('클라우드 업로드 중...');
+        await SyncService.syncWorkoutLogsForRange(userId, minDate, addDateKeyDays(maxDate, 1));
+      }
+
+      await AppStorage.setPreference('giho_3split_history_uploaded', 'true');
+      setGihoUploadDone(true);
+      await reloadSessions();
+      Alert.alert('업로드 완료', `imported=${report.imported}, skipped=${report.skipped}`);
+    } catch (error) {
+      console.warn('[Profile] Admin history upload failed', error);
+      Alert.alert('업로드 실패', error instanceof Error ? error.message : '알 수 없는 오류');
+    } finally {
+      setGihoUploading(false);
+      setGihoUploadStatus('');
+    }
+  }, [gihoUploadDone, gihoUploading, programs, reloadSessions, startSession, updateSession, user?.email]);
 
   const handleReset = useCallback(() => {
     Alert.alert('프로필 초기화', '기록된 신체 지표를 초기화할까요?', [
@@ -338,16 +451,14 @@ export const ProfileSettingsScreen: React.FC = () => {
   const updatedAtText = useMemo(() => new Date(profile.updatedAt).toLocaleDateString(), [profile.updatedAt]);
 
   const premiumStatusText = useMemo(() => {
-    if (isPremium) return '평생 프리미엄';
-    if (premiumUntil && premiumUntil > new Date()) {
-      return `프리미엄 (${premiumUntil.toLocaleDateString()}까지)`;
+    if (!isActivePremium) {
+      return '무료 플랜';
     }
-    return '무료 플랜';
-  }, [isPremium, premiumUntil]);
-
-  const isActivePremium = useMemo(() => {
-    return isPremium || (premiumUntil && premiumUntil > new Date());
-  }, [isPremium, premiumUntil]);
+    if (!premiumUntil) {
+      return '평생 프리미엄';
+    }
+    return `프리미엄 (${premiumUntil.toLocaleDateString()}까지)`;
+  }, [isActivePremium, premiumUntil]);
 
 
   const renderInput = (
@@ -374,7 +485,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     </View>
   );
 
-  if (loading) {
+  if (loading || loadingPremium) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#27AE60" />
@@ -395,6 +506,54 @@ export const ProfileSettingsScreen: React.FC = () => {
           </View>}
         </View>
         <Text style={styles.headerHelper}>{premiumStatusText}</Text>
+        <View style={styles.premiumBenefits}>
+          <Text style={styles.premiumBenefitsTitle}>프리미엄 혜택</Text>
+          <Text style={styles.premiumBenefitItem}>- 운동 기록 클라우드 백업/복구</Text>
+          <Text style={styles.premiumBenefitItem}>- 캘린더: 선택한 월 동기화(하루 1회)</Text>
+          <Text style={styles.premiumBenefitItem}>- 캘린더: 전체 운동 기록 내려받기(하루 1회)</Text>
+          <Text style={styles.premiumBenefitsNote}>※ 일부 기능은 과도한 트래픽 방지를 위해 일일 횟수 제한이 있어요.</Text>
+        </View>
+        {isActivePremium ? (
+          <View style={styles.premiumDownloadSection}>
+            <Pressable
+              style={[styles.primaryButton, styles.downloadButton, downloadingAll && styles.disabledButton]}
+              onPress={handleDownloadAllWorkoutLogs}
+              disabled={downloadingAll}
+            >
+              {downloadingAll ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>전체 운동 기록 내려받기</Text>
+              )}
+            </Pressable>
+            {downloadingAll || downloadProgress > 0 ? (
+              <Text style={styles.downloadHint}>
+                {downloadStatus || '내려받는 중...'} ({Math.round(downloadProgress * 100)}%)
+              </Text>
+            ) : (
+              <Text style={styles.downloadHint}>하루 1회만 가능해요.</Text>
+            )}
+          </View>
+        ) : null}
+
+        {user?.email?.toLowerCase() === ADMIN_HISTORY_UPLOAD_EMAIL && !gihoUploadDone ? (
+          <View style={styles.premiumDownloadSection}>
+            <Pressable
+              style={[styles.primaryButton, styles.adminButton, gihoUploading && styles.disabledButton]}
+              onPress={handleAdminUploadGihoHistory}
+              disabled={gihoUploading}
+            >
+              {gihoUploading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>[관리자] 3분할 기록 1회 업로드</Text>
+              )}
+            </Pressable>
+            <Text style={styles.downloadHint}>
+              {gihoUploadStatus || 'lasid84@gmail.com 계정에만 보이는 1회성 버튼입니다.'}
+            </Text>
+          </View>
+        ) : null}
         {!isActivePremium && (
           <Pressable
             style={[styles.primaryButton, styles.premiumButton, saving && styles.disabledButton]}
@@ -484,6 +643,43 @@ const styles = StyleSheet.create({
     color: '#000000',
     fontSize: 10,
     fontWeight: '700',
+  },
+  premiumBenefits: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1F2B40',
+    backgroundColor: '#0C1424',
+    gap: 6,
+  },
+  premiumBenefitsTitle: {
+    color: '#93C5FD',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  premiumBenefitItem: {
+    color: '#E5E7EB',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  premiumBenefitsNote: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  premiumDownloadSection: {
+    gap: 8,
+  },
+  downloadButton: {
+    backgroundColor: '#2563EB',
+  },
+  adminButton: {
+    backgroundColor: '#7C3AED',
+  },
+  downloadHint: {
+    color: '#93C5FD',
+    fontSize: 12,
+    fontWeight: '600',
   },
   premiumButton: {
     marginTop: 8,

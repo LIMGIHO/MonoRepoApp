@@ -15,6 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useGoogleOAuth } from '@packages/lib/auth';
 import { firebase } from '@packages/lib';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FontAwesome5 } from '@expo/vector-icons';
 import { supabase } from '../../infrastructure/supabase/supabase';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
@@ -37,7 +38,7 @@ export const LoginScreen: React.FC = () => {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
   const [uiLocked, setUiLocked] = useState(false);
-  const [pendingProgramSync, setPendingProgramSync] = useState<string | null>(null);
+  // 프로그램 동기화(차이 비교/반영)는 홈의 ProgramListScreen에서 단일 모달로 처리합니다.
 
   // Android 에뮬레이터에서 첫 로그인 실패 방지
   useEffect(() => {
@@ -106,6 +107,23 @@ export const LoginScreen: React.FC = () => {
     return msg;
   }, [error]);
 
+  const parsePremiumUntil = useCallback((value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+      const asNumber = Number(trimmed);
+      return Number.isFinite(asNumber) && asNumber > 0 ? asNumber : null;
+    }
+    const parsed = new Date(trimmed).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -155,46 +173,7 @@ export const LoginScreen: React.FC = () => {
     }
   }, [generalError, googleErrorMessage, resetError]);
 
-  const confirmProgramSync = useCallback(async (userId: string) => {
-    try {
-      const diff = await SyncService.getProgramDifferences(userId);
-      if (!diff.hasDiff) {
-        return;
-      }
-      const summary =
-        diff.popupMessage ??
-        diff.summary ??
-        '클라우드 프로그램과 로컬 프로그램이 서로 다릅니다. 클라우드 내용을 로컬에 반영할까요?';
-      const shouldApply = await new Promise<boolean>((resolve) => {
-        Alert.alert(
-          '클라우드 프로그램 동기화',
-          `${summary}\n\n클라우드 내용을 로컬에 적용하시겠어요?`,
-          [
-            { text: '로컬 유지', style: 'cancel', onPress: () => resolve(false) },
-            { text: '반영하기', onPress: () => resolve(true) },
-          ],
-          { cancelable: false }
-        );
-      });
-      if (shouldApply) {
-        await SyncService.applyRemotePrograms(userId);
-      }
-    } catch (error) {
-      console.warn('[LoginScreen] Failed to compare programs', error);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!pendingProgramSync) {
-      return;
-    }
-    const timeout = setTimeout(async () => {
-      const userId = pendingProgramSync;
-      setPendingProgramSync(null);
-      await confirmProgramSync(userId);
-    }, 1000);
-    return () => clearTimeout(timeout);
-  }, [confirmProgramSync, pendingProgramSync]);
+  // (중복 팝업 방지) LoginScreen에서는 프로그램 차이 팝업을 띄우지 않습니다.
 
   const handleGoogleSignIn = useCallback(async () => {
     setGeneralError(null);
@@ -252,12 +231,11 @@ export const LoginScreen: React.FC = () => {
               try {
                 const snapshot = await SupabaseProfileService.fetchProfile();
                 const profile = snapshot.profile;
-                // 프리미엄이 확실할 때만 Supabase 프로필을 반영
-                const premiumUntilMillis = profile?.premium_until
-                  ? new Date(profile.premium_until).getTime()
-                  : 0;
+                // 프리미엄 판단: is_premium 이고, premium_until 이 없으면 평생 프리미엄으로 간주
+                const premiumUntilMillis = parsePremiumUntil(profile?.premium_until);
                 const isPremiumFromSupabase =
-                  Boolean(profile?.is_premium) && premiumUntilMillis > Date.now();
+                  Boolean(profile?.is_premium) &&
+                  (premiumUntilMillis == null || premiumUntilMillis > Date.now());
 
                 if (isPremiumFromSupabase) {
                   resolvedPremiumFlag = true;
@@ -300,9 +278,7 @@ export const LoginScreen: React.FC = () => {
         await AppStorage.setPreference('premium_until', '');
       }
 
-      if (resolvedPremiumFlag && supabaseUid) {
-        setPendingProgramSync(supabaseUid);
-      }
+      // Program sync prompt handled on home screen (ProgramListScreen).
 
     // Firestore 연동 기능(커뮤니티/프로그램 공유)을 위해 Firebase Auth에도 로그인
     try {
@@ -349,7 +325,7 @@ export const LoginScreen: React.FC = () => {
       setGeneralError(message);
       setUiLocked(false);
     }
-  }, [confirmProgramSync, googleSignIn, resetError, signIn]);
+  }, [googleSignIn, resetError, signIn, updateProfile]);
 
   const handleGuestSignIn = useCallback(async () => {
     try {
@@ -409,16 +385,13 @@ export const LoginScreen: React.FC = () => {
             disabled={!isConfigured || !requestReady || !browserReady || loading || uiLocked}
           >
             {loading || uiLocked ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color="#4285F4" />
             ) : (
               <>
-                <Image
-                  source={{
-                    uri: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg',
-                  }}
-                  style={styles.googleIcon}
-                />
-                <Text style={styles.googleButtonText}>Google 계정으로 로그인</Text>
+                <View style={styles.googleIconWrapper}>
+                  <FontAwesome5 name="google" size={18} color="#4285F4" />
+                </View>
+                <Text style={styles.googleButtonText}>Google로 계속하기</Text>
               </>
             )}
           </Pressable>
@@ -483,23 +456,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3478F6',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DADCE0',
     paddingVertical: 14,
     borderRadius: 12,
     gap: 12,
   },
   googleButtonDisabled: {
-    backgroundColor: '#1F2937',
+    opacity: 0.55,
   },
   googleButtonPressed: {
     opacity: 0.85,
   },
-  googleIcon: {
-    width: 20,
-    height: 20,
+  googleIconWrapper: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
   },
   googleButtonText: {
-    color: '#FFFFFF',
+    color: '#3C4043',
     fontSize: 16,
     fontWeight: '600',
   },

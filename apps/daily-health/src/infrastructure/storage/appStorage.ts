@@ -5,6 +5,24 @@ import type { BodyProfile } from '../../domain/entities/profile';
 import type { AccessibilitySettings } from '../../domain/entities/accessibility';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
 
+const workoutStatusRank = (status: unknown): number => {
+  if (status === 'completed') return 3;
+  if (status === 'aborted') return 2;
+  if (status === 'in-progress') return 1;
+  return 0;
+};
+
+const resolveWorkoutSessionSortTime = (dataJson: string, fallbackUpdatedAt: number): number => {
+  try {
+    const parsed = JSON.parse(dataJson) as Partial<WorkoutSessionLog> | null;
+    const endedAt = typeof parsed?.endedAt === 'number' ? parsed.endedAt : null;
+    const startedAt = typeof parsed?.startedAt === 'number' ? parsed.startedAt : null;
+    return endedAt ?? startedAt ?? fallbackUpdatedAt;
+  } catch {
+    return fallbackUpdatedAt;
+  }
+};
+
 const DB_NAME = 'daily-health.db';
 const PROGRAMS_TABLE = 'programs';
 const PROFILE_TABLE = 'profile';
@@ -184,7 +202,17 @@ export const AppStorage = {
     const rows = await getDb().getAllAsync<WorkoutLogRow>(
       `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY updatedAt DESC`
     );
-    return rows.map((row) => JSON.parse(row.data) as WorkoutSessionLog);
+    return rows.map((row) => {
+      const parsed = JSON.parse(row.data) as WorkoutSessionLog;
+      const normalizedDate = typeof row.logDate === 'string' ? row.logDate.slice(0, 10) : row.logDate;
+      return {
+        ...parsed,
+        programId: parsed.programId ?? row.programId,
+        dayId: parsed.dayId ?? row.dayId,
+        date: typeof parsed.date === 'string' ? parsed.date.slice(0, 10) : normalizedDate,
+        status: (parsed.status as any) ?? row.status,
+      };
+    });
   },
 
   async saveWorkoutSession(session: WorkoutSessionLog): Promise<void> {
@@ -209,6 +237,12 @@ export const AppStorage = {
         effectiveUpdatedAt,
         JSON.stringify(session),
       ]
+    );
+
+    // Enforce single session per date in local DB (prevents stale synced rows from affecting UI).
+    await getDb().runAsync(
+      `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND logDate = ? AND id != ?`,
+      [session.date, session.id]
     );
   },
 
@@ -327,6 +361,46 @@ export const AppStorage = {
           `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
           [row.id, row.programId, row.dayId, row.logDate, row.status, row.updatedAt, JSON.stringify(row.data), row.deletedAt]
         );
+      }
+    }
+
+    if (table === 'workout_logs') {
+      // 같은 날짜에 여러 세션이 들어오는 경우(클라우드/가져오기 등), 로컬 DB에서 1개만 유지합니다.
+      const existingRows = await getDb().getAllAsync<{
+        id: string;
+        logDate: string;
+        status: string | null;
+        updatedAt: number;
+        data: string;
+      }>(
+        `SELECT id, logDate, status, updatedAt, data FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY logDate DESC, updatedAt DESC`
+      );
+
+      const winnerByDate = new Map<string, { id: string; rank: number; time: number }>();
+      const losers: string[] = [];
+
+      existingRows.forEach((row) => {
+        const dateKey = typeof row.logDate === 'string' ? row.logDate.slice(0, 10) : row.logDate;
+        const rank = workoutStatusRank(row.status);
+        const time = resolveWorkoutSessionSortTime(row.data, row.updatedAt);
+        const current = winnerByDate.get(dateKey);
+        if (!current) {
+          winnerByDate.set(dateKey, { id: row.id, rank, time });
+          return;
+        }
+        const shouldReplace = rank > current.rank || (rank === current.rank && time > current.time);
+        if (shouldReplace) {
+          losers.push(current.id);
+          winnerByDate.set(dateKey, { id: row.id, rank, time });
+        } else {
+          losers.push(row.id);
+        }
+      });
+
+      const uniqueLosers = Array.from(new Set(losers));
+      if (uniqueLosers.length > 0) {
+        const placeholders = uniqueLosers.map(() => '?').join(',');
+        await getDb().runAsync(`DELETE FROM ${WORKOUT_LOG_TABLE} WHERE id IN (${placeholders})`, uniqueLosers);
       }
     }
   }

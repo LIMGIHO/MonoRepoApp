@@ -81,11 +81,47 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
     );
   }, [selectedProgram, sessions]);
 
+  const resolveBestSessionForDate = useCallback(
+    (dateKey: string): WorkoutSessionLog | null => {
+      const sameDate = sessions.filter((session) => session.date === dateKey);
+      if (sameDate.length === 0) {
+        return null;
+      }
+
+      const statusRank = (status: WorkoutSessionLog['status']): number => {
+        if (status === 'completed') return 3;
+        if (status === 'aborted') return 2;
+        if (status === 'in-progress') return 1;
+        return 0;
+      };
+
+      const findExact = (programId?: string | null, dayId?: string | null) => {
+        if (!programId || !dayId) return null;
+        return sameDate.find((session) => session.programId === programId && session.dayId === dayId) ?? null;
+      };
+
+      const byRoute = findExact(routeProgramId ?? null, routeDayId ?? null);
+      if (byRoute) return byRoute;
+
+      const bySelected = findExact(selectedProgramId ?? null, selectedDayIdState ?? null);
+      if (bySelected) return bySelected;
+
+      return (
+        [...sameDate].sort((a, b) => {
+          const rankDiff = statusRank(b.status) - statusRank(a.status);
+          if (rankDiff !== 0) return rankDiff;
+          const timeA = a.endedAt ?? a.startedAt ?? 0;
+          const timeB = b.endedAt ?? b.startedAt ?? 0;
+          return timeB - timeA;
+        })[0] ?? null
+      );
+    },
+    [routeDayId, routeProgramId, selectedDayIdState, selectedProgramId, sessions]
+  );
+
   const sessionForSelectedDate = useMemo(() => {
-    // Find ANY session on the selected date, regardless of program
-    const anySession = sessions.find((session) => session.date === selectedDateState) ?? null;
-    return anySession;
-  }, [selectedDateState, sessions]);
+    return resolveBestSessionForDate(selectedDateState);
+  }, [resolveBestSessionForDate, selectedDateState]);
 
   // If 선택한 날짜에 존재하는 세션의 프로그램이 현재 선택과 다르면 프로그램을 맞춰준다.
   useEffect(() => {
