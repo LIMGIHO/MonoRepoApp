@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CommunityPostType } from '../../../../domain/entities/community';
 import type { WorkoutProgram } from '../../../../domain/entities/program';
 import { useCommunityFeedContext, type CreatePostPayload } from '../../../../application/contexts/CommunityFeedContext';
+import { usePremiumContext } from '../../../../application/contexts/PremiumContext';
+import { useNonPremiumInterstitial } from '../../../../infrastructure/ads/useNonPremiumInterstitial';
 
 type Props = {
     onClose: () => void;
@@ -14,6 +16,8 @@ type Props = {
 
 export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOptions, initialType = 'workout' }) => {
     const { createPost } = useCommunityFeedContext();
+    const { isActivePremium, loadingPremium } = usePremiumContext();
+    const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
     const [postType, setPostType] = useState<CommunityPostType>(initialType);
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
@@ -25,6 +29,23 @@ export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOp
 
     const isWorkoutPost = postType === 'workout';
     const selectedProgram = programOptions.find((p) => p.value === selectedProgramId) ?? null;
+
+    const submitPayload = async (payload: CreatePostPayload) => {
+        setError(null);
+        Keyboard.dismiss();
+        setSubmitting(true);
+        try {
+            if (payload.type === 'question' && !loadingPremium && !isActivePremium) {
+                await showInterstitial();
+            }
+            await createPost(payload);
+            onSuccess();
+        } catch (error) {
+            setError('게시에 실패했어요. 잠시 후 다시 시도해주세요.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
 
     const handleSubmit = async () => {
         const trimmedTitle = title.trim();
@@ -38,32 +59,42 @@ export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOp
             setError('운동 게시글에는 프로그램을 첨부해야 합니다.');
             return;
         }
-        setError(null);
-        Keyboard.dismiss();
-        setSubmitting(true);
-        try {
-            const payload: CreatePostPayload =
-                isWorkoutPost && selectedProgram
-                    ? {
-                        type: 'workout',
-                        title: trimmedTitle,
-                        content: trimmedContent,
-                        difficulty,
-                        programId: selectedProgram.value,
-                        programName: selectedProgram.label,
-                        program: selectedProgram.program,
-                    }
-                    : {
-                        type: 'question',
-                        title: trimmedTitle,
-                        content: trimmedContent,
-                    };
-            await createPost(payload);
-            onSuccess();
-        } catch (error) {
-            setSubmitting(false);
-            setError('게시에 실패했어요. 잠시 후 다시 시도해주세요.');
+        const payload: CreatePostPayload =
+            isWorkoutPost && selectedProgram
+                ? {
+                    type: 'workout',
+                    title: trimmedTitle,
+                    content: trimmedContent,
+                    difficulty,
+                    programId: selectedProgram.value,
+                    programName: selectedProgram.label,
+                    program: selectedProgram.program,
+                }
+                : {
+                    type: 'question',
+                    title: trimmedTitle,
+                    content: trimmedContent,
+                };
+
+        if (payload.type === 'question') {
+            const needsAd = !loadingPremium && !isActivePremium;
+            Alert.alert(
+                '게시 확인',
+                needsAd ? '무료 사용자는 게시 전에 광고가 표시됩니다. 계속할까요?' : '게시할까요?',
+                [
+                    { text: '취소', style: 'cancel' },
+                    {
+                        text: '확인',
+                        onPress: () => {
+                            void submitPayload(payload);
+                        },
+                    },
+                ]
+            );
+            return;
         }
+
+        await submitPayload(payload);
     };
 
     const canSubmit =

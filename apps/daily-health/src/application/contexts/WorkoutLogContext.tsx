@@ -57,6 +57,9 @@ const normalizeWeight = (value?: number | null, fallback = 0): number => {
 const normalizeIncrement = (value?: number | null): number =>
   Number.isFinite(value) && (value as number) > 0 ? Math.round((value as number) * 10) / 10 : 0;
 
+const normalizeIntIncrement = (value?: number | null): number =>
+  Number.isFinite(value) && (value as number) > 0 ? Math.max(0, Math.round(value as number)) : 0;
+
 const normalizeImageKey = (params: { key?: string | null; presetId?: string | null }): string => {
   const { key, presetId } = params;
   const cleaned = (key ?? '').replace(/_/g, '-').trim();
@@ -120,6 +123,8 @@ const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWei
     notes: exercise.notes ?? null,
     restSeconds: exercise.restSeconds,
     weightIncrementKg: metricType === 'weight' ? normalizeIncrement(exercise.autoIncrementKg) : null,
+    repsIncrement: metricType === 'reps' ? normalizeIntIncrement(exercise.autoIncrementKg) : null,
+    timeIncrementSeconds: metricType === 'time' ? normalizeIntIncrement(exercise.autoIncrementSeconds) : null,
     metricType,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
     setLogs: createSetLogs(metricType, targets, normalizedBaseWeight, exercise.setWeights),
@@ -187,6 +192,14 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
     weightIncrementKg:
       Number.isFinite(exercise.weightIncrementKg ?? NaN) && (exercise.weightIncrementKg ?? 0) > 0
         ? Math.round((exercise.weightIncrementKg ?? 0) * 10) / 10
+        : null,
+    repsIncrement:
+      Number.isFinite(exercise.repsIncrement ?? NaN) && (exercise.repsIncrement ?? 0) > 0
+        ? Math.max(0, Math.round(exercise.repsIncrement ?? 0))
+        : null,
+    timeIncrementSeconds:
+      Number.isFinite(exercise.timeIncrementSeconds ?? NaN) && (exercise.timeIncrementSeconds ?? 0) > 0
+        ? Math.max(0, Math.round(exercise.timeIncrementSeconds ?? 0))
         : null,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: (exercise as any).presetId }),
     metricType: exercise.metricType ?? 'weight',

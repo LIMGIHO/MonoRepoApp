@@ -1,4 +1,4 @@
-import type { WorkoutProgram, ProgramDay, ProgramExercise } from './program';
+import type { WorkoutProgram, ProgramDay, ProgramExercise, ProgramSettings } from './program';
 
 export type ProgramVisibility = 'public' | 'link';
 

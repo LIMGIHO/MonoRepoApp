@@ -1,4 +1,5 @@
 export const PRESET_IMAGE_KEYS: Record<string, string> = {
+  running: 'running',
   squat: 'squat',
   'front-squat': 'legs',
   deadlift: 'deadlift',

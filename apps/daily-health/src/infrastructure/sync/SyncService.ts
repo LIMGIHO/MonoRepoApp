@@ -18,27 +18,6 @@ const MONTH_SYNC_COUNT_PREFIX = 'month_sync_count_'; // + YYYY-MM-DD
 
 const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
 
-const getTodayKey = (): string => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-};
-
-const FULL_DOWNLOAD_USAGE_KEY = 'full_workout_download';
-const FULL_DOWNLOAD_LIMIT_PER_DAY = 1;
-
-type FullDownloadUsage = { date: string; count: number };
-
-const parseFullDownloadUsage = (value: unknown): FullDownloadUsage | null => {
-    if (!value || typeof value !== 'object') return null;
-    const v = value as any;
-    if (typeof v.date !== 'string') return null;
-    if (!Number.isFinite(v.count)) return null;
-    return { date: v.date.slice(0, 10), count: Math.max(0, Math.floor(v.count)) };
-};
-
 const getProfileDataObject = (row: any): Record<string, unknown> => {
     if (row && typeof row === 'object' && row.data && typeof row.data === 'object') {
         return row.data as Record<string, unknown>;
@@ -559,7 +538,7 @@ export const SyncService = {
         if (remoteResult.error) {
             throw remoteResult.error;
         }
-        const remoteRows = remoteResult.data ?? [];
+        const remoteRows = (remoteResult.data ?? []) as any[];
         const localMap = new Map<string, WorkoutProgram>();
         localPrograms.filter((program) => !isDefaultProgram(program)).forEach((program) => localMap.set(program.id, program));
 
@@ -568,7 +547,7 @@ export const SyncService = {
             if (row.deleted_at) {
                 return;
             }
-            const remoteProgram = (row.data ?? null) as WorkoutProgram | null;
+            const remoteProgram = safeParseProgram(row.data);
             if (remoteProgram && !isDefaultProgram(remoteProgram)) {
                 activeRemote.set(row.id, remoteProgram);
             }
@@ -842,7 +821,7 @@ export const SyncService = {
     async downloadAllWorkoutLogs(
         userId: string,
         onProgress?: (value: number, label?: string) => void
-    ): Promise<{ ok: boolean; reason?: 'no-session' | 'not-premium' | 'limit' | 'failed'; total?: number }> {
+    ): Promise<{ ok: boolean; reason?: 'no-session' | 'not-premium' | 'failed'; total?: number }> {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.user) {
             return { ok: false, reason: 'no-session' };
@@ -851,31 +830,8 @@ export const SyncService = {
         if (!premium) {
             return { ok: false, reason: 'not-premium' };
         }
-
-        const todayKey = getTodayKey();
         try {
-            onProgress?.(0.02, '한도 확인');
-            const { data: profileRow, error: profileError } = await supabase
-                .from('profiles')
-                .select('user_id, data, updated_at')
-                .eq('user_id', userId)
-                .single();
-            if (profileError) {
-                console.warn('[Sync] Failed to fetch profile usage', profileError);
-            }
-
-            const profileData = getProfileDataObject(profileRow);
-            const existingUsage = parseFullDownloadUsage((profileData as any)[FULL_DOWNLOAD_USAGE_KEY]);
-            const usage: FullDownloadUsage =
-                existingUsage && existingUsage.date === todayKey
-                    ? existingUsage
-                    : { date: todayKey, count: 0 };
-
-            if (usage.count >= FULL_DOWNLOAD_LIMIT_PER_DAY) {
-                return { ok: false, reason: 'limit' };
-            }
-
-            onProgress?.(0.06, '기록 내려받기');
+            onProgress?.(0.02, '기록 내려받기');
             const pageSize = 1000;
             let offset = 0;
             let totalPulled = 0;
@@ -914,24 +870,14 @@ export const SyncService = {
 
                 totalPulled += page.length;
                 offset += pageSize;
-                onProgress?.(Math.min(0.92, 0.06 + Math.min(0.86, totalPulled / Math.max(1, totalPulled + pageSize))), `내려받는 중... (${totalPulled}개)`);
+                onProgress?.(
+                    Math.min(0.95, 0.02 + Math.min(0.93, totalPulled / Math.max(1, totalPulled + pageSize))),
+                    `내려받는 중... (${totalPulled}개)`
+                );
 
                 if (page.length < pageSize) {
                     break;
                 }
-            }
-
-            onProgress?.(0.95, '한도 기록');
-            const nextUsage: FullDownloadUsage = { date: todayKey, count: usage.count + 1 };
-            const nextProfileData = { ...profileData, [FULL_DOWNLOAD_USAGE_KEY]: nextUsage };
-            const payload: any = {
-                user_id: userId,
-                data: nextProfileData,
-                updated_at: Date.now(),
-            };
-            const { error: upsertError } = await supabase.from('profiles').upsert(payload, { onConflict: 'user_id' });
-            if (upsertError) {
-                console.warn('[Sync] Failed to record full download usage', upsertError);
             }
 
             onProgress?.(1, '완료');

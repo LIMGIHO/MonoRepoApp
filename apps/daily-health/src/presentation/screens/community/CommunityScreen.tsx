@@ -12,6 +12,7 @@ import { CreatePostModal } from './components/CreatePostModal';
 import { CommunityPostDetail } from './components/CommunityPostDetail';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import type { CommunityPostType } from '../../../domain/entities/community';
+import { communityImportedProgramId } from '../../../utils/communityImport';
 
 export const CommunityScreen: React.FC = () => {
   return (
@@ -22,7 +23,7 @@ export const CommunityScreen: React.FC = () => {
 };
 
 const CommunityScreenContent: React.FC = () => {
-  const { incrementDownloads, likePost, posts } = useCommunityFeedContext();
+  const { incrementDownloads, likePost, posts, sortOption, setSortOption } = useCommunityFeedContext();
   const { programs, createProgram } = useProgramContext();
   const navigation = useNavigation();
   const resolveTabNavigation = (nav: any) => {
@@ -42,11 +43,21 @@ const CommunityScreenContent: React.FC = () => {
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CommunityPostType>('workout');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
+  const [difficultyModalVisible, setDifficultyModalVisible] = useState(false);
+
+  const difficultyLabels: Record<string, string> = {
+    all: '전체 난이도',
+    beginner: '초급',
+    intermediate: '중급',
+    advanced: '고급',
+  };
 
   const checkAlreadyHave = (post: CommunityPost | undefined) => {
     if (!post) return false;
+    const importedProgramId = communityImportedProgramId(post.id);
     return programs.some(
       (p) =>
+        p.id === importedProgramId ||
         (post.programName && p.name.trim() === post.programName.trim()) ||
         (post.program && p.name.trim() === post.program.name.trim()) ||
         (post.program && p.id === post.program.id)
@@ -100,30 +111,69 @@ const CommunityScreenContent: React.FC = () => {
                 );
               })}
             </View>
-            {selectedCategory === 'workout' ? (
-              <View style={styles.filterRow}>
-                {[
-                  { label: '전체 난이도', value: 'all' },
-                  { label: '초급', value: 'beginner' },
-                  { label: '중급', value: 'intermediate' },
-                  { label: '고급', value: 'advanced' },
-                ].map((option) => {
-                  const active = difficultyFilter === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      style={[styles.filterChip, active && styles.filterChipActive]}
-                      onPress={() => setDifficultyFilter(option.value as any)}
-                    >
-                      <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
+
+            <View style={[styles.filterRow, { marginTop: 8 }]}>
+              {/* Sort Options */}
+              {[
+                { label: '최신순', value: 'latest' },
+                { label: '좋아요 Top 5', value: 'likes' },
+                { label: '다운로드 Top 5', value: 'downloads' },
+              ].map((option) => {
+                const active = sortOption === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                    onPress={() => setSortOption(option.value as any)}
+                  >
+                    <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+
+              {/* Difficulty Dropdown Trigger */}
+              {selectedCategory === 'workout' && (
+                <Pressable
+                  style={[styles.filterChip, { marginLeft: 'auto', backgroundColor: '#1F2937', borderColor: '#374151', borderWidth: 1 }]}
+                  onPress={() => setDifficultyModalVisible(true)}
+                >
+                  <Text style={[styles.filterChipLabel, { color: '#E5E7EB' }]}>
+                    {difficultyLabels[difficultyFilter]} ▼
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
+
+          {/* Difficulty Selection Modal */}
+          <Modal
+            visible={difficultyModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setDifficultyModalVisible(false)}
+          >
+            <Pressable style={styles.publishOverlay} onPress={() => setDifficultyModalVisible(false)}>
+              <View style={{ backgroundColor: '#1F2937', padding: 16, borderRadius: 12, width: 200 }}>
+                <Text style={{ color: '#9CA3AF', marginBottom: 12, fontSize: 14 }}>난이도 선택</Text>
+                {Object.entries(difficultyLabels).map(([key, label]) => (
+                  <Pressable
+                    key={key}
+                    style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#374151' }}
+                    onPress={() => {
+                      setDifficultyFilter(key as any);
+                      setDifficultyModalVisible(false);
+                    }}
+                  >
+                    <Text style={{ color: difficultyFilter === key ? '#3B82F6' : '#E5E7EB', fontWeight: difficultyFilter === key ? 'bold' : 'normal' }}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Pressable>
+          </Modal>
 
           <CommunityFeed
             searchQuery={searchQuery}
@@ -175,12 +225,16 @@ const CommunityScreenContent: React.FC = () => {
                 const cleanTitle = (post.program.name ?? post.programName ?? '').trim();
                 const author = post.author?.name ?? 'Unknown';
                 createProgram({
+                  id: communityImportedProgramId(postId),
                   name: `${cleanTitle || post.program.name} by ${author}`,
                   splitCount: post.program.splitCount,
                   days: post.program.days,
                   settings: post.program.settings,
                 });
-                await incrementDownloads(postId);
+                // 다운로드 수 업데이트는 실패해도 "가져오기" 성공에는 영향이 없어야 함
+                incrementDownloads(postId).catch((e) => {
+                  console.warn('[Community] incrementDownloads failed', e);
+                });
               }}
               onLike={likePost}
               importDisabled={checkAlreadyHave(posts.find((p) => p.id === selectedPostId))}

@@ -110,6 +110,10 @@ const computeSessionVolume = (session: WorkoutSessionLog): number =>
     const metricType = exercise.metricType ?? 'weight';
     const setVolume =
       exercise.setLogs?.reduce((setSum, set) => {
+        // 분석 그래프는 "실제로 수행한 세트" 기준으로 계산 (pending/skip 제외)
+        if (set.status !== 'completed') {
+          return setSum;
+        }
         return setSum + computeSetWork(metricType, set.actualWeightKg, set.actualReps);
       }, 0) ?? 0;
     return exerciseSum + setVolume;
@@ -172,6 +176,9 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     session.exerciseLogs?.forEach((exercise) => {
       const bestEstimate =
         exercise.setLogs?.reduce((max, set) => {
+          if (set.status !== 'completed') {
+            return max;
+          }
           const reps = safeNumber(set.actualReps);
           const weight = safeNumber(set.actualWeightKg);
           if (weight <= 0 || reps <= 0) {
@@ -196,6 +203,9 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       }
 
       const exerciseVolume = exercise.setLogs?.reduce((sum, set) => {
+        if (set.status !== 'completed') {
+          return sum;
+        }
         return sum + computeSetWork(exercise.metricType ?? 'weight', set.actualWeightKg, set.actualReps);
       }, 0) ?? 0;
       const muscle = getMuscleGroup(exercise.name);
@@ -249,6 +259,9 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     session.exerciseLogs?.forEach((exercise) => {
       const bestEstimate =
         exercise.setLogs?.reduce((max, set) => {
+          if (set.status !== 'completed') {
+            return max;
+          }
           const reps = safeNumber(set.actualReps);
           const weight = safeNumber(set.actualWeightKg);
           if (weight <= 0 || reps <= 0) {

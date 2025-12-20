@@ -13,7 +13,7 @@ type Props = {
 };
 
 export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, category, difficulty = 'all' }) => {
-    const { posts, loading, refreshing, refresh, loadMore } = useCommunityFeedContext();
+    const { posts, loading, refreshing, refresh, loadMore, sortOption } = useCommunityFeedContext();
     const blacklistNames = useMemo(() => ['5x5 베이식 프로그램', 'StrongLifts 5x5'], []);
     const filtered = useMemo(() => {
         const q = (searchQuery ?? '').trim().toLowerCase();
@@ -27,14 +27,22 @@ export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, cate
                 : byCategory.filter((p) =>
                     p.type !== 'workout' ? true : (p.difficulty ?? 'beginner') === difficulty
                 );
-        if (!q) return byDifficulty;
-        return byDifficulty.filter(
-            (p) =>
-                p.title.toLowerCase().includes(q) ||
-                p.content.toLowerCase().includes(q) ||
-                p.author.name.toLowerCase().includes(q)
-        );
-    }, [blacklistNames, category, difficulty, posts, searchQuery]);
+
+        const final = (() => {
+            if (!q) return byDifficulty;
+            return byDifficulty.filter(
+                (p) =>
+                    p.title.toLowerCase().includes(q) ||
+                    p.content.toLowerCase().includes(q) ||
+                    p.author.name.toLowerCase().includes(q)
+            );
+        })();
+
+        if (sortOption === 'likes' || sortOption === 'downloads') {
+            return final.slice(0, 5);
+        }
+        return final;
+    }, [blacklistNames, category, difficulty, posts, searchQuery, sortOption]);
 
     if (loading && posts.length === 0) {
         return (
@@ -58,7 +66,7 @@ export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, cate
             contentContainerStyle={styles.listContent}
             onRefresh={refresh}
             refreshing={refreshing}
-            onEndReached={loadMore}
+            onEndReached={sortOption === 'latest' ? loadMore : undefined}
             onEndReachedThreshold={0.5}
             ListEmptyComponent={
                 <View style={styles.emptyContainer}>

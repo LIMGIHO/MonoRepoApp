@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CommunityPost } from '../../../../domain/entities/community';
 import { useProgramContext } from '../../../../application/contexts/ProgramContext';
 import { useCommunityFeedContext } from '../../../../application/contexts/CommunityFeedContext';
 import { Ionicons } from '@expo/vector-icons';
+import { usePremiumContext } from '../../../../application/contexts/PremiumContext';
+import { useNonPremiumRewarded } from '../../../../infrastructure/ads/useNonPremiumRewarded';
+import { communityImportedProgramId } from '../../../../utils/communityImport';
 
 const formatDisplayDate = (date: Date): string => {
     const year = date.getFullYear();
@@ -20,24 +23,49 @@ type Props = {
 };
 
 export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions }) => {
-    const { createProgram } = useProgramContext();
-    const { likePost } = useCommunityFeedContext();
+    const { createProgram, programs } = useProgramContext();
+    const { incrementDownloads, likePost } = useCommunityFeedContext();
+    const { isActivePremium, loadingPremium } = usePremiumContext();
+    const { showIfEligible: showRewarded } = useNonPremiumRewarded();
+    const [importing, setImporting] = useState(false);
     const typeLabel = post.type === 'workout' ? '운동 게시' : '질문/요청';
     const difficultyLabel =
         post.difficulty === 'advanced' ? '고급' : post.difficulty === 'intermediate' ? '중급' : '초급';
     const showDifficulty = post.type === 'workout';
+    const importedProgramId = useMemo(() => communityImportedProgramId(post.id), [post.id]);
+    const alreadyImportedProgram = useMemo(() => programs.some((p) => p.id === importedProgramId), [importedProgramId, programs]);
+    const shouldShowAd = post.type === 'workout' && !loadingPremium && !isActivePremium;
 
-    const handleImportProgram = () => {
+    const handleImportProgram = async () => {
+        if (importing || alreadyImportedProgram) return;
         if (!post.program) return;
-        // 새 ID로 저장해 로컬 프로그램을 생성한다.
-        createProgram({
-            id: undefined,
-            name: post.program.name,
-            splitCount: post.program.splitCount,
-            days: post.program.days,
-            settings: post.program.settings,
-        });
-        Alert.alert('프로그램 저장됨', '내 프로그램 목록에 추가되었습니다.');
+        setImporting(true);
+        try {
+            if (shouldShowAd) {
+                const result = await showRewarded();
+                if (!result.shown) {
+                    throw new Error('광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+                }
+                if (!result.earned) {
+                    Alert.alert('가져오기 취소', '광고를 끝까지 시청해야 운동 프로그램을 가져올 수 있어요.');
+                    return;
+                }
+            }
+            createProgram({
+                id: importedProgramId,
+                name: `${post.program.name} by ${post.author.name}`,
+                splitCount: post.program.splitCount,
+                days: post.program.days,
+                settings: post.program.settings,
+            });
+            incrementDownloads(post.id).catch((e) => console.warn('[CommunityPostCard] incrementDownloads failed', e));
+            Alert.alert('프로그램 저장됨', '내 프로그램 목록에 추가되었습니다.');
+        } catch (error) {
+            const message = error instanceof Error ? error.message : '가져오기에 실패했습니다.';
+            Alert.alert('가져오기 실패', message);
+        } finally {
+            setImporting(false);
+        }
     };
 
     const body = (
@@ -84,9 +112,15 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
             {hideActions ? null : (
                 <View style={styles.footer}>
                     {post.programName && post.type === 'workout' ? (
-                        <Pressable style={styles.programButton} onPress={handleImportProgram}>
+                        <Pressable
+                            style={[styles.programButton, (importing || alreadyImportedProgram) && { opacity: 0.6 }]}
+                            onPress={handleImportProgram}
+                            disabled={importing || alreadyImportedProgram}
+                        >
                             <Text style={styles.programTag}>{post.programName}</Text>
-                            <Text style={styles.programDownload}>가져오기</Text>
+                            <Text style={styles.programDownload}>
+                                {alreadyImportedProgram ? '가져온 운동' : importing ? '가져오는 중...' : '가져오기'}
+                            </Text>
                         </Pressable>
                     ) : null}
                     <Pressable

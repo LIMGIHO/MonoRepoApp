@@ -65,9 +65,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   };
 
   const progression = exercise.progression;
-  const weightDelta = progression?.weightDelta ?? (exercise.weightIncrementKg ?? 0);
-  const repsDelta = progression?.repsDelta ?? 0;
-  const timeDelta = progression?.timeDelta ?? 0;
+  const weightDelta = (progression?.weightDelta ?? 0) || (exercise.weightIncrementKg ?? 0);
+  const repsDelta = (progression?.repsDelta ?? 0) || (exercise.repsIncrement ?? 0);
+  const timeDelta = (progression?.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
   const hasProgression = weightDelta > 0 || repsDelta > 0 || timeDelta > 0;
   const progressionApplied = progression?.applied ?? false;
 

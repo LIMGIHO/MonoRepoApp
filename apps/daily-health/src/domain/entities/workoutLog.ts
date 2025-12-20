@@ -22,6 +22,8 @@ export type WorkoutExerciseLog = {
   notes?: string | null;
   restSeconds: number;
   weightIncrementKg?: number | null;
+  repsIncrement?: number | null;
+  timeIncrementSeconds?: number | null;
   imageKey?: string | null;
   metricType: ExerciseMetricType;
   setLogs: WorkoutSetLog[];

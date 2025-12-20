@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
+import { onAuthStateChanged } from 'firebase/auth';
 
 import type { CommunityPost } from '../../domain/entities/community';
 import type { WorkoutProgram } from '../../domain/entities/program';
-import type { CommunityRepository, CreatePostInput } from '../../infrastructure/community/communityRepository';
+import type { CommunityRepository, CreatePostInput, CommunitySortOption } from '../../infrastructure/community/communityRepository';
 import { FirebaseCommunityRepository } from '../../infrastructure/community/FirebaseCommunityRepository';
 import { firebase } from '@packages/lib';
 import { useAuthContext } from './AuthContext';
@@ -36,12 +37,14 @@ type CommunityFeedContextValue = {
     createPost: (payload: CreatePostPayload) => Promise<void>;
     incrementDownloads: (postId: string) => Promise<void>;
     likePost: (postId: string) => Promise<void>;
+    sortOption: CommunitySortOption;
+    setSortOption: (option: CommunitySortOption) => void;
 };
 
 const CommunityFeedContext = createContext<CommunityFeedContextValue | undefined>(undefined);
 
 class NoopCommunityRepository implements CommunityRepository {
-    async getPosts(): Promise<CommunityPost[]> {
+    async getPosts(limit: number, after?: string, sort?: CommunitySortOption): Promise<CommunityPost[]> {
         return [];
     }
     async createPost(): Promise<CommunityPost> {
@@ -71,6 +74,25 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
+    const [sortOption, setSortOption] = useState<CommunitySortOption>('latest');
+
+    const waitForFirebaseUid = useCallback(async (timeoutMs = 1500) => {
+        const auth = firebase.getFirebaseAuth();
+        if (auth.currentUser?.uid) {
+            return auth.currentUser.uid;
+        }
+        return await new Promise<string | null>((resolve) => {
+            const timeout = setTimeout(() => {
+                unsubscribe();
+                resolve(auth.currentUser?.uid ?? null);
+            }, timeoutMs);
+            const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+                clearTimeout(timeout);
+                unsubscribe();
+                resolve(nextUser?.uid ?? null);
+            });
+        });
+    }, []);
 
     const mergeWithLikes = useCallback((newPosts: CommunityPost[], likedIds: Set<string>) => {
         return newPosts.map((post) => ({
@@ -82,10 +104,11 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const loadInitial = useCallback(async () => {
         setLoading(true);
         try {
+            const firebaseUid = user ? await waitForFirebaseUid() : null;
             const [initialPosts, likedIds] = await Promise.all([
-                repository.getPosts(20),
-                user
-                    ? repository.getLikedPostIds(firebase.getFirebaseAuth().currentUser?.uid ?? user.id).catch((e) => {
+                repository.getPosts(20, undefined, sortOption),
+                firebaseUid
+                    ? repository.getLikedPostIds(firebaseUid).catch((e) => {
                         console.warn('좋아요 목록 로드 실패', e);
                         return [];
                     })
@@ -97,11 +120,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             setPosts(mergeWithLikes(initialPosts, likedSet));
         } catch (error) {
             console.error("[CommunityFeed]", error);
-            Alert.alert('오류', '게시글을 불러오지 못했어요.');
+            const message = error instanceof Error ? error.message : '게시글을 불러오지 못했어요.';
+            Alert.alert('오류', message);
         } finally {
             setLoading(false);
         }
-    }, [repository, user, mergeWithLikes]);
+    }, [repository, user, mergeWithLikes, sortOption]);
 
     useEffect(() => {
         loadInitial();
@@ -110,10 +134,11 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const refresh = useCallback(async () => {
         setRefreshing(true);
         try {
+            const firebaseUid = user ? await waitForFirebaseUid() : null;
             const [initialPosts, likedIds] = await Promise.all([
-                repository.getPosts(20),
-                user
-                    ? repository.getLikedPostIds(firebase.getFirebaseAuth().currentUser?.uid ?? user.id).catch((e) => {
+                repository.getPosts(20, undefined, sortOption),
+                firebaseUid
+                    ? repository.getLikedPostIds(firebaseUid).catch((e) => {
                         console.warn('좋아요 목록 로드 실패', e);
                         return [];
                     })
@@ -125,11 +150,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             setPosts(mergeWithLikes(initialPosts, likedSet));
         } catch (error) {
             console.error(error);
-            Alert.alert('오류', '새로고침에 실패했어요.');
+            const message = error instanceof Error ? error.message : '새로고침에 실패했어요.';
+            Alert.alert('오류', message);
         } finally {
             setRefreshing(false);
         }
-    }, [repository, user, mergeWithLikes]);
+    }, [repository, user, mergeWithLikes, sortOption]);
 
     const loadMore = useCallback(async () => {
         if (loading || refreshing || posts.length === 0) {
@@ -137,14 +163,14 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         const lastPost = posts[posts.length - 1];
         try {
-            const morePosts = await repository.getPosts(10, lastPost.id);
+            const morePosts = await repository.getPosts(10, lastPost.id, sortOption);
             if (morePosts.length > 0) {
                 setPosts((prev) => [...prev, ...mergeWithLikes(morePosts, likedPostIds)]);
             }
         } catch (error) {
             console.error(error);
         }
-    }, [loading, posts, refreshing, repository]);
+    }, [loading, posts, refreshing, repository, sortOption]);
 
     const createPost = useCallback(
         async (payload: CreatePostPayload) => {
@@ -188,10 +214,14 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             setPosts((prev) =>
                 prev.map((post) => (post.id === postId ? { ...post, downloads: (post.downloads ?? 0) + 1 } : post))
             );
-            await repository.incrementDownloads(postId).catch((e) => {
-                console.error(e);
-                Alert.alert('다운로드 오류', e.message);
-            });
+            try {
+                await repository.incrementDownloads(postId);
+            } catch (error) {
+                console.warn('[CommunityFeed] incrementDownloads failed', error);
+                // 개발/운영에서 원인 파악이 가능하도록 사용자에게도 명확히 알림
+                const message = error instanceof Error ? error.message : '다운로드 수 업데이트에 실패했습니다.';
+                Alert.alert('다운로드 수 업데이트 실패', message);
+            }
         },
         [repository]
     );
@@ -202,7 +232,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 Alert.alert('로그인 필요', '좋아요를 누르려면 로그인이 필요합니다.');
                 return;
             }
-            const targetUserId = firebase.getFirebaseAuth().currentUser?.uid ?? user.id;
+            const firebaseUid = await waitForFirebaseUid();
+            if (!firebaseUid) {
+                Alert.alert('로그인 필요', '커뮤니티 좋아요는 Firebase 로그인 상태가 필요합니다. 잠시 후 다시 시도해주세요.');
+                return;
+            }
+            const targetUserId = firebaseUid;
 
             // 1. Optimistic Update
             const isCurrentlyLiked = likedPostIds.has(postId);
@@ -255,7 +290,8 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 }
             } catch (error: any) {
                 console.error(error);
-                Alert.alert('좋아요 오류', `${error.message}\n(UID: ${user?.id})`);
+                const uidForDebug = firebase.getFirebaseAuth().currentUser?.uid ?? 'unknown';
+                Alert.alert('좋아요 오류', `${error?.message ?? '좋아요 처리에 실패했습니다.'}\n(Firebase UID: ${uidForDebug})`);
                 // 에러 시 롤백
                 setLikedPostIds((prev) => {
                     const next = new Set(prev);
@@ -289,8 +325,10 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             createPost,
             incrementDownloads,
             likePost,
+            sortOption,
+            setSortOption,
         }),
-        [createPost, incrementDownloads, likePost, loadMore, loading, posts, refresh, refreshing]
+        [createPost, incrementDownloads, likePost, loadMore, loading, posts, refresh, refreshing, sortOption]
     );
 
     return <CommunityFeedContext.Provider value={value}>{children}</CommunityFeedContext.Provider>;

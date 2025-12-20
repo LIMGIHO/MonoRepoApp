@@ -15,7 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useGoogleOAuth } from '@packages/lib/auth';
 import { firebase } from '@packages/lib';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { FontAwesome5 } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import { supabase } from '../../infrastructure/supabase/supabase';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
@@ -31,6 +31,27 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   prompt_failed: '로그인 흐름을 완료하지 못했습니다. 다시 시도해주세요.',
   user_info_failed: 'Google 사용자 정보를 불러오지 못했습니다.',
 };
+
+const GoogleGIcon = ({ size = 18 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 533.5 544.3">
+    <Path
+      d="M533.5 278.4c0-17.4-1.5-34.1-4.3-50.4H272v95.3h146.9c-6.3 34-25 62.7-53.3 81.9v68h86.2c50.4-46.5 81.7-115 81.7-194.8z"
+      fill="#4285F4"
+    />
+    <Path
+      d="M272 544.3c72.6 0 133.5-24.1 178-65.6l-86.2-68c-24 16.1-54.6 25.6-91.8 25.6-70.7 0-130.5-47.7-151.9-111.7h-89.9v70.3c44.3 87.9 135.5 149.4 241.8 149.4z"
+      fill="#34A853"
+    />
+    <Path
+      d="M120.1 324.6c-10.6-34-10.6-70.7 0-104.7V149.6h-89.9c-39 77.7-39 167.3 0 245l89.9-70.3z"
+      fill="#FBBC05"
+    />
+    <Path
+      d="M272 107.7c39.5-.6 77.6 14.4 106.5 41.9l79.3-79.3C410.1 24.3 346.4-2.9 272 0 165.5 0 74.3 61.4 30.1 149.6l89.9 70.3C141.5 155.4 201.3 107.7 272 107.7z"
+      fill="#EA4335"
+    />
+  </Svg>
+);
 
 export const LoginScreen: React.FC = () => {
   const { signIn } = useAuthContext();
@@ -389,7 +410,7 @@ export const LoginScreen: React.FC = () => {
             ) : (
               <>
                 <View style={styles.googleIconWrapper}>
-                  <FontAwesome5 name="google" size={18} color="#4285F4" />
+                  <GoogleGIcon size={18} />
                 </View>
                 <Text style={styles.googleButtonText}>Google로 계속하기</Text>
               </>
@@ -461,7 +482,7 @@ const styles = StyleSheet.create({
     borderColor: '#DADCE0',
     paddingVertical: 14,
     borderRadius: 12,
-    gap: 12,
+    gap: 10,
   },
   googleButtonDisabled: {
     opacity: 0.55,
@@ -470,12 +491,11 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   googleIconWrapper: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 18,
+    height: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
   },
   googleButtonText: {
     color: '#3C4043',

@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { CommunityPost } from '../../../../domain/entities/community';
 import type { WorkoutProgram } from '../../../../domain/entities/program';
 import { useProgramContext } from '../../../../application/contexts/ProgramContext';
 import { Ionicons } from '@expo/vector-icons';
+import { usePremiumContext } from '../../../../application/contexts/PremiumContext';
+import { useNonPremiumRewarded } from '../../../../infrastructure/ads/useNonPremiumRewarded';
+import { communityImportedProgramId } from '../../../../utils/communityImport';
 
 type Props = {
   post: CommunityPost;
   visible: boolean;
   onClose: () => void;
-  onImport: (postId: string) => void;
+  onImport: (postId: string) => Promise<void>;
   onLike: (postId: string) => void;
   importDisabled?: boolean;
 };
@@ -45,8 +48,14 @@ const formatProgramSummaryLines = (program: WorkoutProgram): string[] => {
 
 export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, onImport, onLike, importDisabled }) => {
   const { programs } = useProgramContext();
+  const { isActivePremium, loadingPremium } = usePremiumContext();
+  const { showIfEligible: showRewarded } = useNonPremiumRewarded();
+  const [importing, setImporting] = useState(false);
+  const importedProgramId = communityImportedProgramId(post.id);
+  const alreadyImportedProgram = programs.some((p) => p.id === importedProgramId);
   const alreadyHaveProgram = programs.some(
     (p) =>
+      p.id === importedProgramId ||
       (post.programName && p.name.trim() === post.programName.trim()) ||
       (post.program && p.name.trim() === post.program.name.trim()) ||
       (post.program && p.id === post.program.id)
@@ -62,12 +71,33 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
     showDownloadCount ? ` · 다운로드 ${post.downloads ?? 0}` : ''
   }`;
 
-  const handleImport = () => {
-    if (!post.program || importDisabled || alreadyHaveProgram) {
+  const shouldShowAdNotice = post.type === 'workout' && !loadingPremium && !isActivePremium;
+
+  const handleImport = async () => {
+    if (importing || !post.program || importDisabled || alreadyHaveProgram) {
       return;
     }
-    onImport(post.id);
-    Alert.alert('프로그램 가져오기', '내 프로그램 목록에 추가되었습니다.');
+    setImporting(true);
+    try {
+      if (shouldShowAdNotice) {
+        const result = await showRewarded();
+        if (!result.shown) {
+          throw new Error('광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+        }
+        if (!result.earned) {
+          Alert.alert('가져오기 취소', '광고를 끝까지 시청해야 운동 프로그램을 가져올 수 있어요.');
+          return;
+        }
+      }
+      await onImport(post.id);
+      Alert.alert('프로그램 가져오기', '내 프로그램 목록에 추가되었습니다.');
+    } catch (error) {
+      console.warn('[CommunityPostDetail] import failed', error);
+      const message = error instanceof Error ? error.message : '가져오기에 실패했습니다.';
+      Alert.alert('가져오기 실패', message);
+    } finally {
+      setImporting(false);
+    }
   };
 
   return (
@@ -117,6 +147,11 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
                 <Text style={styles.programSummaryText}>{programSummaryLines.join('\n')}</Text>
               </View>
             ) : null}
+            {shouldShowAdNotice ? (
+              <View style={styles.adNotice}>
+                <Text style={styles.adNoticeText}>무료 사용자는 가져오기 전에 광고를 끝까지 시청해야 합니다.</Text>
+              </View>
+            ) : null}
           </ScrollView>
           <View style={styles.actions}>
             <Pressable style={[styles.actionButton, styles.secondary]} onPress={onClose}>
@@ -132,11 +167,18 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
             </Pressable>
             {post.type === 'workout' ? (
               <Pressable
-                style={[styles.actionButton, (importDisabled || alreadyHaveProgram || !post.program) && styles.actionDisabled]}
-                onPress={handleImport}
-                disabled={importDisabled || alreadyHaveProgram || !post.program}
+                style={[
+                  styles.actionButton,
+                  (importing || importDisabled || alreadyHaveProgram || !post.program) && styles.actionDisabled,
+                ]}
+                onPress={() => {
+                  void handleImport();
+                }}
+                disabled={importing || importDisabled || alreadyHaveProgram || !post.program}
               >
-                <Text style={styles.actionText}>{alreadyHaveProgram ? '이미 보유' : '가져오기'}</Text>
+                <Text style={styles.actionText}>
+                  {alreadyImportedProgram ? '가져온 운동' : alreadyHaveProgram ? '이미 보유' : importing ? '가져오는 중...' : '가져오기'}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -243,6 +285,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 12,
+  },
+  adNotice: {
+    marginTop: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(234,179,8,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(234,179,8,0.35)',
+  },
+  adNoticeText: {
+    color: '#FDE68A',
+    fontSize: 12,
+    fontWeight: '700',
   },
   actions: {
     flexDirection: 'row',

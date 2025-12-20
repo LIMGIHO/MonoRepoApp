@@ -19,6 +19,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
+import { usePremiumContext } from '../../../application/contexts/PremiumContext';
 import type { ProgramDay } from '../../../domain/entities/program';
 import type { PerceivedIntensity, WorkoutExerciseLog, WorkoutSessionLog, WorkoutSetLog } from '../../../domain/entities/workoutLog';
 import { RootStackParamList } from '../../navigation/types';
@@ -40,6 +41,7 @@ import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
+import { useNonPremiumInterstitial } from '../../../infrastructure/ads/useNonPremiumInterstitial';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
@@ -142,6 +144,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const { programs, presets } = useProgramContext();
   const { sessions, startSession, updateSession, completeSession, abortSession, getSessionFor, deleteSessionById } =
     useWorkoutLogContext();
+  const { isActivePremium, loadingPremium } = usePremiumContext();
+  const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
   const routeProgramId = route.params?.programId ?? null;
   const routeDayId = route.params?.dayId ?? null;
   const routeDate = route.params?.date ?? null;
@@ -939,19 +943,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         return;
       }
       if (selectedProgram?.settings?.autoProgressionEnabled === false) {
-        executeStart();
+        executeStart(undefined, undefined, false);
         return;
       }
-      // 첫 기록에서는 이전 세션이 없으므로 증량 안내를 건너뛴다.
-      if (!latestCompletedSameDay) {
-        executeStart();
-        return;
-      }
-      Alert.alert('증량을 적용할까요?', '이전 세트를 모두 성공했다면 자동 증량/시간 증가를 적용합니다.', [
-        { text: '이번엔 유지', onPress: () => executeStart(undefined, undefined, false) },
-        { text: '증량 적용', onPress: () => executeStart(), style: 'default' },
-        { text: '취소', style: 'cancel' },
-      ]);
+      // 자동 증량 팝업 대신, 사용자가 카드의 '증량 적용' 버튼으로 직접 판단하도록 기본값은 '유지'로 시작한다.
+      executeStart(undefined, undefined, false);
     },
     [abortSession, completeSession, latestCompletedSameDay, latestInProgressSession, performStart, selectedDate, selectedDay, selectedProgram, setSelectedDayId]
   );
@@ -1134,13 +1130,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           if (exercise.id !== exerciseId) return exercise;
           const progression = exercise.progression ?? {
             weightDelta: exercise.weightIncrementKg ?? 0,
-            repsDelta: 0,
-            timeDelta: 0,
+            repsDelta: exercise.repsIncrement ?? 0,
+            timeDelta: exercise.timeIncrementSeconds ?? 0,
             applied: false,
           };
-          const weightDelta = progression.weightDelta ?? (exercise.weightIncrementKg ?? 0);
-          const repsDelta = progression.repsDelta ?? 0;
-          const timeDelta = progression.timeDelta ?? 0;
+          const weightDelta = (progression.weightDelta ?? 0) || (exercise.weightIncrementKg ?? 0);
+          const repsDelta = (progression.repsDelta ?? 0) || (exercise.repsIncrement ?? 0);
+          const timeDelta = (progression.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
           const metricType = exercise.metricType ?? 'weight';
           const setLogs = exercise.setLogs.map((set) => {
             if (set.status === 'completed') {
@@ -1259,14 +1255,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [sessionId, updateSession]
   );
 
-  const handleComplete = useCallback(() => {
+  const handleComplete = useCallback(async () => {
     if (!sessionId) {
       return;
     }
     skipRestTimer();
     dismissRestMessage();
+    if (!loadingPremium && !isActivePremium) {
+      await showInterstitial();
+    }
     completeSession(sessionId);
-  }, [completeSession, dismissRestMessage, sessionId, skipRestTimer]);
+  }, [completeSession, dismissRestMessage, isActivePremium, loadingPremium, sessionId, showInterstitial, skipRestTimer]);
 
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'in-progress') {

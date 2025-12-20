@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   InteractionManager,
@@ -34,6 +35,8 @@ import { ExerciseImage } from '../components/ExerciseImage';
 import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
 import { SyncService } from '../../infrastructure/sync/SyncService';
+import { usePremiumContext } from '../../application/contexts/PremiumContext';
+import { useNonPremiumInterstitial } from '../../infrastructure/ads/useNonPremiumInterstitial';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProgramEditor'>;
 
@@ -166,23 +169,48 @@ const ensureDays = (splitCount: number, current: ProgramDay[]): ProgramDay[] => 
   return result;
 };
 
-const createExerciseFromPreset = (preset: PresetExercise): ProgramExercise => ({
-  id: createId('exercise'),
-  presetId: preset.id,
-  name: preset.name,
-  sets: 3,
-  reps: preset.primaryMuscle === '전신' ? 5 : 8,
-  setTargets: Array.from({ length: 3 }, () => (preset.primaryMuscle === '전신' ? 5 : 8)),
-  setWeights: Array.from({ length: 3 }, () => (preset.equipment === 'bodyweight' ? 0 : 20)),
-  restSeconds: preset.primaryMuscle === '전신' ? 150 : 90,
-  weightKg: preset.equipment === 'bodyweight' ? 0 : 20,
-  notes: preset.description ?? null,
-  offlineNotes: null,
-  referenceResources: [],
-  autoIncrementKg: preset.equipment === 'bodyweight' ? 0 : 2.5,
-  metricType: 'weight',
-  imageKey: resolveImageKeyFromPreset(preset.id),
-});
+const createExerciseFromPreset = (preset: PresetExercise): ProgramExercise => {
+  if (preset.id === 'running') {
+    const sets = 1;
+    const seconds = 600;
+    return {
+      id: createId('exercise'),
+      presetId: preset.id,
+      name: preset.name,
+      sets,
+      reps: seconds,
+      setTargets: [seconds],
+      setWeights: [0],
+      restSeconds: 0,
+      weightKg: 0,
+      notes: preset.description ?? null,
+      offlineNotes: null,
+      referenceResources: [],
+      autoIncrementKg: 0,
+      autoIncrementSeconds: 60,
+      metricType: 'time',
+      imageKey: resolveImageKeyFromPreset(preset.id),
+    };
+  }
+
+  return {
+    id: createId('exercise'),
+    presetId: preset.id,
+    name: preset.name,
+    sets: 3,
+    reps: preset.primaryMuscle === '전신' ? 5 : 8,
+    setTargets: Array.from({ length: 3 }, () => (preset.primaryMuscle === '전신' ? 5 : 8)),
+    setWeights: Array.from({ length: 3 }, () => (preset.equipment === 'bodyweight' ? 0 : 20)),
+    restSeconds: preset.primaryMuscle === '전신' ? 150 : 90,
+    weightKg: preset.equipment === 'bodyweight' ? 0 : 20,
+    notes: preset.description ?? null,
+    offlineNotes: null,
+    referenceResources: [],
+    autoIncrementKg: preset.equipment === 'bodyweight' ? 0 : 2.5,
+    metricType: 'weight',
+    imageKey: resolveImageKeyFromPreset(preset.id),
+  };
+};
 
 const createCustomExercise = (name: string): ProgramExercise => ({
   id: createId('exercise'),
@@ -245,6 +273,8 @@ const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
 export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const { programId } = route.params ?? {};
   const { programs, presets, createProgram, updateProgram, removeProgram, defaultSettings } = useProgramContext();
+  const { isActivePremium, loadingPremium } = usePremiumContext();
+  const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
   const { width: windowWidth } = useWindowDimensions();
 
   const existingProgram = useMemo<WorkoutProgram | undefined>(
@@ -284,6 +314,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const [undoDay, setUndoDay] = useState<{ day: ProgramDay; index: number } | null>(null);
   const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
 
   const presetCatalog = useMemo(() => {
     const coreOnly = presets.filter((preset) => CORE_PRESET_IDS.has(preset.id));
@@ -927,6 +959,13 @@ const openWeightInput = useCallback(
   }, []);
 
   const handleSaveProgram = useCallback(async () => {
+    if (isSavingRef.current) {
+      return;
+    }
+    isSavingRef.current = true;
+    setIsSaving(true);
+
+    const isNewProgram = !existingProgram;
     const sanitizedName = name.trim().length > 0 ? name.trim() : '새 운동 프로그램';
     const draft = {
       id: existingProgram?.id,
@@ -937,30 +976,54 @@ const openWeightInput = useCallback(
     };
     let programIdForSync: string | null = existingProgram?.id ?? null;
 
-    if (existingProgram) {
-      updateProgram(existingProgram.id, () => ({
-        ...existingProgram,
-        name: sanitizedName,
-        splitCount,
-        days,
-        settings,
-      }));
-    } else {
-      const created = createProgram(draft);
-      programIdForSync = created.id;
-    }
-    Alert.alert('저장 완료', existingProgram ? '프로그램이 업데이트됐어요.' : '새 프로그램을 저장했어요.');
     try {
-      const result = await SyncService.syncProgramsIfPremium(
-        programIdForSync ? [programIdForSync] : undefined
-      );
-      if (!result.ok && result.reason && result.reason !== 'not-premium') {
-        console.warn('[ProgramEditor] Failed to sync program changes:', result.reason);
+      if (existingProgram) {
+        updateProgram(existingProgram.id, () => ({
+          ...existingProgram,
+          name: sanitizedName,
+          splitCount,
+          days,
+          settings,
+        }));
+      } else {
+        const created = createProgram(draft);
+        programIdForSync = created.id;
       }
-    } catch (error) {
-      console.warn('[ProgramEditor] Program sync error', error);
+
+      if (isNewProgram && !loadingPremium && !isActivePremium) {
+        const result = await showInterstitial();
+        if (__DEV__ && !result.shown) {
+          console.log('[Ads] Program save interstitial skipped', result);
+        }
+      }
+
+      Alert.alert('저장 완료', existingProgram ? '프로그램이 업데이트됐어요.' : '새 프로그램을 저장했어요.');
+      try {
+        const result = await SyncService.syncProgramsIfPremium(
+          programIdForSync ? [programIdForSync] : undefined
+        );
+        if (!result.ok && result.reason && result.reason !== 'not-premium') {
+          console.warn('[ProgramEditor] Failed to sync program changes:', result.reason);
+        }
+      } catch (error) {
+        console.warn('[ProgramEditor] Program sync error', error);
+      }
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
     }
-  }, [createProgram, days, existingProgram, name, settings, splitCount, updateProgram]);
+  }, [
+    createProgram,
+    days,
+    existingProgram,
+    isActivePremium,
+    loadingPremium,
+    name,
+    settings,
+    showInterstitial,
+    splitCount,
+    updateProgram,
+  ]);
 
   const handleDeleteProgram = useCallback(() => {
     if (!existingProgram) {
@@ -1847,10 +1910,21 @@ const openWeightInput = useCallback(
 
       <View style={styles.actionBar}>
         <View style={styles.actionSpacer} />
-        <Pressable style={styles.primaryButton} onPress={handleSaveProgram}>
-          <Text style={styles.primaryButtonText}>
-            {existingProgram ? '프로그램 업데이트' : '프로그램 저장'}
-          </Text>
+        <Pressable
+          style={[styles.primaryButton, isSaving ? styles.primaryButtonDisabled : null]}
+          onPress={handleSaveProgram}
+          disabled={isSaving}
+        >
+          {isSaving ? (
+            <View style={styles.primaryButtonLoading}>
+              <ActivityIndicator color="#FFFFFF" />
+              <Text style={[styles.primaryButtonText, styles.primaryButtonLoadingText]}>저장 중...</Text>
+            </View>
+          ) : (
+            <Text style={styles.primaryButtonText}>
+              {existingProgram ? '프로그램 업데이트' : '프로그램 저장'}
+            </Text>
+          )}
         </Pressable>
       </View>
 
@@ -2769,6 +2843,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     marginLeft: 12,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.6,
+  },
+  primaryButtonLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  primaryButtonLoadingText: {
+    marginLeft: 10,
   },
   primaryButtonText: {
     color: '#FFFFFF',

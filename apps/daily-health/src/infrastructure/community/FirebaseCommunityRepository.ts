@@ -13,6 +13,7 @@ import {
     increment,
     runTransaction,
 } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 
 import type { CommunityPost } from '../../domain/entities/community';
 import type { CommunityRepository, CreatePostInput } from './communityRepository';
@@ -39,32 +40,80 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         return { type: 'legacy', docId: postId };
     }
 
+    private async waitForAuthReady(timeoutMs: number) {
+        const auth = firebase.getFirebaseAuth();
+        if (auth.currentUser) return auth.currentUser;
+        return await new Promise<ReturnType<typeof firebase.getFirebaseAuth>['currentUser']>((resolve) => {
+            const timeout = setTimeout(() => {
+                unsubscribe();
+                resolve(auth.currentUser);
+            }, timeoutMs);
+            const unsubscribe = onAuthStateChanged(auth, () => {
+                clearTimeout(timeout);
+                unsubscribe();
+                resolve(auth.currentUser);
+            });
+        });
+    }
+
     private async ensureAuth() {
         try {
             const auth = firebase.getFirebaseAuth();
             if (!auth.currentUser) {
-                // 익명 인증이 막혀있으면 바로 반환하여 불필요한 경고를 줄임
-                await firebase.firebaseSignInAnonymously().catch((err: any) => {
-                    if (err?.code === 'auth/admin-restricted-operation') {
-                        return;
-                    }
-                    throw err;
-                });
+                // 부팅 직후/로그인 직후 currentUser가 아직 반영되지 않은 경우가 있어 잠깐 대기
+                await this.waitForAuthReady(1500);
+            }
+            if (!auth.currentUser) {
+                // 커뮤니티 쓰기 작업은 Firebase Auth 기반 권한을 전제로 함
+                throw new Error('firebase-auth-missing');
             }
         } catch (error) {
             console.warn('[Community] Failed to ensure Firebase auth', error);
+            throw error;
         }
     }
 
-    async getPosts(limit: number, after?: string): Promise<CommunityPost[]> {
+    async getPosts(limit: number, after?: string, sort: 'latest' | 'likes' | 'downloads' = 'latest'): Promise<CommunityPost[]> {
         await this.ensureAuth();
         const fetchLimit = Math.max(limit * 2, 50);
 
-        const [workoutSnap, questionSnap, legacySnap] = await Promise.all([
-            getDocs(query(this.postsWorkoutRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
-            getDocs(query(this.postsQuestionRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
-            getDocs(query(this.legacyPostsRef, orderBy('createdAt', 'desc'), limitDocs(fetchLimit))).catch(() => null),
-        ]);
+        let orderField = 'createdAt';
+        if (sort === 'likes') orderField = 'likes';
+        if (sort === 'downloads') orderField = 'downloads';
+
+        const firebaseUid = firebase.getFirebaseAuth().currentUser?.uid ?? null;
+        let workoutSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let questionSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let legacySnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let workoutErr: any = null;
+        let questionErr: any = null;
+        let legacyErr: any = null;
+
+        try {
+            workoutSnap = await getDocs(query(this.postsWorkoutRef, orderBy(orderField, 'desc'), limitDocs(fetchLimit)));
+        } catch (e: any) {
+            workoutErr = e;
+            console.warn('[Community] getPosts posts_workout failed', { code: e?.code, message: e?.message, firebaseUid });
+        }
+        try {
+            questionSnap = await getDocs(query(this.postsQuestionRef, orderBy(orderField, 'desc'), limitDocs(fetchLimit)));
+        } catch (e: any) {
+            questionErr = e;
+            console.warn('[Community] getPosts posts_question failed', { code: e?.code, message: e?.message, firebaseUid });
+        }
+        try {
+            legacySnap = await getDocs(query(this.legacyPostsRef, orderBy(orderField, 'desc'), limitDocs(fetchLimit)));
+        } catch (e: any) {
+            legacyErr = e;
+            console.warn('[Community] getPosts posts (legacy) failed', { code: e?.code, message: e?.message, firebaseUid });
+        }
+
+        const permissionDenied = [workoutErr, questionErr, legacyErr].some((e) => e?.code === 'permission-denied');
+        if (permissionDenied) {
+            throw new Error(
+                `Firebase 권한 문제로 커뮤니티 게시글을 불러올 수 없습니다. (firebaseUid: ${firebaseUid ?? 'null'})\nFirestore rules에서 posts_workout/posts_question/posts 읽기 권한을 확인해주세요.`
+            );
+        }
 
         const workoutPosts =
             workoutSnap?.docs.map((docSnap) => this.mapDoc(this.buildId('workout', docSnap.id), docSnap.data(), 'workout')) ??
@@ -75,9 +124,11 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         const legacyPosts =
             legacySnap?.docs.map((docSnap) => this.mapDoc(this.buildId('legacy', docSnap.id), docSnap.data())) ?? [];
 
-        const merged = [...workoutPosts, ...questionPosts, ...legacyPosts].sort(
-            (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
-        );
+        const merged = [...workoutPosts, ...questionPosts, ...legacyPosts].sort((a, b) => {
+            if (sort === 'likes') return (b.likes ?? 0) - (a.likes ?? 0);
+            if (sort === 'downloads') return (b.downloads ?? 0) - (a.downloads ?? 0);
+            return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+        });
 
         if (after) {
             const index = merged.findIndex((post) => post.id === after);
@@ -158,7 +209,20 @@ export class FirebaseCommunityRepository implements CommunityRepository {
                 : parsed.type === 'question'
                     ? this.postsQuestionRef
                     : this.legacyPostsRef;
-        await updateDoc(doc(collectionRef, parsed.docId), { downloads: increment(1) }).catch(() => { });
+        try {
+            await updateDoc(doc(collectionRef, parsed.docId), { downloads: increment(1) });
+        } catch (error: any) {
+            // permission-denied면 Firestore rules 문제일 가능성이 높음 (posts_* 업데이트 권한 필요)
+            const code = error?.code;
+            const firebaseUid = firebase.getFirebaseAuth().currentUser?.uid ?? null;
+            const message =
+                code === 'permission-denied'
+                    ? `Firebase 권한 문제로 다운로드 수 업데이트가 거부되었습니다. (postId: ${postId}, type: ${parsed.type}, firebaseUid: ${firebaseUid ?? 'null'})\nFirestore rules에서 posts_workout/posts_question 문서의 downloads 업데이트를 허용해야 합니다.`
+                    : `다운로드 수 업데이트에 실패했습니다. (code: ${code ?? 'unknown'}, postId: ${postId}, firebaseUid: ${firebaseUid ?? 'null'})\n${error?.message ?? ''}`.trim();
+            const wrapped = new Error(message);
+            (wrapped as any).cause = error;
+            throw wrapped;
+        }
     }
 
     async likePost(postId: string, userId: string): Promise<boolean> {

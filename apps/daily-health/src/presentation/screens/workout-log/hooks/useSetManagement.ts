@@ -93,13 +93,13 @@ export const useSetManagement = ({ activeSession, sessionId, updateSession }: Us
                     if (exercise.id !== exerciseId) return exercise;
                     const progression = exercise.progression ?? {
                         weightDelta: exercise.weightIncrementKg ?? 0,
-                        repsDelta: 0,
-                        timeDelta: 0,
+                        repsDelta: exercise.repsIncrement ?? 0,
+                        timeDelta: exercise.timeIncrementSeconds ?? 0,
                         applied: false,
                     };
-                    const weightDelta = progression.weightDelta ?? (exercise.weightIncrementKg ?? 0);
-                    const repsDelta = progression.repsDelta ?? 0;
-                    const timeDelta = progression.timeDelta ?? 0;
+                    const weightDelta = (progression.weightDelta ?? 0) || (exercise.weightIncrementKg ?? 0);
+                    const repsDelta = (progression.repsDelta ?? 0) || (exercise.repsIncrement ?? 0);
+                    const timeDelta = (progression.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
                     const metricType = exercise.metricType ?? 'weight';
                     const nextApplied = !progression.applied;
                     return {

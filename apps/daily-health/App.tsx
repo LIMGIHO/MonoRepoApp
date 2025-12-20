@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -163,8 +163,22 @@ const MainTabNavigator: React.FC = () => (
   </Tab.Navigator>
 );
 
+import { RevenueCatService } from '@packages/lib/payment';
+import { Platform } from 'react-native';
+
 const RootNavigator: React.FC = () => {
   const { user } = useAuthContext();
+
+  React.useEffect(() => {
+    // TODO: Replace with real RevenueCat API Keys
+    const apiKey = Platform.select({
+      ios: 'appl_api_key_placeholder',
+      android: 'goog_api_key_placeholder',
+    });
+    if (apiKey) {
+      RevenueCatService.getInstance().configure(apiKey, user?.id);
+    }
+  }, [user]);
 
   return (
     <Stack.Navigator
@@ -204,6 +218,10 @@ const RootNavigator: React.FC = () => {
 };
 
 export default function App(): React.ReactElement {
+  useEffect(() => {
+    console.log('[App] __DEV__', __DEV__);
+  }, []);
+
   const navigationTheme = useMemo(
     () => ({
       ...DarkTheme,

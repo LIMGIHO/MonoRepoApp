@@ -16,6 +16,10 @@
       "import": "./src/auth/index.ts",
       "default": "./src/auth/index.ts"
     },
+    "./payment": {
+      "import": "./src/payment/index.ts",
+      "default": "./src/payment/index.ts"
+    },
     "./support": {
       "import": "./src/support/index.ts",
       "default": "./src/support/index.ts"
@@ -34,6 +38,7 @@
     "expo-auth-session": "^6.2.1",
     "firebase": "^12.2.1",
     "react-native-google-mobile-ads": "^15.7.0",
+    "react-native-purchases": "^9.6.11",
     "react-native-url-polyfill": "^3.0.0"
   },
   "peerDependencies": {

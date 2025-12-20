@@ -2,6 +2,13 @@ import type { PresetExercise } from '../entities/program';
 
 export const EXERCISE_PRESETS: PresetExercise[] = [
   {
+    id: 'running',
+    name: '런닝',
+    primaryMuscle: '유산소',
+    equipment: 'bodyweight',
+    description: '러닝(야외/트레드밀). 시간 기반으로 기록하는 유산소 운동',
+  },
+  {
     id: 'squat',
     name: '바벨 스쿼트',
     primaryMuscle: '하체',

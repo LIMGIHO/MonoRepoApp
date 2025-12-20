@@ -8,6 +8,7 @@ const sources: Record<string, ImageSourcePropType> = {
   pull: require('../../../assets/exercises/pull.png'),
   legs: require('../../../assets/exercises/legs.png'),
   custom: require('../../../assets/exercises/custom.png'),
+  running: require('../../../assets/exercises/running.png'),
   squat: require('../../../assets/exercises/squat.png'),
   deadlift: require('../../../assets/exercises/deadlift.png'),
   'bench-press': require('../../../assets/exercises/bench_press.png'),

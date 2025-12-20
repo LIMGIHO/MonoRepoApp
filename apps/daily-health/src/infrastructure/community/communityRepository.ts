@@ -27,8 +27,10 @@ type QuestionCreatePostInput = BaseCreatePostInput & {
 
 export type CreatePostInput = WorkoutCreatePostInput | QuestionCreatePostInput;
 
+export type CommunitySortOption = 'latest' | 'likes' | 'downloads';
+
 export interface CommunityRepository {
-    getPosts(limit: number, after?: string): Promise<CommunityPost[]>;
+    getPosts(limit: number, after?: string, sort?: CommunitySortOption): Promise<CommunityPost[]>;
     createPost(input: CreatePostInput): Promise<CommunityPost>;
     incrementDownloads(postId: string): Promise<void>;
     likePost(postId: string, userId: string): Promise<boolean>;

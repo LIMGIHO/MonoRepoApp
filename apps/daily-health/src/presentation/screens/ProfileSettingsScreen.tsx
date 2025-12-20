@@ -11,8 +11,10 @@ import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogConte
 import { useProgramContext } from '../../application/contexts/ProgramContext';
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 import giho3SplitHistory from '../../../backups/giho-3split-history.json';
+import { RevenueCatService } from '@packages/lib/payment';
 
 const ADMIN_HISTORY_UPLOAD_EMAIL = 'lasid84@gmail.com';
+const PREMIUM_PRICE_TEXT = '2,900';
 
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,11 +24,18 @@ const addDateKeyDays = (dateKey: string, amount: number): string => {
   return date.toISOString().slice(0, 10);
 };
 
-// Placeholder payment processor: replace with real billing SDK later.
-const processMockSubscriptionPayment = async (): Promise<{ success: boolean }> => {
-  // simulate network/payment latency
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  return { success: true };
+// 임시: 누락 구간(3분할 기록)만 업로드
+const GIHO_MISSING_RANGE_START = '2023-07-20';
+const GIHO_MISSING_RANGE_END = '2024-07-28';
+
+const filterHistoryByDateRange = (history: unknown, startInclusive: string, endInclusive: string) => {
+  if (!Array.isArray(history)) return [];
+  return history.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const date = (item as any).date;
+    if (typeof date !== 'string' || !DATE_KEY_REGEX.test(date)) return false;
+    return date >= startInclusive && date <= endInclusive;
+  });
 };
 
 const formatNumber = (value: number | null): string => (value ?? '').toString();
@@ -224,7 +233,7 @@ export const ProfileSettingsScreen: React.FC = () => {
   const handleSubscribePremium = useCallback(async () => {
     Alert.alert(
       '프리미엄 구독',
-      '프리미엄 구독 시 운동 기록이 클라우드에 자동 백업됩니다.\n\n월 구독: ₩4,900',
+      `프리미엄 구독 시 운동 기록이 클라우드에 자동 백업됩니다.\n\n월 구독: ₩${PREMIUM_PRICE_TEXT}`,
       [
         { text: '취소', style: 'cancel' },
         {
@@ -234,22 +243,52 @@ export const ProfileSettingsScreen: React.FC = () => {
             try {
               if (!user) {
                 Alert.alert('오류', '로그인이 필요합니다.');
+                setSaving(false);
                 return;
               }
 
-              const paymentResult = await processMockSubscriptionPayment();
-              if (!paymentResult.success) {
-                Alert.alert('결제 실패', '결제를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+              // 1. RevenueCat 상품 정보 가져오기
+              const offerings = await RevenueCatService.getInstance().getOfferings();
+              // 'monthly' 패키지가 존재하는지 확인 (RevenueCat Console에서 설정 필요)
+              const monthlyPackage = offerings?.monthly;
+
+              if (!monthlyPackage) {
+                // 상품을 찾을 수 없는 경우 (설정 미비)
+                console.warn('[Profile] No monthly package found inside "default" offering.');
+                Alert.alert('구독 오류', '현재 구독 가능한 상품이 없습니다. 관리자에게 문의하세요.');
+                setSaving(false);
                 return;
               }
+
+              // 2. 결제 요청
+              const { success, customerInfo, userCancelled } = await RevenueCatService.getInstance().purchasePackage(monthlyPackage);
+
+              if (userCancelled) {
+                // 사용자가 취소한 경우 조용히 종료
+                setSaving(false);
+                return;
+              }
+
+              if (!success) {
+                Alert.alert('결제 실패', '결제를 완료하지 못했습니다. 다시 시도해 주세요.');
+                setSaving(false);
+                return;
+              }
+
+              // 3. 결제 성공 처리 (Supabase 동기화)
+              // 주의: 실제 운영 환경에서는 RevenueCat Webhook을 통해 서버 간(RevenueCat -> Supabase) 동기화가 권장됩니다.
+              // 여기서는 즉각적인 UI 반영을 위해 클라이언트에서 낙관적 업데이트를 수행합니다.
 
               // Calculate premium_until (1 month from now)
               const premiumUntilDate = new Date();
               premiumUntilDate.setMonth(premiumUntilDate.getMonth() + 1);
+              // (buffer days added ideally, but sticking to simple 1 month)
 
               try {
+                // ... (Rest of the Supabase logic remains mostly the same)
                 const { data: { session } } = await supabase.auth.getSession();
                 if (!session) {
+                  // ... (re-signin logic)
                   // Try to rebuild session using cached Google id_token
                   try {
                     const cachedIdToken = await AppStorage.getPreference('google_id_token');
@@ -312,7 +351,7 @@ export const ProfileSettingsScreen: React.FC = () => {
                 Alert.alert('구독 완료', '프리미엄 구독이 활성화되었습니다!');
               } catch (syncError) {
                 console.warn('Supabase 구독 동기화 실패:', syncError);
-                Alert.alert('구독 실패', '서버에 구독 상태를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                Alert.alert('구독 실패', '결제는 성공했으나 서버 동기화에 실패했습니다. 고객센터에 문의해주세요.');
               }
 
               // Trigger initial sync
@@ -327,7 +366,7 @@ export const ProfileSettingsScreen: React.FC = () => {
         },
       ]
     );
-  }, [nickname, refreshPremium, user]);
+  }, [nickname, refreshPremium, user, remoteProfileData]);
 
   const handleDownloadAllWorkoutLogs = useCallback(async () => {
     try {
@@ -349,11 +388,7 @@ export const ProfileSettingsScreen: React.FC = () => {
         if (label) setDownloadStatus(label);
       });
       if (!result.ok) {
-        if (result.reason === 'limit') {
-          Alert.alert('내려받기 제한', '전체 내려받기는 하루 1회만 가능합니다.');
-        } else {
-          Alert.alert('내려받기 실패', '다시 시도해주세요.');
-        }
+        Alert.alert('내려받기 실패', '다시 시도해주세요.');
         return;
       }
       await reloadSessions();
@@ -374,7 +409,7 @@ export const ProfileSettingsScreen: React.FC = () => {
     if (!user?.email || user.email.toLowerCase() !== ADMIN_HISTORY_UPLOAD_EMAIL) {
       return;
     }
-    if (gihoUploadDone || gihoUploading) {
+    if (gihoUploading) {
       return;
     }
     try {
@@ -387,8 +422,8 @@ export const ProfileSettingsScreen: React.FC = () => {
 
       const ok = await new Promise<boolean>((resolve) => {
         Alert.alert(
-          '1회성 업로드',
-          'giho-3split-history.json 기록을 클라우드 운동기록(workout_logs)에 업로드할까요?\n\n(계정 제한 + 1회성)',
+          '전체 업로드(주의)',
+          'giho-3split-history.json 전체 기록을 로컬/클라우드 운동기록(workout_logs)에 업로드할까요?\n\n(관리자 계정 전용)',
           [
             { text: '취소', style: 'cancel', onPress: () => resolve(false) },
             { text: '업로드', style: 'destructive', onPress: () => resolve(true) },
@@ -430,7 +465,72 @@ export const ProfileSettingsScreen: React.FC = () => {
       setGihoUploading(false);
       setGihoUploadStatus('');
     }
-  }, [gihoUploadDone, gihoUploading, programs, reloadSessions, startSession, updateSession, user?.email]);
+  }, [gihoUploading, programs, reloadSessions, startSession, updateSession, user?.email]);
+
+  const handleAdminUploadGihoHistoryMissingRange = useCallback(async () => {
+    if (!user?.email || user.email.toLowerCase() !== ADMIN_HISTORY_UPLOAD_EMAIL) {
+      return;
+    }
+    if (gihoUploading) {
+      return;
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id ?? null;
+      if (!userId) {
+        Alert.alert('로그인이 필요합니다.');
+        return;
+      }
+
+      const filtered = filterHistoryByDateRange(
+        giho3SplitHistory as any,
+        GIHO_MISSING_RANGE_START,
+        GIHO_MISSING_RANGE_END
+      );
+      if (filtered.length === 0) {
+        Alert.alert('업로드할 데이터 없음', '누락 구간 데이터가 없습니다.');
+        return;
+      }
+
+      const ok = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          '누락 구간 업로드(임시)',
+          `누락 구간(${GIHO_MISSING_RANGE_START} ~ ${GIHO_MISSING_RANGE_END})만 업로드할까요?\n\n세션 ${filtered.length}개`,
+          [
+            { text: '취소', style: 'cancel', onPress: () => resolve(false) },
+            { text: '업로드', style: 'destructive', onPress: () => resolve(true) },
+          ]
+        );
+      });
+      if (!ok) return;
+
+      setGihoUploading(true);
+      setGihoUploadStatus('로컬로 기록 생성 중...');
+      const jsonText = JSON.stringify(filtered);
+      const report = await importGihoWorkoutLogsFromJson({
+        jsonText,
+        programs,
+        startSession,
+        updateSession,
+      } as any);
+
+      setGihoUploadStatus('클라우드 업로드 중...');
+      await SyncService.syncWorkoutLogsForRange(
+        userId,
+        GIHO_MISSING_RANGE_START,
+        addDateKeyDays(GIHO_MISSING_RANGE_END, 1)
+      );
+
+      await reloadSessions();
+      Alert.alert('업로드 완료', `imported=${report.imported}, skipped=${report.skipped}`);
+    } catch (error) {
+      console.warn('[Profile] Admin missing-range upload failed', error);
+      Alert.alert('업로드 실패', error instanceof Error ? error.message : '알 수 없는 오류');
+    } finally {
+      setGihoUploading(false);
+      setGihoUploadStatus('');
+    }
+  }, [gihoUploading, programs, reloadSessions, startSession, updateSession, user?.email]);
 
   const handleReset = useCallback(() => {
     Alert.alert('프로필 초기화', '기록된 신체 지표를 초기화할까요?', [
@@ -510,8 +610,8 @@ export const ProfileSettingsScreen: React.FC = () => {
           <Text style={styles.premiumBenefitsTitle}>프리미엄 혜택</Text>
           <Text style={styles.premiumBenefitItem}>- 운동 기록 클라우드 백업/복구</Text>
           <Text style={styles.premiumBenefitItem}>- 캘린더: 선택한 월 동기화(하루 1회)</Text>
-          <Text style={styles.premiumBenefitItem}>- 캘린더: 전체 운동 기록 내려받기(하루 1회)</Text>
-          <Text style={styles.premiumBenefitsNote}>※ 일부 기능은 과도한 트래픽 방지를 위해 일일 횟수 제한이 있어요.</Text>
+          <Text style={styles.premiumBenefitItem}>- 캘린더: 전체 운동 기록 내려받기</Text>
+          <Text style={styles.premiumBenefitsNote}>※ 월 동기화는 과도한 트래픽 방지를 위해 일일 1회 제한이 있어요.</Text>
         </View>
         {isActivePremium ? (
           <View style={styles.premiumDownloadSection}>
@@ -531,29 +631,41 @@ export const ProfileSettingsScreen: React.FC = () => {
                 {downloadStatus || '내려받는 중...'} ({Math.round(downloadProgress * 100)}%)
               </Text>
             ) : (
-              <Text style={styles.downloadHint}>하루 1회만 가능해요.</Text>
+              <Text style={styles.downloadHint}>클라우드에 저장된 모든 운동 기록을 내려받아요.</Text>
             )}
           </View>
         ) : null}
 
-        {user?.email?.toLowerCase() === ADMIN_HISTORY_UPLOAD_EMAIL && !gihoUploadDone ? (
+        {/*
+          관리자용 업로드 버튼(1회성)은 현재 사용하지 않으므로 숨김 처리.
+          필요 시 handleAdminUploadGihoHistory / handleAdminUploadGihoHistoryMissingRange 를 다시 노출하면 됨.
+        */}
+        {/* {user?.email?.toLowerCase() === ADMIN_HISTORY_UPLOAD_EMAIL ? (
           <View style={styles.premiumDownloadSection}>
             <Pressable
               style={[styles.primaryButton, styles.adminButton, gihoUploading && styles.disabledButton]}
-              onPress={handleAdminUploadGihoHistory}
+              onPress={handleAdminUploadGihoHistoryMissingRange}
               disabled={gihoUploading}
             >
               {gihoUploading ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Text style={styles.primaryButtonText}>[관리자] 3분할 기록 1회 업로드</Text>
+                <Text style={styles.primaryButtonText}>[관리자] 3분할 누락 구간 업로드(임시)</Text>
               )}
             </Pressable>
             <Text style={styles.downloadHint}>
-              {gihoUploadStatus || 'lasid84@gmail.com 계정에만 보이는 1회성 버튼입니다.'}
+              {gihoUploadStatus ||
+                `누락 구간(${GIHO_MISSING_RANGE_START} ~ ${GIHO_MISSING_RANGE_END})만 업로드합니다. (전체 업로드 완료 표시: ${gihoUploadDone ? '예' : '아니오'})`}
             </Text>
+            <Pressable
+              style={[styles.secondaryButton, styles.adminButton, gihoUploading && styles.disabledButton]}
+              onPress={handleAdminUploadGihoHistory}
+              disabled={gihoUploading}
+            >
+              <Text style={styles.secondaryButtonText}>[관리자] 전체 업로드(주의)</Text>
+            </Pressable>
           </View>
-        ) : null}
+        ) : null} */}
         {!isActivePremium && (
           <Pressable
             style={[styles.primaryButton, styles.premiumButton, saving && styles.disabledButton]}
@@ -563,7 +675,7 @@ export const ProfileSettingsScreen: React.FC = () => {
             {saving ? (
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryButtonText}>프리미엄 구독하기 (₩4,900/월)</Text>
+              <Text style={styles.primaryButtonText}>프리미엄 구독하기 (₩{PREMIUM_PRICE_TEXT}/월)</Text>
             )}
           </Pressable>
         )}

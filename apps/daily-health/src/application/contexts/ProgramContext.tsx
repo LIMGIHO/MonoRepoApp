@@ -184,6 +184,28 @@ const createPresetExercise = (
   overrides?: Partial<ProgramExercise>
 ): ProgramExercise => {
   const preset = findPreset(presetId);
+  if (presetId === 'running') {
+    const sets = overrides?.sets ?? 1;
+    const seconds = overrides?.reps ?? 600;
+    return {
+      id: createId('exercise'),
+      presetId,
+      name: overrides?.name ?? preset?.name ?? '커스텀 운동',
+      sets,
+      reps: seconds,
+      setTargets: Array.from({ length: sets }, () => seconds),
+      setWeights: Array.from({ length: sets }, () => 0),
+      restSeconds: overrides?.restSeconds ?? 0,
+      weightKg: 0,
+      notes: overrides?.notes ?? preset?.description ?? null,
+      offlineNotes: overrides?.offlineNotes ?? '',
+      referenceResources: overrides?.referenceResources ?? [],
+      autoIncrementKg: 0,
+      autoIncrementSeconds: overrides?.autoIncrementSeconds ?? 60,
+      metricType: overrides?.metricType ?? 'time',
+      imageKey: overrides?.imageKey ?? resolveImageKeyFromPreset(presetId),
+    };
+  }
   const sets = overrides?.sets ?? 5;
   const reps = overrides?.reps ?? 5;
   const restSeconds = overrides?.restSeconds ?? 90;
