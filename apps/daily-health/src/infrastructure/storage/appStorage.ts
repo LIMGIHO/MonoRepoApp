@@ -403,5 +403,52 @@ export const AppStorage = {
         await getDb().runAsync(`DELETE FROM ${WORKOUT_LOG_TABLE} WHERE id IN (${placeholders})`, uniqueLosers);
       }
     }
+  },
+
+  // --- Blocking & Reporting ---
+  async getBlockedUserIds(): Promise<string[]> {
+    const raw = await this.getPreference('blocked_users');
+    try {
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async addBlockedUserId(userId: string): Promise<void> {
+    const current = await this.getBlockedUserIds();
+    if (!current.includes(userId)) {
+      const next = [...current, userId];
+      await this.setPreference('blocked_users', JSON.stringify(next));
+    }
+  },
+
+  async removeBlockedUserId(userId: string): Promise<void> {
+    const current = await this.getBlockedUserIds();
+    const next = current.filter((id) => id !== userId);
+    await this.setPreference('blocked_users', JSON.stringify(next));
+  },
+
+  async getReportedPostIds(): Promise<string[]> {
+    const raw = await this.getPreference('reported_posts');
+    try {
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async addReportedPostId(postId: string): Promise<void> {
+    const current = await this.getReportedPostIds();
+    if (!current.includes(postId)) {
+      const next = [...current, postId];
+      await this.setPreference('reported_posts', JSON.stringify(next));
+    }
+  },
+
+  async removeReportedPostId(postId: string): Promise<void> {
+    const current = await this.getReportedPostIds();
+    const next = current.filter((id) => id !== postId);
+    await this.setPreference('reported_posts', JSON.stringify(next));
   }
 };

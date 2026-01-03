@@ -74,14 +74,21 @@ export class FirebaseCommunityRepository implements CommunityRepository {
     }
 
     async getPosts(limit: number, after?: string, sort: 'latest' | 'likes' | 'downloads' = 'latest'): Promise<CommunityPost[]> {
-        await this.ensureAuth();
         const fetchLimit = Math.max(limit * 2, 50);
 
         let orderField = 'createdAt';
         if (sort === 'likes') orderField = 'likes';
         if (sort === 'downloads') orderField = 'downloads';
 
-        const firebaseUid = firebase.getFirebaseAuth().currentUser?.uid ?? null;
+        // 게시글 "읽기"는 Firebase Auth 없이도 동작할 수 있어야 함 (게스트/로그인 전).
+        // 권한이 필요한 경우는 Firestore rules에서 permission-denied로 떨어짐.
+        const firebaseUid = (() => {
+            try {
+                return firebase.getFirebaseAuth().currentUser?.uid ?? null;
+            } catch {
+                return null;
+            }
+        })();
         let workoutSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
         let questionSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
         let legacySnap: Awaited<ReturnType<typeof getDocs>> | null = null;
@@ -271,6 +278,36 @@ export class FirebaseCommunityRepository implements CommunityRepository {
         const userLikesRef = collection(this.firestore, 'users', userId, 'liked_posts');
         const snapshot = await getDocs(userLikesRef);
         return snapshot.docs.map((doc) => doc.id);
+    }
+
+    async reportPost(postId: string, reporterId: string, reason: string, additionalReason?: string): Promise<void> {
+        await this.ensureAuth();
+        const parsed = this.parseId(postId);
+        const collectionRef =
+            parsed.type === 'workout'
+                ? this.postsWorkoutRef
+                : parsed.type === 'question'
+                    ? this.postsQuestionRef
+                    : this.legacyPostsRef;
+        const postRef = doc(collectionRef, parsed.docId);
+
+        // 1. Save report record
+        const reportsRef = collection(this.firestore, 'reports');
+        await addDoc(reportsRef, {
+            postId,
+            reporterId,
+            reason,
+            additionalReason: additionalReason || null,
+            createdAt: serverTimestamp(),
+            status: 'pending' // pending -> reviewed -> processed
+        });
+
+        // 2. Increment reportCount on the post (hidden filter can use this)
+        try {
+            await updateDoc(postRef, { reportCount: increment(1) });
+        } catch (e) {
+            console.warn('[Community] Failed to increment reportCount', e);
+        }
     }
 
     private toMillis(value: any) {

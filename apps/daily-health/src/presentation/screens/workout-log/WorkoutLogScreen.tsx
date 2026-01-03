@@ -57,6 +57,7 @@ type ActiveTimeSetState = {
   exerciseName: string;
   remaining: number;
   duration: number;
+  isPreparing?: boolean;
 };
 
 const CHIP_OPTIONS = {
@@ -142,7 +143,7 @@ const WorkoutSessionSummary = ({
 
 export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const { programs, presets } = useProgramContext();
-  const { sessions, startSession, updateSession, completeSession, abortSession, getSessionFor, deleteSessionById } =
+  const { sessions, startSession, updateSession, completeSession, resumeSession, abortSession, getSessionFor, deleteSessionById } =
     useWorkoutLogContext();
   const { isActivePremium, loadingPremium } = usePremiumContext();
   const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
@@ -237,6 +238,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const timeSetIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [coachVisible, setCoachVisible] = useState(false);
   const [coachIndex, setCoachIndex] = useState(0);
+  const [completeWithTimeModalVisible, setCompleteWithTimeModalVisible] = useState(false);
+  const [manualFinishTime, setManualFinishTime] = useState('');
   const activeSession = useMemo(() => {
     const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
     if (!selectedProgram || !selectedDayId) {
@@ -376,6 +379,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       setActiveTimeSet((prev) => {
         if (!prev) {
           return null;
+        }
+        if (prev.isPreparing) {
+          if (prev.remaining <= 1) {
+            // 준비 끝, 본 타이머 시작
+            return {
+              ...prev,
+              isPreparing: false,
+              remaining: prev.duration,
+            };
+          }
+          return { ...prev, remaining: prev.remaining - 1 };
         }
         return { ...prev, remaining: Math.max(0, prev.remaining - 1) };
       });
@@ -611,9 +625,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, []);
 
   const handleOpenAddExerciseModal = useCallback(() => {
+    if (activeSession?.status === 'completed') {
+      Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
+      return;
+    }
     resetAddExerciseForm();
     setAddExerciseVisible(true);
-  }, [resetAddExerciseForm]);
+  }, [activeSession?.status, resetAddExerciseForm]);
 
   const handleCloseAddExerciseModal = useCallback(() => {
     setAddExerciseVisible(false);
@@ -621,6 +639,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handleConfirmAddExercise = useCallback(() => {
     if (!sessionId) {
+      return;
+    }
+    const currentSession = sessions.find((s) => s.id === sessionId);
+    if (!currentSession) {
+      return;
+    }
+    if (currentSession.status === 'completed') {
+      Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
       return;
     }
     const trimmedName = newExerciseName.trim();
@@ -726,14 +752,22 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, []);
 
   useEffect(() => {
-    if (activeTimeSet && activeTimeSet.remaining <= 0) {
+    if (activeTimeSet && !activeTimeSet.isPreparing && activeTimeSet.remaining <= 0) {
       finalizeTimeSet(activeTimeSet);
     }
   }, [activeTimeSet, finalizeTimeSet]);
 
   const handleRemoveExercise = useCallback(
     (exerciseId: string) => {
-      if (!sessionId || !activeSession) {
+      if (!sessionId) {
+        return;
+      }
+      const currentSession = sessions.find((s) => s.id === sessionId);
+      if (!currentSession) {
+        return;
+      }
+      if (currentSession.status === 'completed') {
+        Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
         return;
       }
       Alert.alert(
@@ -970,10 +1004,18 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handlePressSet = useCallback(
     (exerciseId: string, setId: string) => {
-      if (!sessionId || !activeSession) {
+      if (!sessionId) {
         return;
       }
-      const exercise = activeSession.exerciseLogs.find((item) => item.id === exerciseId);
+      const currentSession = sessions.find((s) => s.id === sessionId);
+      if (!currentSession) {
+        return;
+      }
+      if (currentSession.status === 'completed') {
+        Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
+        return;
+      }
+      const exercise = currentSession.exerciseLogs.find((item) => item.id === exerciseId);
       const setLog = exercise?.setLogs.find((log) => log.id === setId);
       if (!exercise || !setLog) {
         return;
@@ -988,7 +1030,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
             setId,
             exerciseName: exercise.name,
             duration: targetSeconds,
-            remaining: targetSeconds,
+            remaining: 3, // 3초 준비 시간
+            isPreparing: true,
           });
         if (activeTimeSet && activeTimeSet.exerciseId === exerciseId && activeTimeSet.setId === setId) {
           setActiveTimeSet(null);
@@ -1052,7 +1095,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }));
 
       setEditingSet(null);
-      if (activeSession.status === 'in-progress') {
+      if (currentSession.status === 'in-progress') {
         startRestTimer(exercise, setId);
       }
       const nextTarget = getNextSetTarget(exerciseId, setId);
@@ -1060,7 +1103,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         scrollToSetKey(makeSetKey(nextTarget.exerciseId, nextTarget.setId));
       }
     },
-    [activeSession, activeTimeSet, getNextSetTarget, scrollToSetKey, sessionId, startRestTimer, updateSession]
+    [activeSession, activeTimeSet, getNextSetTarget, scrollToSetKey, sessionId, startRestTimer, updateSession, sessions]
   );
 
   const handleCompleteNextPendingSet = useCallback(() => {
@@ -1083,17 +1126,27 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet, showWarmupPrompt, handleStartWarmupRest]);
 
   const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
+    const currentSession = sessions.find((s) => s.id === sessionId);
+    if (currentSession?.status === 'completed') {
+      Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
+      return;
+    }
     setEditingSet((prev) => {
       if (prev && prev.exerciseId === exerciseId && prev.setId === setId) {
         return null;
       }
       return { exerciseId, setId };
     });
-  }, []);
+  }, [sessions, sessionId]);
 
   const handleModalCommitMetric = useCallback(
     (field: 'actualWeightKg' | 'actualReps', value: number) => {
       if (!editingSet || !sessionId) {
+        return;
+      }
+      const currentSession = sessions.find((s) => s.id === sessionId);
+      if (currentSession?.status === 'completed') {
+        Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
         return;
       }
       updateSession(sessionId, (session) => ({
@@ -1123,7 +1176,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const handleApplyProgression = useCallback(
     (exerciseId: string) => {
-      if (!sessionId || !activeSession) return;
+      if (!sessionId) {
+        return;
+      }
+      const currentSession = sessions.find((s) => s.id === sessionId);
+      if (!currentSession) return;
+
+      if (currentSession.status === 'completed') {
+        Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
+        return;
+      }
+
       updateSession(sessionId, (session) => ({
         ...session,
         exerciseLogs: session.exerciseLogs.map((exercise) => {
@@ -1255,17 +1318,63 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [sessionId, updateSession]
   );
 
-  const handleComplete = useCallback(async () => {
-    if (!sessionId) {
-      return;
-    }
+  const performCompletion = useCallback(async (timestamp?: number) => {
+    if (!sessionId) return;
     skipRestTimer();
     dismissRestMessage();
     if (!loadingPremium && !isActivePremium) {
-      await showInterstitial();
+      const result = await showInterstitial({ timeoutMs: 15000 });
+      if (!result.shown) {
+        console.warn('[Ads] Workout completion interstitial skipped', result);
+      }
     }
-    completeSession(sessionId);
+    completeSession(sessionId, timestamp);
   }, [completeSession, dismissRestMessage, isActivePremium, loadingPremium, sessionId, showInterstitial, skipRestTimer]);
+
+  const handleComplete = useCallback(async () => {
+    if (!sessionId) return;
+    Alert.alert('세션 완료', '완료 시간을 설정할까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '완료 시간 직접 입력',
+        onPress: () => {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          setManualFinishTime(`${hh}:${mm}`);
+          setCompleteWithTimeModalVisible(true);
+        },
+      },
+      { text: '지금 완료', style: 'default', onPress: () => performCompletion() },
+    ]);
+  }, [performCompletion, sessionId]);
+
+  const handleConfirmManualCompletion = useCallback(() => {
+    if (!activeSession) return;
+    const parts = manualFinishTime.split(':');
+    if (parts.length !== 2) {
+      Alert.alert('시간 형식 오류', 'HH:MM 형식으로 입력해주세요.');
+      return;
+    }
+    const hh = Number(parts[0]);
+    const mm = Number(parts[1]);
+    if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+      Alert.alert('시간 형식 오류', '올바른 시간을 입력해주세요.');
+      return;
+    }
+
+    // Use startedAt as the base date, fallback to now if not available
+    const baseDate = new Date(activeSession.startedAt ?? Date.now());
+    const targetDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mm);
+
+    // If the target time is earlier than the start time, assume it crossed midnight
+    if (activeSession.startedAt && targetDate.getTime() < activeSession.startedAt) {
+      targetDate.setDate(targetDate.getDate() + 1);
+    }
+
+    performCompletion(targetDate.getTime());
+    setCompleteWithTimeModalVisible(false);
+  }, [activeSession, manualFinishTime, performCompletion]);
 
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'in-progress') {
@@ -1274,10 +1383,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     }
     if (!hasPendingSets && !completionPromptShownRef.current) {
       completionPromptShownRef.current = true;
-      Alert.alert('세션을 완료할까요?', '모든 세트를 마쳤어요. 세션을 마무리할까요?', [
-        { text: '더 진행', style: 'cancel' },
-        { text: '세션 완료', onPress: handleComplete },
-      ]);
+      // Auto prompt invokes handleComplete which now asks for time
+      handleComplete();
     }
     if (hasPendingSets) {
       completionPromptShownRef.current = false;
@@ -1288,23 +1395,18 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!sessionId || !activeSession || activeSession.status !== 'completed') {
       return;
     }
-    Alert.alert('완료를 취소할까요?', '세션을 다시 진행 중 상태로 되돌립니다.', [
+    Alert.alert('완료를 취소할까요?', '세션을 다시 진행 중 상태로 되돌립니다. (클라우드 상태도 변경됩니다)', [
       { text: '유지', style: 'cancel' },
       {
         text: '취소하고 계속하기',
         style: 'destructive',
         onPress: () => {
           completionPromptShownRef.current = true;
-          updateSession(sessionId, (session: WorkoutSessionLog) => ({
-            ...session,
-            status: 'in-progress',
-            endedAt: null,
-            perceivedIntensity: null,
-          }));
+          resumeSession(sessionId);
         },
       },
     ]);
-  }, [activeSession, sessionId, updateSession]);
+  }, [activeSession, sessionId, resumeSession]);
 
   const handleResetSession = useCallback(() => {
     if (!activeSession || !selectedDay || !selectedProgram) {
@@ -1679,11 +1781,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         </ScrollView>
 
         {activeTimeSet ? (
-          <View style={styles.timeSetBanner}>
+          <View style={[styles.timeSetBanner, activeTimeSet.isPreparing && styles.timeSetBannerPreparing]}>
             <View>
-              <Text style={styles.timeSetBannerTitle}>{activeTimeSet.exerciseName}</Text>
+              <Text style={styles.timeSetBannerTitle}>
+                {activeTimeSet.isPreparing ? '준비하세요!' : activeTimeSet.exerciseName}
+              </Text>
               <Text style={styles.timeSetBannerSubtitle}>
-                남은 시간 {formatCountdown(activeTimeSet.remaining)}
+                {activeTimeSet.isPreparing ? '준비 시간 ' : '남은 시간 '}
+                {formatCountdown(activeTimeSet.remaining)}
               </Text>
             </View>
             <Pressable style={styles.timeSetCancelButton} onPress={handleCancelTimeSet}>
@@ -1782,6 +1887,49 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         onSubmit={handleConfirmAddExercise}
         recommendedExercises={allExerciseNames}
       />
+      <Modal
+        visible={completeWithTimeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCompleteWithTimeModalVisible(false)}
+      >
+        <View style={styles.addExerciseOverlay}>
+          <Pressable style={styles.addExerciseBackdrop} onPress={() => setCompleteWithTimeModalVisible(false)} />
+          <View style={styles.addExerciseCard}>
+            <Text style={styles.addExerciseTitle}>완료 시간 설정</Text>
+            <Text style={styles.addExerciseSubtitle}>
+              운동을 마친 시간(HH:MM)을 입력해주세요.
+            </Text>
+            <View style={styles.addExerciseField}>
+              <Text style={styles.addExerciseLabel}>종료 시간</Text>
+              <TextInput
+                style={styles.addExerciseInput}
+                value={manualFinishTime}
+                onChangeText={setManualFinishTime}
+                placeholder="HH:MM"
+                placeholderTextColor="#6B7280"
+                keyboardType="numbers-and-punctuation"
+                autoFocus
+                maxLength={5}
+              />
+            </View>
+            <View style={styles.addExerciseActions}>
+              <Pressable
+                style={styles.addExerciseCancel}
+                onPress={() => setCompleteWithTimeModalVisible(false)}
+              >
+                <Text style={styles.addExerciseCancelText}>취소</Text>
+              </Pressable>
+              <Pressable
+                style={styles.addExerciseSubmit}
+                onPress={handleConfirmManualCompletion}
+              >
+                <Text style={styles.addExerciseSubmitText}>완료</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <SetAdjustModal
         data={editingSetData}
         onChangeValue={handleModalCommitMetric}

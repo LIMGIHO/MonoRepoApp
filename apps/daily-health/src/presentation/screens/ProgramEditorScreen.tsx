@@ -50,9 +50,25 @@ const CORE_PRESET_IDS = new Set([
   'leg-press',
   'lunge',
   'plank',
+  'running',
 ]);
 
-const clampValue = (value: number, min = 1, max = 300) => Math.min(Math.max(value, min), max);
+const clampByMetric = (value: number, type: 'weight' | 'reps' | 'time' = 'reps', min = 1) => {
+  const max = type === 'time' ? 36000 : 300; // 10 hours for time, 300 for reps
+  return Math.min(Math.max(value, min), max);
+};
+
+const formatMetricValue = (value: number, type: 'weight' | 'reps' | 'time'): string => {
+  if (type !== 'time') return String(value);
+  if (value < 60) return `${value}초`;
+  const hrs = Math.floor(value / 3600);
+  const mins = Math.floor((value % 3600) / 60);
+  const secs = value % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+};
 
 const normalizeSetTargets = (exercise: ProgramExercise): number[] => {
   const fallback = exercise.reps;
@@ -102,6 +118,36 @@ const parseSetWeightInput = (text: string): number | null => {
     return null;
   }
   return value;
+};
+
+const parseTimeToSeconds = (text: string): number | null => {
+  const cleaned = text.trim().replace(/\s/g, '');
+  if (!cleaned) return null;
+
+  // 1:20:30 또는 5:00 형태 파싱
+  if (cleaned.includes(':')) {
+    const parts = cleaned.split(':');
+    if (parts.length === 2) {
+      const mins = parseInt(parts[0], 10);
+      const secs = parseInt(parts[1], 10);
+      if (Number.isNaN(mins) || Number.isNaN(secs)) return null;
+      return mins * 60 + secs;
+    }
+    if (parts.length === 3) {
+      const hrs = parseInt(parts[0], 10);
+      const mins = parseInt(parts[1], 10);
+      const secs = parseInt(parts[2], 10);
+      if (Number.isNaN(hrs) || Number.isNaN(mins) || Number.isNaN(secs)) return null;
+      return hrs * 3600 + mins * 60 + secs;
+    }
+  }
+
+  // 숫자만 있는 경우 초 단위로 간주
+  if (/^\d+$/.test(cleaned)) {
+    return parseInt(cleaned, 10);
+  }
+
+  return null;
 };
 
 const formatRestDuration = (seconds: number): string => {
@@ -307,6 +353,13 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     scope: 'all' | number;
     kind: 'reps' | 'weight';
   } | null>(null);
+
+  const targetExerciseForInput = useMemo(() => {
+    if (!repInputTarget) return null;
+    const day = days.find((d) => d.id === repInputTarget.dayId);
+    return day?.exercises.find((ex) => ex.id === repInputTarget.exerciseId) ?? null;
+  }, [repInputTarget, days]);
+
   const [repInputValue, setRepInputValue] = useState('');
   const repInputRef = useRef<TextInput | null>(null);
   const [bulkAdjustMode, setBulkAdjustMode] = useState<Record<string, 'reps' | 'weight'>>({});
@@ -326,13 +379,12 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     const columns = 5;
     const gap = 8;
     // ScrollView(20) + dayCard(18) + exerciseCard(16) = 54 * 2 = 108
-    // border, 여백 등을 고려하여 추가 여유분 포함
-    const totalHorizontalPadding = (20 + 18 + 16) * 2 + 16;
+    const totalHorizontalPadding = (20 + 18 + 16) * 2 + 8;
     const usableWidth = windowWidth - totalHorizontalPadding;
-    // floor 대신 정확한 계산으로 각 wrapper가 딱 맞게 들어가도록
     const totalGapWidth = gap * (columns - 1);
     const wrapperWidth = (usableWidth - totalGapWidth) / columns;
-    const circleSize = Math.max(30, Math.min(wrapperWidth - 12, 48));
+    // circleSize를 wrapperWidth에 더 가깝게(여유 2px) 키우고 최대치도 52로 상향
+    const circleSize = Math.max(34, Math.min(wrapperWidth - 2, 52));
     return { columns, gap, wrapperWidth, circleSize };
   }, [windowWidth]);
 
@@ -540,9 +592,9 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         exercises: day.exercises.map((exercise) =>
           exercise.id === exerciseId
             ? {
-                ...exercise,
-                metricType,
-              }
+              ...exercise,
+              metricType,
+            }
             : exercise
         ),
       }));
@@ -800,7 +852,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     (dayId: string, exerciseId: string, setIndex: number, delta: number) => {
       updateExercise(dayId, exerciseId, (exercise) => {
         const targets = normalizeSetTargets(exercise);
-        targets[setIndex] = clampValue(targets[setIndex] + delta);
+        targets[setIndex] = clampByMetric(targets[setIndex] + delta, exercise.metricType ?? 'reps');
         return {
           ...exercise,
           setTargets: targets,
@@ -813,8 +865,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleAdjustAllReps = useCallback(
     (dayId: string, exerciseId: string, delta: number) => {
       updateExercise(dayId, exerciseId, (exercise) => {
-        const nextBase = clampValue(exercise.reps + delta);
-        const targets = normalizeSetTargets(exercise).map((value) => clampValue(value + delta));
+        const nextBase = clampByMetric(exercise.reps + delta, exercise.metricType ?? 'reps');
+        const targets = normalizeSetTargets(exercise).map((value) => clampByMetric(value + delta, exercise.metricType ?? 'reps'));
         return {
           ...exercise,
           reps: nextBase,
@@ -864,21 +916,30 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     [updateDay]
   );
 
-const openRepInput = useCallback(
-  (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
-    setRepInputValue(String(currentValue));
-    setRepInputTarget({ dayId, exerciseId, scope, kind: 'reps' });
-  },
-  []
-);
+  const openRepInput = useCallback(
+    (dayId: string, exerciseId: string, scope: 'all' | number, currentValue: number) => {
+      const day = days.find((d) => d.id === dayId);
+      const ex = day?.exercises.find((e) => e.id === exerciseId);
+      const isTime = ex?.metricType === 'time';
 
-const openWeightInput = useCallback(
-  (dayId: string, exerciseId: string, currentValue: number) => {
-    setRepInputValue(String(currentValue));
-    setRepInputTarget({ dayId, exerciseId, scope: 'all', kind: 'weight' });
-  },
-  []
-);
+      if (isTime) {
+        // "1:20:30" 또는 "5:00" 형태로 변환 (초 단위 제거)
+        setRepInputValue(formatMetricValue(currentValue, 'time').replace('초', ''));
+      } else {
+        setRepInputValue(String(currentValue));
+      }
+      setRepInputTarget({ dayId, exerciseId, scope, kind: 'reps' });
+    },
+    [days]
+  );
+
+  const openWeightInput = useCallback(
+    (dayId: string, exerciseId: string, currentValue: number) => {
+      setRepInputValue(String(currentValue));
+      setRepInputTarget({ dayId, exerciseId, scope: 'all', kind: 'weight' });
+    },
+    []
+  );
 
   const closeRepInput = useCallback(() => {
     setRepInputTarget(null);
@@ -895,15 +956,29 @@ const openWeightInput = useCallback(
     if (!repInputTarget) {
       return;
     }
-    const parsed = Number.parseFloat(repInputValue.replace(',', '.'));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      Alert.alert('유효한 숫자를 입력해주세요.');
+
+    const metricType = targetExerciseForInput?.metricType ?? 'reps';
+    let parsed: number | null = null;
+
+    if (repInputTarget.kind === 'reps') {
+      if (metricType === 'time') {
+        parsed = parseTimeToSeconds(repInputValue);
+      } else {
+        parsed = Number.parseInt(repInputValue, 10);
+      }
+    } else {
+      parsed = Number.parseFloat(repInputValue.replace(',', '.'));
+    }
+
+    if (parsed == null || !Number.isFinite(parsed) || parsed <= 0) {
+      Alert.alert('유효한 값을 입력해주세요.');
       return;
     }
+
     const { dayId, exerciseId, scope, kind } = repInputTarget;
 
     if (kind === 'reps') {
-      const sanitized = clampValue(Math.round(parsed));
+      const sanitized = clampByMetric(metricType === 'time' ? parsed : Math.round(parsed), metricType);
       if (scope === 'all') {
         updateExercise(dayId, exerciseId, (exercise) => ({
           ...exercise,
@@ -913,7 +988,8 @@ const openWeightInput = useCallback(
       } else {
         updateExercise(dayId, exerciseId, (exercise) => {
           const targets = normalizeSetTargets(exercise);
-          targets[scope] = sanitized;
+          const sanitizedForIndividual = clampByMetric(metricType === 'time' ? parsed : Math.round(parsed), exercise.metricType ?? 'reps');
+          targets[scope] = sanitizedForIndividual;
           return {
             ...exercise,
             setTargets: targets,
@@ -923,14 +999,21 @@ const openWeightInput = useCallback(
     } else {
       updateExercise(dayId, exerciseId, (exercise) => {
         // 사용자가 직접 입력한 값은 증량 단위와 무관하게 그대로 반영(최대 두 자리 소수)
-        const next = Math.max(0, Math.round(parsed * 100) / 100);
+        const next = Math.max(0, Math.round(parsed! * 100) / 100);
         const weights = normalizeSetWeights(exercise).map(() => next);
         return { ...exercise, weightKg: next, setWeights: weights };
       });
     }
 
     closeRepInput();
-  }, [closeRepInput, repInputTarget, repInputValue, updateExercise, settings.equipment.minPlateWeight]);
+  }, [
+    closeRepInput,
+    repInputTarget,
+    repInputValue,
+    updateExercise,
+    targetExerciseForInput,
+    settings.equipment.minPlateWeight,
+  ]);
 
   const updateSettings = useCallback((updater: (prev: ProgramSettings) => ProgramSettings) => {
     setSettings((prev) => updater(cloneSettings(prev)));
@@ -991,26 +1074,33 @@ const openWeightInput = useCallback(
       }
 
       if (isNewProgram && !loadingPremium && !isActivePremium) {
-        const result = await showInterstitial();
-        if (__DEV__ && !result.shown) {
-          console.log('[Ads] Program save interstitial skipped', result);
+        const result = await showInterstitial({ timeoutMs: 15000 });
+        if (!result.shown) {
+          console.warn('[Ads] Program save interstitial skipped', result);
         }
       }
 
-      Alert.alert('저장 완료', existingProgram ? '프로그램이 업데이트됐어요.' : '새 프로그램을 저장했어요.');
-      try {
-        const result = await SyncService.syncProgramsIfPremium(
-          programIdForSync ? [programIdForSync] : undefined
-        );
-        if (!result.ok && result.reason && result.reason !== 'not-premium') {
-          console.warn('[ProgramEditor] Failed to sync program changes:', result.reason);
-        }
-      } catch (error) {
-        console.warn('[ProgramEditor] Program sync error', error);
+      if (existingProgram) {
+        Alert.alert('저장 완료', '프로그램이 업데이트됐어요.', [{ text: '확인', onPress: () => navigation.goBack() }], {
+          cancelable: false,
+        });
+      } else {
+        Alert.alert('저장 완료', '새 프로그램을 저장했어요.', [{ text: '확인', onPress: () => navigation.goBack() }], {
+          cancelable: false,
+        });
       }
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
+    }
+
+    // 프리미엄 유저인 경우에만 백그라운드에서 동기화 시도 (UI를 블로킹하지 않음)
+    if (isActivePremium) {
+      SyncService.syncProgramsIfPremium(
+        programIdForSync ? [programIdForSync] : undefined
+      ).catch(err => {
+        console.warn('[ProgramEditor] Background sync error:', err);
+      });
     }
   }, [
     createProgram,
@@ -1019,6 +1109,7 @@ const openWeightInput = useCallback(
     isActivePremium,
     loadingPremium,
     name,
+    navigation,
     settings,
     showInterstitial,
     splitCount,
@@ -1204,10 +1295,10 @@ const openWeightInput = useCallback(
                 const metricType = exercise.metricType ?? 'weight';
                 const setTargets = normalizeSetTargets(exercise);
                 const uniformSet = setTargets.every((value) => value === setTargets[0]);
-                const unitLabel = metricType === 'time' ? '초' : '회';
+                const unitLabel = metricType === 'time' ? '' : '회';
                 const repsSummary = uniformSet
-                  ? `${setTargets[0]}${unitLabel}`
-                  : `${Math.min(...setTargets)}~${Math.max(...setTargets)}${unitLabel}`;
+                  ? formatMetricValue(setTargets[0], metricType) + unitLabel
+                  : `${formatMetricValue(Math.min(...setTargets), metricType)}~${formatMetricValue(Math.max(...setTargets), metricType)}${unitLabel}`;
                 const maxWeight = Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10);
                 const weightSummary =
                   metricType === 'time'
@@ -1329,7 +1420,7 @@ const openWeightInput = useCallback(
                             })}
                           </View>
                         </View>
-                          <View style={styles.setSection}>
+                        <View style={styles.setSection}>
                           <View style={styles.setSectionHeader}>
                             <View>
                               <Text style={styles.sectionSubtitle}>세트 설정</Text>
@@ -1398,7 +1489,17 @@ const openWeightInput = useCallback(
                                     delayLongPress={250}
                                     hitSlop={10}
                                   >
-                                    <Text style={styles.setCircleValue}>{value}</Text>
+                                    <Text
+                                      style={[
+                                        styles.setCircleValue,
+                                        {
+                                          // 한 시간이 넘는 경우(7자 이상) 대응을 위해 폰트 크기 동적 조절
+                                          fontSize: formatMetricValue(value, metricType).length >= 6 ? 12 : 16,
+                                        }
+                                      ]}
+                                    >
+                                      {formatMetricValue(value, metricType)}
+                                    </Text>
                                   </Pressable>
                                   <Pressable
                                     style={[styles.setAdjustButton, styles.setAdjustButtonMinus]}
@@ -1991,18 +2092,34 @@ const openWeightInput = useCallback(
         <Pressable style={styles.repModalBackdrop} onPress={closeRepInput}>
           <Pressable style={styles.repModalContent} onPress={(event) => event.stopPropagation()}>
             <Text style={styles.repModalTitle}>
-              {repInputTarget?.kind === 'weight' ? '무게 입력' : '반복 횟수 입력'}
+              {repInputTarget?.kind === 'weight'
+                ? '무게 입력'
+                : targetExerciseForInput?.metricType === 'time'
+                  ? '시간 입력'
+                  : '반복 횟수 입력'}
             </Text>
             <TextInput
               style={styles.repModalInput}
               value={repInputValue}
               onChangeText={setRepInputValue}
               ref={repInputRef}
-              keyboardType={repInputTarget?.kind === 'weight' ? 'decimal-pad' : 'number-pad'}
+              keyboardType={
+                repInputTarget?.kind === 'weight'
+                  ? 'decimal-pad'
+                  : targetExerciseForInput?.metricType === 'time'
+                    ? 'default'
+                    : 'number-pad'
+              }
               returnKeyType="done"
               autoFocus
               selectTextOnFocus
-              placeholder={repInputTarget?.kind === 'weight' ? '예: 55.5' : '예: 12'}
+              placeholder={
+                repInputTarget?.kind === 'weight'
+                  ? '예: 55.5'
+                  : targetExerciseForInput?.metricType === 'time'
+                    ? '예: 1:20:00 또는 300'
+                    : '예: 12'
+              }
               placeholderTextColor="#6B7280"
               onSubmitEditing={handleConfirmRepInput}
             />
@@ -2020,7 +2137,7 @@ const openWeightInput = useCallback(
           </Pressable>
         </Pressable>
       </Modal>
-    </SafeAreaView>
+    </SafeAreaView >
   );
 };
 
@@ -2530,7 +2647,7 @@ const styles = StyleSheet.create({
   },
   setCircleValue: {
     color: '#F0F9FF',
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
   },
   setCircleLabel: {

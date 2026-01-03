@@ -13,6 +13,7 @@ import { CommunityPostDetail } from './components/CommunityPostDetail';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import type { CommunityPostType } from '../../../domain/entities/community';
 import { communityImportedProgramId } from '../../../utils/communityImport';
+import { useAuthContext } from '../../../application/contexts/AuthContext';
 
 export const CommunityScreen: React.FC = () => {
   return (
@@ -25,6 +26,7 @@ export const CommunityScreen: React.FC = () => {
 const CommunityScreenContent: React.FC = () => {
   const { incrementDownloads, likePost, posts, sortOption, setSortOption } = useCommunityFeedContext();
   const { programs, createProgram } = useProgramContext();
+  const { user } = useAuthContext();
   const navigation = useNavigation();
   const resolveTabNavigation = (nav: any) => {
     let cursor = nav;
@@ -44,6 +46,7 @@ const CommunityScreenContent: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<CommunityPostType>('workout');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
   const [difficultyModalVisible, setDifficultyModalVisible] = useState(false);
+  const isGuest = !user || user.provider === 'guest';
 
   const difficultyLabels: Record<string, string> = {
     all: '전체 난이도',
@@ -182,14 +185,16 @@ const CommunityScreenContent: React.FC = () => {
             onSelectPost={(id) => setSelectedPostId(id)}
           />
 
-          <View style={styles.fabContainer}>
-            <Pressable
-              style={styles.fabButton}
-              onPress={() => setCreatePostVisible(true)}
-            >
-              <Text style={styles.fabIcon}>+</Text>
-            </Pressable>
-          </View>
+          {!isGuest && (
+            <View style={styles.fabContainer}>
+              <Pressable
+                style={styles.fabButton}
+                onPress={() => setCreatePostVisible(true)}
+              >
+                <Text style={styles.fabIcon}>+</Text>
+              </Pressable>
+            </View>
+          )}
 
           {/* Create Post Modal */}
           <Modal

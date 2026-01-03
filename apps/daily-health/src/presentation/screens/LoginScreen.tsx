@@ -59,6 +59,19 @@ export const LoginScreen: React.FC = () => {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
   const [uiLocked, setUiLocked] = useState(false);
+  const [rememberedEmail, setRememberedEmail] = useState<string | null>(null);
+  const [storedRefreshToken, setStoredRefreshToken] = useState<string | null>(null);
+
+  // 이전에 로그인했던 정보 불러오기
+  useEffect(() => {
+    Promise.all([
+      AppStorage.getPreference('last_login_email'),
+      AppStorage.getPreference('google_refresh_token'),
+    ]).then(([email, token]) => {
+      setRememberedEmail(email);
+      setStoredRefreshToken(token);
+    });
+  }, []);
   // 프로그램 동기화(차이 비교/반영)는 홈의 ProgramListScreen에서 단일 모달로 처리합니다.
 
   // Android 에뮬레이터에서 첫 로그인 실패 방지
@@ -70,20 +83,7 @@ export const LoginScreen: React.FC = () => {
       }).catch(() => null);
     }
   }, []);
-  const heroImages = useMemo(
-    () => [
-      require('../../../assets/main.png'),
-      require('../../../assets/main2.png'),
-      require('../../../assets/main3.png'),
-      require('../../../assets/main4.png'),
-      require('../../../assets/main55.png'),
-      require('../../../assets/main6.png'),
-      require('../../../assets/main7.png'),
-      require('../../../assets/main8.png'),
-    ],
-    []
-  );
-  const [heroIndex, setHeroIndex] = useState(0);
+  const heroImage = useMemo(() => require('../../../assets/main.png'), []);
 
   const googleAuthConfig = useMemo(() => {
     const extras = (Constants?.expoConfig?.extra as Record<string, unknown> | undefined)?.['googleAuth'] as
@@ -113,8 +113,8 @@ export const LoginScreen: React.FC = () => {
   const { loading, error, isConfigured, requestReady, signIn: googleSignIn, signInSilently, resetError } =
     useGoogleOAuth({
       config: googleAuthConfig,
-      rememberedEmail: null,
-      storedRefreshToken: null,
+      rememberedEmail,
+      storedRefreshToken,
     });
 
   const googleErrorMessage = useMemo(() => {
@@ -145,37 +145,7 @@ export const LoginScreen: React.FC = () => {
     return Number.isFinite(parsed) ? parsed : null;
   }, []);
 
-  useEffect(() => {
-    let active = true;
 
-    if (!isConfigured) {
-      return () => {
-        active = false;
-      };
-    }
-
-    (async () => {
-      try {
-        const result = await signInSilently();
-        if (!active || !result) {
-          return;
-        }
-        signIn({
-          id: result.user.id,
-          email: result.user.email,
-          name: result.user.name,
-          avatar: result.user.avatar,
-          provider: 'google',
-        });
-      } catch (silentError) {
-        console.warn('[LoginScreen] Silent Google login failed', silentError);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [isConfigured, signIn, signInSilently]);
 
   useEffect(() => {
     if (googleErrorMessage || generalError) {
@@ -202,7 +172,14 @@ export const LoginScreen: React.FC = () => {
     setUiLocked(true);
 
     try {
-      const result = await googleSignIn();
+      // 1. 먼저 저장된 리프레시 토큰으로 자동 로그인 시도
+      let result = await signInSilently();
+
+      // 2. 자동 로그인 실패 시에만 대화상자(팝업) 띄우기
+      if (!result) {
+        result = await googleSignIn();
+      }
+
       if (!result) {
         setUiLocked(false);
         return;
@@ -218,6 +195,17 @@ export const LoginScreen: React.FC = () => {
       });
       const savedNickname = await AppStorage.getPreference('nickname');
       const defaultNickname = savedNickname ?? result.user.name ?? null;
+
+      // 다음 로그인을 위해 이메일 및 리프레시 토큰 기억
+      if (result.user.email) {
+        await AppStorage.setPreference('last_login_email', result.user.email);
+        setRememberedEmail(result.user.email);
+      }
+      if (result.tokens.refreshToken) {
+        await AppStorage.setPreference('google_refresh_token', result.tokens.refreshToken);
+        setStoredRefreshToken(result.tokens.refreshToken);
+      }
+
       let resolvedNickname = defaultNickname;
       let resolvedPremiumFlag = false;
       let resolvedPremiumUntil: string | null = null;
@@ -301,45 +289,48 @@ export const LoginScreen: React.FC = () => {
 
       // Program sync prompt handled on home screen (ProgramListScreen).
 
-    // Firestore 연동 기능(커뮤니티/프로그램 공유)을 위해 Firebase Auth에도 로그인
-    try {
-      if (!idToken) {
-        console.warn('[LoginScreen] Firebase sign-in skipped: missing idToken');
-      } else {
-        const accessToken = result.tokens.accessToken ?? undefined;
-        console.log('[LoginScreen] Firebase credential attempt', {
-          hasIdToken: Boolean(idToken),
-          hasAccessToken: Boolean(accessToken),
-        });
-        const credential = firebase.GoogleAuthProvider.credential(idToken, accessToken);
-        const fbResult = await firebase.firebaseSignInWithCredential(credential);
-        console.log('[LoginScreen] Firebase sign-in success', {
-          uid: fbResult.user?.uid,
-          providerData: fbResult.user?.providerData?.map((p) => p?.providerId),
+      // Firestore 연동 기능(커뮤니티/프로그램 공유)을 위해 Firebase Auth에도 로그인
+      try {
+        if (!idToken) {
+          console.warn('[LoginScreen] Firebase sign-in skipped: missing idToken');
+        } else {
+          const accessToken = result.tokens.accessToken ?? undefined;
+          console.log('[LoginScreen] Firebase credential attempt', {
+            hasIdToken: Boolean(idToken),
+            hasAccessToken: Boolean(accessToken),
+          });
+          const credential = firebase.GoogleAuthProvider.credential(idToken, accessToken);
+          const fbResult = await firebase.firebaseSignInWithCredential(credential);
+          console.log('[LoginScreen] Firebase sign-in success', {
+            uid: fbResult.user?.uid,
+            providerData: fbResult.user?.providerData?.map((p) => p?.providerId),
+          });
+        }
+      } catch (fbError) {
+        console.warn('[LoginScreen] Firebase sign-in failed', fbError);
+        Alert.alert('로그인 알림', 'Firebase 연동에 실패했습니다. 일부 기능(커뮤니티 좋아요/공유)에 제한이 있을 수 있어요.');
+      }
+
+      // 0.5초 대기: 파이어베이스 인증 상태가 시스템 전체에 전파될 시간을 줍니다.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      signIn({
+        id: supabaseUid ?? googleUid,
+        email: result.user.email,
+        name: resolvedNickname ?? defaultNickname ?? result.user.name,
+        avatar: result.user.avatar,
+        provider: 'google',
+      });
+
+      // 프리미엄이면 원격에서 받은 바디 지표를 로컬 프로필에 반영
+      if (resolvedPremiumFlag && resolvedBodyMetrics) {
+        updateProfile({
+          heightCm: resolvedBodyMetrics.heightCm ?? null,
+          weightKg: resolvedBodyMetrics.weightKg ?? null,
+          bodyFatPercent: resolvedBodyMetrics.bodyFatPercent ?? null,
+          restingHeartRate: resolvedBodyMetrics.restingHeartRate ?? null,
         });
       }
-    } catch (fbError) {
-      console.warn('[LoginScreen] Firebase sign-in failed', fbError);
-      Alert.alert('로그인 알림', 'Firebase 연동에 실패했습니다. 일부 기능(커뮤니티 좋아요/공유)에 제한이 있을 수 있어요.');
-    }
-
-    signIn({
-      id: supabaseUid ?? googleUid,
-      email: result.user.email,
-      name: resolvedNickname ?? defaultNickname ?? result.user.name,
-      avatar: result.user.avatar,
-      provider: 'google',
-    });
-
-    // 프리미엄이면 원격에서 받은 바디 지표를 로컬 프로필에 반영
-    if (resolvedPremiumFlag && resolvedBodyMetrics) {
-      updateProfile({
-        heightCm: resolvedBodyMetrics.heightCm ?? null,
-        weightKg: resolvedBodyMetrics.weightKg ?? null,
-        bodyFatPercent: resolvedBodyMetrics.bodyFatPercent ?? null,
-        restingHeartRate: resolvedBodyMetrics.restingHeartRate ?? null,
-      });
-    }
     } catch (signInError) {
       console.warn('[LoginScreen] Google sign-in failed', signInError);
       const message = signInError instanceof Error ? signInError.message : '로그인에 실패했습니다.';
@@ -357,9 +348,15 @@ export const LoginScreen: React.FC = () => {
       await firebase.firebaseSignOut().catch(() => { });
       await AppStorage.setPreference('is_premium', 'false');
       await AppStorage.setPreference('premium_until', '');
+      await AppStorage.setPreference('google_refresh_token', '');
+      await AppStorage.setPreference('last_login_email', '');
+      await AppStorage.setPreference('google_id_token', '');
       SyncService._isPremium = null;
       SyncService._lastCheck = 0;
       await AsyncStorage.removeItem('premium_status_cache');
+
+      setRememberedEmail(null);
+      setStoredRefreshToken(null);
 
       // Firebase 없이 로컬 게스트 세션 생성
       signIn({
@@ -373,10 +370,6 @@ export const LoginScreen: React.FC = () => {
     }
   }, [signIn]);
 
-  const handleRotateHero = useCallback(() => {
-    setHeroIndex((prev) => (prev + 1) % heroImages.length);
-  }, [heroImages.length]);
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
@@ -389,10 +382,7 @@ export const LoginScreen: React.FC = () => {
         </View>
 
         <View style={styles.illustration}>
-          <Pressable onPress={handleRotateHero} hitSlop={10}>
-            <Image source={heroImages[heroIndex]} style={styles.logo} />
-          </Pressable>
-          <Text style={styles.illustrationHint}>이미지를 눌러 다른 버전 보기 ({heroIndex + 1}/{heroImages.length})</Text>
+          <Image source={heroImage} style={styles.logo} />
         </View>
 
         <View style={styles.buttonSection}>

@@ -31,7 +31,7 @@ import type {
 } from './src/presentation/navigation/types';
 import { ProgramSharingProvider } from './src/application/contexts/ProgramSharingContext';
 import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
-import { ProgramEditorScreen } from '@/presentation/screens/ProgramEditorScreen';
+import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
 import { PremiumProvider } from './src/application/contexts/PremiumContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -163,22 +163,8 @@ const MainTabNavigator: React.FC = () => (
   </Tab.Navigator>
 );
 
-import { RevenueCatService } from '@packages/lib/payment';
-import { Platform } from 'react-native';
-
 const RootNavigator: React.FC = () => {
   const { user } = useAuthContext();
-
-  React.useEffect(() => {
-    // TODO: Replace with real RevenueCat API Keys
-    const apiKey = Platform.select({
-      ios: 'appl_api_key_placeholder',
-      android: 'goog_api_key_placeholder',
-    });
-    if (apiKey) {
-      RevenueCatService.getInstance().configure(apiKey, user?.id);
-    }
-  }, [user]);
 
   return (
     <Stack.Navigator
@@ -190,26 +176,29 @@ const RootNavigator: React.FC = () => {
       }}
     >
       {user ? (
-        <>
-          <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />
+        [
+          <Stack.Screen key="MainTabs" name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />,
           <Stack.Screen
+            key="ProgramEditor"
             name="ProgramEditor"
             component={ProgramEditorScreen}
             options={({ route }) => ({
               title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
             })}
-          />
+          />,
           <Stack.Screen
+            key="ProfileSettings"
             name="ProfileSettings"
             component={ProfileSettingsScreen}
             options={{ title: '프로필 관리' }}
-          />
+          />,
           <Stack.Screen
+            key="AccessibilitySettings"
             name="AccessibilitySettings"
             component={AccessibilitySettingsScreen}
             options={{ title: '접근성 설정' }}
           />
-        </>
+        ]
       ) : (
         <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
       )}

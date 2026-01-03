@@ -9,6 +9,8 @@ interface HeroCardProps {
   nextMetaLabel?: string;
   nextDayDescriptor: string;
   onStart: () => void;
+  onSubscribe?: (() => void) | null;
+  showSubscribe?: boolean;
 }
 
 export const HeroCard: React.FC<HeroCardProps> = ({
@@ -19,6 +21,8 @@ export const HeroCard: React.FC<HeroCardProps> = ({
   nextMetaLabel,
   nextDayDescriptor,
   onStart,
+  onSubscribe,
+  showSubscribe,
 }) => (
   <View style={styles.heroCard}>
     <View style={styles.heroTextGroup}>
@@ -29,6 +33,11 @@ export const HeroCard: React.FC<HeroCardProps> = ({
         <Pressable style={styles.primaryCta} onPress={onStart}>
           <Text style={styles.primaryCtaText}>운동 시작</Text>
         </Pressable>
+        {showSubscribe && onSubscribe ? (
+          <Pressable style={styles.subscribeCta} onPress={onSubscribe}>
+            <Text style={styles.subscribeCtaText}>✨ 프리미엄 구독</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
     <View style={styles.heroStats}>
@@ -53,11 +62,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#0C1424',
     borderRadius: 24,
     padding: 20,
+    paddingRight: 16,
     borderWidth: 1,
     borderColor: '#1C2A42',
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 16,
+    gap: 12,
   },
   heroTextGroup: {
     flex: 1,
@@ -81,12 +91,10 @@ const styles = StyleSheet.create({
   },
   heroActions: {
     marginTop: 16,
-    flexDirection: 'row',
+    flexDirection: 'column',
     gap: 8,
-    flexWrap: 'wrap',
   },
   primaryCta: {
-    flex: 1,
     backgroundColor: '#27AE60',
     borderRadius: 14,
     paddingVertical: 12,
@@ -96,6 +104,26 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
+  },
+  subscribeCta: {
+    alignSelf: 'stretch',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    backgroundColor: '#F59E0B',
+    alignItems: 'center',
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  subscribeCtaText: {
+    color: '#000000',
+    fontSize: 14,
+    fontWeight: '800',
   },
   heroStats: {
     width: 190,

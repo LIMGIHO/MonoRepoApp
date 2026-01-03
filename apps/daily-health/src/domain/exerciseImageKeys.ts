@@ -19,9 +19,8 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   'leg-raise': 'custom',
   'pull-up': 'pull-up',
   'barbell-row': 'barbell-row',
-  'bicep-curl': 'pull',
+  'bicep-curl': 'barbell-curl',
   'hanging-leg-raise': 'hanging-leg-raise',
-  'hanging_leg_raise': 'hanging-leg-raise',
 };
 
 export const resolveImageKeyFromPreset = (presetId?: string | null): string => {

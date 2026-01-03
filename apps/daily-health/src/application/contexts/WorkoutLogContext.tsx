@@ -30,7 +30,8 @@ type WorkoutLogContextValue = {
   sessions: WorkoutSessionLog[];
   startSession: (options: StartSessionOptions) => Promise<WorkoutSessionLog>;
   updateSession: (sessionId: string, updater: (session: WorkoutSessionLog) => WorkoutSessionLog) => Promise<void>;
-  completeSession: (sessionId: string) => Promise<void>;
+  completeSession: (sessionId: string, endedAt?: number) => Promise<void>;
+  resumeSession: (sessionId: string) => Promise<void>;
   abortSession: (sessionId: string) => Promise<void>;
   getSessionFor: (programId: string, dayId: string, date: string) => WorkoutSessionLog | undefined;
   clearSessions: () => void;
@@ -587,11 +588,11 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const finishSession = useCallback(
-    async (sessionId: string, status: WorkoutSessionStatus) => {
+    async (sessionId: string, status: WorkoutSessionStatus, endedAt?: number) => {
       await updateSession(sessionId, (session) => ({
         ...session,
         status,
-        endedAt: Date.now(),
+        endedAt: endedAt ?? Date.now(),
       }));
     },
     [updateSession]
@@ -614,12 +615,23 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const completeSession = useCallback(
-    async (sessionId: string) => {
-      await finishSession(sessionId, 'completed');
+    async (sessionId: string, endedAt?: number) => {
+      await finishSession(sessionId, 'completed', endedAt);
       // Sync workout logs for premium users; fire-and-forget.
       syncWorkoutLogs();
     },
     [finishSession, syncWorkoutLogs]
+  );
+
+  const resumeSession = useCallback(
+    async (sessionId: string) => {
+      await updateSession(sessionId, (session) => ({
+        ...session,
+        status: 'in-progress',
+        endedAt: null,
+      }));
+    },
+    [updateSession]
   );
 
   const abortSession = useCallback(
@@ -659,6 +671,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       startSession,
       updateSession,
       completeSession,
+      resumeSession,
       abortSession,
       getSessionFor,
       clearSessions,
@@ -671,6 +684,9 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       clearSessions,
       completeSession,
       deleteSessionById,
+      getSessionFor,
+      reloadSessions,
+      resumeSession,
       getSessionFor,
       reloadSessions,
       sessions,

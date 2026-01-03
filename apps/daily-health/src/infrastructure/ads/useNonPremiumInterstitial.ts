@@ -14,6 +14,10 @@ type ShowResult = {
   reason?: 'premium' | 'unsupported' | 'busy' | 'not_loaded' | 'error';
 };
 
+type ShowOptions = {
+  timeoutMs?: number;
+};
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function useNonPremiumInterstitial() {
@@ -69,7 +73,7 @@ export function useNonPremiumInterstitial() {
     [interstitial]
   );
 
-  const showIfEligible = useCallback(async (): Promise<ShowResult> => {
+  const showIfEligible = useCallback(async (options?: ShowOptions): Promise<ShowResult> => {
     if (isActivePremium) {
       return { shown: false, reason: 'premium' };
     }
@@ -82,7 +86,7 @@ export function useNonPremiumInterstitial() {
     showingRef.current = true;
 
     try {
-      const loaded = await ensureLoaded();
+      const loaded = await ensureLoaded(options?.timeoutMs ?? 5000);
       if (!loaded) {
         if (__DEV__) {
           console.log('[Ads] Interstitial not loaded within timeout');

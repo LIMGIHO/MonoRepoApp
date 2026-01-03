@@ -13,12 +13,13 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     backgroundColor: '#1F2937',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   image: {
-    width: '78%',
-    height: '78%',
-    resizeMode: 'contain',
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
   },
 });

@@ -118,9 +118,9 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
     return Boolean(
       sanitizedConfig.expoClientId ||
-        sanitizedConfig.iosClientId ||
-        sanitizedConfig.androidClientId ||
-        sanitizedConfig.webClientId
+      sanitizedConfig.iosClientId ||
+      sanitizedConfig.androidClientId ||
+      sanitizedConfig.webClientId
     );
   }, [
     expoClientIdForProxy,
@@ -198,7 +198,6 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         loginHint,
         extraParams: {
           access_type: 'offline',
-          ...(hasStoredRefreshToken ? {} : { prompt: 'consent' }),
         },
       };
 

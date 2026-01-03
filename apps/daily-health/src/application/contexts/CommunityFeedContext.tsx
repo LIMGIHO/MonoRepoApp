@@ -7,6 +7,7 @@ import type { WorkoutProgram } from '../../domain/entities/program';
 import type { CommunityRepository, CreatePostInput, CommunitySortOption } from '../../infrastructure/community/communityRepository';
 import { FirebaseCommunityRepository } from '../../infrastructure/community/FirebaseCommunityRepository';
 import { firebase } from '@packages/lib';
+import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 import { sanitizeProgramForShare } from './ProgramSharingContext';
 
@@ -39,6 +40,12 @@ type CommunityFeedContextValue = {
     likePost: (postId: string) => Promise<void>;
     sortOption: CommunitySortOption;
     setSortOption: (option: CommunitySortOption) => void;
+    blockedUserIds: Set<string>;
+    reportedPostIds: Set<string>;
+    blockUser: (userId: string) => Promise<void>;
+    unblockUser: (userId: string) => Promise<void>;
+    removeReportedPostLocally: (postId: string) => Promise<void>;
+    reportPost: (postId: string, userId: string, reason: string, additionalReason?: string) => Promise<void>;
 };
 
 const CommunityFeedContext = createContext<CommunityFeedContextValue | undefined>(undefined);
@@ -59,13 +66,17 @@ class NoopCommunityRepository implements CommunityRepository {
     async getLikedPostIds(): Promise<string[]> {
         return [];
     }
+    async reportPost(): Promise<void> {
+        return;
+    }
 }
 
 export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { user } = useAuthContext();
     const repository = useMemo<CommunityRepository>(() => {
-        // 로그인 전/게스트일 땐 네트워크 호출을 막기 위해 noop 사용
-        if (!user || user.provider === 'guest') {
+        // 완전 비로그인 상태(!user)에서는 네트워크 호출을 막기 위해 noop 사용
+        // (게스트는 게시글 "보기"는 가능해야 하므로 Firebase repo 사용)
+        if (!user) {
             return new NoopCommunityRepository();
         }
         return new FirebaseCommunityRepository();
@@ -75,6 +86,21 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const [refreshing, setRefreshing] = useState(false);
     const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
     const [sortOption, setSortOption] = useState<CommunitySortOption>('latest');
+    const [blockedUserIds, setBlockedUserIds] = useState<Set<Set<string>['has'] extends (val: string) => boolean ? string : any>>(new Set());
+    const [reportedPostIds, setReportedPostIds] = useState<Set<string>>(new Set());
+
+    // Load blocked/reported data
+    useEffect(() => {
+        const loadBlockedData = async () => {
+            const [blocked, reported] = await Promise.all([
+                AppStorage.getBlockedUserIds(),
+                AppStorage.getReportedPostIds()
+            ]);
+            setBlockedUserIds(new Set(blocked));
+            setReportedPostIds(new Set(reported));
+        };
+        loadBlockedData();
+    }, []);
 
     const waitForFirebaseUid = useCallback(async (timeoutMs = 1500) => {
         const auth = firebase.getFirebaseAuth();
@@ -104,7 +130,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const loadInitial = useCallback(async () => {
         setLoading(true);
         try {
-            const firebaseUid = user ? await waitForFirebaseUid() : null;
+            const firebaseUid = user && user.provider !== 'guest' ? await waitForFirebaseUid() : null;
             const [initialPosts, likedIds] = await Promise.all([
                 repository.getPosts(20, undefined, sortOption),
                 firebaseUid
@@ -134,7 +160,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
     const refresh = useCallback(async () => {
         setRefreshing(true);
         try {
-            const firebaseUid = user ? await waitForFirebaseUid() : null;
+            const firebaseUid = user && user.provider !== 'guest' ? await waitForFirebaseUid() : null;
             const [initialPosts, likedIds] = await Promise.all([
                 repository.getPosts(20, undefined, sortOption),
                 firebaseUid
@@ -174,7 +200,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const createPost = useCallback(
         async (payload: CreatePostPayload) => {
-            if (!user) {
+            if (!user || user.provider === 'guest') {
                 Alert.alert('로그인이 필요합니다', '게시글을 작성하려면 로그인해주세요.');
                 throw new Error('not-authenticated');
             }
@@ -211,6 +237,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const incrementDownloads = useCallback(
         async (postId: string) => {
+            // 게스트/비로그인은 다운로드 수 업데이트(서버 반영)를 하지 않음.
+            // 가져오기(로컬 저장) 자체는 가능해야 하므로 여기서 실패 팝업을 띄우지 않는다.
+            if (!user || user.provider === 'guest') {
+                return;
+            }
+
             setPosts((prev) =>
                 prev.map((post) => (post.id === postId ? { ...post, downloads: (post.downloads ?? 0) + 1 } : post))
             );
@@ -223,12 +255,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 Alert.alert('다운로드 수 업데이트 실패', message);
             }
         },
-        [repository]
+        [repository, user]
     );
 
     const likePost = useCallback(
         async (postId: string) => {
-            if (!user) {
+            if (!user || user.provider === 'guest') {
                 Alert.alert('로그인 필요', '좋아요를 누르려면 로그인이 필요합니다.');
                 return;
             }
@@ -315,6 +347,47 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
         [repository, user, likedPostIds]
     );
 
+    const blockUser = useCallback(async (userId: string) => {
+        await AppStorage.addBlockedUserId(userId);
+        setBlockedUserIds(prev => new Set(prev).add(userId));
+        Alert.alert('차단 완료', '해당 사용자의 콘텐츠가 블라인드 처리됩니다.');
+    }, []);
+
+    const unblockUser = useCallback(async (userId: string) => {
+        await AppStorage.removeBlockedUserId(userId);
+        setBlockedUserIds(prev => {
+            const next = new Set(prev);
+            next.delete(userId);
+            return next;
+        });
+        Alert.alert('차단 해제', '해당 사용자의 콘텐츠를 다시 볼 수 있습니다.');
+    }, []);
+
+    const reportPost = useCallback(async (postId: string, authorId: string, reason: string, additionalReason?: string) => {
+        if (!user || user.provider === 'guest') {
+            Alert.alert('로그인 필요', '신고 기능을 이용하려면 로그인이 필요합니다.');
+            return;
+        }
+
+        try {
+            await repository.reportPost(postId, user.id, reason, additionalReason);
+            await AppStorage.addReportedPostId(postId);
+            setReportedPostIds(prev => new Set(prev).add(postId));
+
+            Alert.alert(
+                '신고 접수',
+                '신고가 정상적으로 접수되었습니다. 부적절한 콘텐츠는 24시간 이내에 검토 후 조치됩니다.\n\n해당 사용자를 차단하시겠습니까?',
+                [
+                    { text: '아니오', style: 'cancel' },
+                    { text: '네 (차단)', onPress: () => blockUser(authorId) }
+                ]
+            );
+        } catch (error) {
+            console.error('[Community] Report failed', error);
+            Alert.alert('오류', '신고 처리에 실패했습니다. 잠시 후 다시 시도해주세요.');
+        }
+    }, [repository, user, blockUser]);
+
     const value = useMemo(
         () => ({
             posts,
@@ -327,8 +400,21 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             likePost,
             sortOption,
             setSortOption,
+            blockedUserIds,
+            reportedPostIds,
+            blockUser,
+            unblockUser,
+            removeReportedPostLocally: async (postId: string) => {
+                await AppStorage.removeReportedPostId(postId);
+                setReportedPostIds(prev => {
+                    const next = new Set(prev);
+                    next.delete(postId);
+                    return next;
+                });
+            },
+            reportPost,
         }),
-        [createPost, incrementDownloads, likePost, loadMore, loading, posts, refresh, refreshing, sortOption]
+        [createPost, incrementDownloads, likePost, loadMore, loading, posts, refresh, refreshing, sortOption, blockedUserIds, reportedPostIds, blockUser, unblockUser, reportPost]
     );
 
     return <CommunityFeedContext.Provider value={value}>{children}</CommunityFeedContext.Provider>;

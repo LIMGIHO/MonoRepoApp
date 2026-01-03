@@ -11,12 +11,13 @@ export function useAdmobRewarded(
   );
 
   useEffect(() => {
-    if (!isLoaded) load();
-  }, [isLoaded, load]);
-
-  useEffect(() => {
-    console.log('[Admob Rewarded status]', { isLoaded, isClosed, error });
-  }, [isLoaded, isClosed, error]);
+    console.log('[Admob Rewarded status]', {
+      isLoaded,
+      isClosed,
+      isEarnedReward: isEarnedReward ?? false,
+      error,
+    });
+  }, [isLoaded, isClosed, isEarnedReward, error]);
 
   return {
     isSupported: true,

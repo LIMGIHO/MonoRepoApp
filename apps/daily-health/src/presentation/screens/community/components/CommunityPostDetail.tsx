@@ -85,6 +85,7 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
           throw new Error('광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
         }
         if (!result.earned) {
+          console.warn('[Ads] Community import rewarded not earned', result);
           Alert.alert('가져오기 취소', '광고를 끝까지 시청해야 운동 프로그램을 가져올 수 있어요.');
           return;
         }

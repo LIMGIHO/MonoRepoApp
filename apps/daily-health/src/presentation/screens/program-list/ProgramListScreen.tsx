@@ -499,6 +499,10 @@ export const ProgramListScreen: React.FC = () => {
     }
   }, [programSyncModal]);
 
+  const handleOpenSubscribe = useCallback(() => {
+    navigation.navigate('ProfileSettings');
+  }, [navigation]);
+
   return (
     <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
       <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
@@ -518,6 +522,8 @@ export const ProgramListScreen: React.FC = () => {
           nextMetaLabel={todayMetaLabel}
           nextDayDescriptor={todayMetaValue}
           onStart={handleOpenLogPicker}
+          showSubscribe={!isActivePremiumMemo && !isGuest}
+          onSubscribe={handleOpenSubscribe}
         />
 
         <ProgramListHeader

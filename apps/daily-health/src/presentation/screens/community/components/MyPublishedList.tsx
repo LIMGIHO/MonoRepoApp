@@ -17,7 +17,7 @@ export const MyPublishedList: React.FC<{ myPublished: PublishedProgramSummary[] 
             <Text style={styles.programTitle}>{item.title}</Text>
             <Text style={styles.programMeta}>{item.tags.slice(0, 2).map((tag) => `#${tag.label}`).join(' ')}</Text>
           </View>
-          <Text style={styles.programStat}>{item.downloads} 다운로드</Text>
+          <Text style={styles.programStat}>📥 {item.downloads}  ❤️ {item.likes}</Text>
         </View>
       ))
     )}

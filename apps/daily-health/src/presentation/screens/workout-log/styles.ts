@@ -915,6 +915,10 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  timeSetBannerPreparing: {
+    borderColor: '#F59E0B',
+    backgroundColor: '#451A0322',
+  },
   timeSetBannerTitle: {
     color: '#DBEAFE',
     fontSize: 15,

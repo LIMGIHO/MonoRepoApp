@@ -29,12 +29,18 @@ export const AuthProviderComponent: React.FC<{ children: React.ReactNode }> = ({
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(false);
 
-  const resetPremiumCache = () => {
+  const clearAuthData = () => {
+    // 프리미엄 상태 초기화
     SyncService._isPremium = null;
     SyncService._lastCheck = 0;
     AsyncStorage.removeItem('premium_status_cache').catch(() => { });
     AppStorage.setPreference('is_premium', 'false').catch(() => { });
     AppStorage.setPreference('premium_until', '').catch(() => { });
+
+    // 로그인 정보 및 토큰 초기화
+    AppStorage.setPreference('google_refresh_token', '').catch(() => { });
+    AppStorage.setPreference('last_login_email', '').catch(() => { });
+    AppStorage.setPreference('google_id_token', '').catch(() => { });
   };
 
   const value = useMemo<AuthContextValue>(
@@ -47,7 +53,7 @@ export const AuthProviderComponent: React.FC<{ children: React.ReactNode }> = ({
       },
       signOut: () => {
         setUser(null);
-        resetPremiumCache();
+        clearAuthData();
         supabase.auth.signOut().catch(() => { });
         firebase.firebaseSignOut().catch(() => { });
       },

@@ -5,7 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
 import { SetCircleLayout } from '../types';
 import styles from '../styles';
-import { makeSetKey } from '../utils/helpers';
+import { makeSetKey, formatCountdown } from '../utils/helpers';
 import { getExerciseImageSource } from '../../../assets/exerciseImages';
 import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
 
@@ -210,13 +210,14 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                       styles.setCircleReps,
                       (set.status === 'failed' || (isCompleted && set.actualReps < set.targetReps)) &&
                       styles.setCircleRepsFailed,
-                      isTimerActive && { color: '#3B82F6', fontWeight: 'bold', fontSize: 11 }
+                      isTimerActive && { color: '#3B82F6', fontWeight: 'bold' },
+                      metricType === 'time' && { fontSize: 12 }
                     ]}
                   >
                     {metricType === 'time'
                       ? isTimerActive
-                        ? `${activeTimeSet!.remaining}`
-                        : `${set.actualReps}`
+                        ? formatCountdown(activeTimeSet!.remaining)
+                        : formatCountdown(set.actualReps)
                       : set.actualReps}
                   </Text>
                 </Pressable>

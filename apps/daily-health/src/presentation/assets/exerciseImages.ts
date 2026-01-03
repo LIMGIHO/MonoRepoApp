@@ -20,22 +20,22 @@ const sources: Record<string, ImageSourcePropType> = {
   'shoulder-lateral-raise': require('../../../assets/exercises/side_lateral_raise.png'),
   side_lateral_raise: require('../../../assets/exercises/side_lateral_raise.png'),
   'barbell-row': require('../../../assets/exercises/barbell_row.png'),
-  'barbell-curl': require('../../../assets/exercises/pull.png'),
+  'barbell-curl': require('../../../assets/exercises/barbell_curl.png'),
   'pull-up': require('../../../assets/exercises/pull_up.png'),
   plank: require('../../../assets/exercises/plank.png'),
   'hanging-leg-raise': require('../../../assets/exercises/hanging_leg_raise.png'),
-  'hanging_leg_raise': require('../../../assets/exercises/hanging_leg_raise.png'),
 };
 
 export const getExerciseImageSource = (key?: string): ImageSourcePropType => {
   if (!key) {
     return sources.default;
   }
-  if (sources[key]) {
-    return sources[key];
+  const normalizedKey = key.replace(/_/g, '-').trim();
+  if (sources[normalizedKey]) {
+    return sources[normalizedKey];
   }
   // Fallback: when a preset id is stored instead of image category
-  const presetFallback = PRESET_IMAGE_KEYS[key];
+  const presetFallback = PRESET_IMAGE_KEYS[normalizedKey];
   if (presetFallback && sources[presetFallback]) {
     return sources[presetFallback];
   }

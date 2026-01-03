@@ -60,7 +60,7 @@ const normalizeUserIdToUuid = (userId: string): string => {
 
 export const ProfileSettingsScreen: React.FC = () => {
   const { profile, updateProfile, resetProfile } = useProfileContext();
-  const { user, signIn } = useAuthContext();
+  const { user, signIn, signOut } = useAuthContext();
   const { isActivePremium, isPremiumFlag, premiumUntil, loadingPremium, refreshPremium } = usePremiumContext();
   const { reloadSessions, startSession, updateSession } = useWorkoutLogContext();
   const { programs } = useProgramContext();
@@ -77,6 +77,18 @@ export const ProfileSettingsScreen: React.FC = () => {
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadStatus, setDownloadStatus] = useState('');
   const [gihoUploadDone, setGihoUploadDone] = useState(false);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    AppStorage.getBlockedUserIds().then(setBlockedUserIds);
+  }, []);
+
+  const handleUnblockUser = useCallback(async (targetId: string) => {
+    await AppStorage.removeBlockedUserId(targetId);
+    const updated = await AppStorage.getBlockedUserIds();
+    setBlockedUserIds(updated);
+    Alert.alert('차단 해제', '해당 사용자의 차단이 해제되었습니다. 커뮤니티에서 콘텐츠를 다시 볼 수 있습니다.');
+  }, []);
   const [gihoUploading, setGihoUploading] = useState(false);
   const [gihoUploadStatus, setGihoUploadStatus] = useState('');
 
@@ -237,7 +249,7 @@ export const ProfileSettingsScreen: React.FC = () => {
       [
         { text: '취소', style: 'cancel' },
         {
-          text: '구독하기',
+          text: '구독',
           onPress: async () => {
             setSaving(true);
             try {
@@ -247,126 +259,122 @@ export const ProfileSettingsScreen: React.FC = () => {
                 return;
               }
 
-              // 1. RevenueCat 상품 정보 가져오기
-              const offerings = await RevenueCatService.getInstance().getOfferings();
-              // 'monthly' 패키지가 존재하는지 확인 (RevenueCat Console에서 설정 필요)
-              const monthlyPackage = offerings?.monthly;
-
-              if (!monthlyPackage) {
-                // 상품을 찾을 수 없는 경우 (설정 미비)
-                console.warn('[Profile] No monthly package found inside "default" offering.');
-                Alert.alert('구독 오류', '현재 구독 가능한 상품이 없습니다. 관리자에게 문의하세요.');
-                setSaving(false);
-                return;
-              }
-
-              // 2. 결제 요청
-              const { success, customerInfo, userCancelled } = await RevenueCatService.getInstance().purchasePackage(monthlyPackage);
-
-              if (userCancelled) {
-                // 사용자가 취소한 경우 조용히 종료
-                setSaving(false);
-                return;
-              }
-
-              if (!success) {
-                Alert.alert('결제 실패', '결제를 완료하지 못했습니다. 다시 시도해 주세요.');
-                setSaving(false);
-                return;
-              }
-
-              // 3. 결제 성공 처리 (Supabase 동기화)
-              // 주의: 실제 운영 환경에서는 RevenueCat Webhook을 통해 서버 간(RevenueCat -> Supabase) 동기화가 권장됩니다.
-              // 여기서는 즉각적인 UI 반영을 위해 클라이언트에서 낙관적 업데이트를 수행합니다.
-
-              // Calculate premium_until (1 month from now)
-              const premiumUntilDate = new Date();
-              premiumUntilDate.setMonth(premiumUntilDate.getMonth() + 1);
-              // (buffer days added ideally, but sticking to simple 1 month)
-
+              // 결제 시도 전 사용자 ID 식별 (계정 꼬임 방지)
               try {
-                // ... (Rest of the Supabase logic remains mostly the same)
-                const { data: { session } } = await supabase.auth.getSession();
-                if (!session) {
-                  // ... (re-signin logic)
-                  // Try to rebuild session using cached Google id_token
-                  try {
-                    const cachedIdToken = await AppStorage.getPreference('google_id_token');
-                    if (cachedIdToken) {
-                      const { data: signInData, error: signInError } = await supabase.auth.signInWithIdToken({
-                        provider: 'google',
-                        token: cachedIdToken,
-                      });
-                      if (signInError) {
-                        console.warn('[Profile] Supabase re-signin failed', signInError);
-                      } else {
-                        console.log('[Profile] Supabase re-signin success', { userId: signInData.user?.id });
-                      }
-                    }
-                  } catch (reSignError) {
-                    console.warn('[Profile] Supabase re-signin error', reSignError);
-                  }
-                  const { data: { session: retrySession } } = await supabase.auth.getSession();
-                  if (!retrySession) {
-                    Alert.alert('구독 실패', 'Supabase 세션이 없습니다. 로그아웃 후 다시 로그인해 주세요.');
-                    setSaving(false);
-                    return;
-                  }
-                }
-                const { data: { user: supaUser } } = await supabase.auth.getUser();
-                if (!supaUser) {
-                  Alert.alert('구독 실패', 'Supabase 세션을 찾을 수 없습니다. 다시 로그인한 후 시도해 주세요.');
-                  setSaving(false);
-                  return;
-                }
-                const supabaseUserId = supaUser?.id ?? normalizeUserIdToUuid(user.id);
-                const fallbackNickname =
-                  nickname.trim() ||
-                  remoteProfileData?.nickname ||
-                  (await AppStorage.getPreference('nickname')) ||
-                  user.name ||
-                  '익명';
-                console.log('[Profile] supabase session user', { sessionUserId: supaUser?.id });
-                const payload = {
-                  user_id: supabaseUserId,
-                  data: { ...(remoteProfileData ?? {}), nickname: fallbackNickname },
-                  premium_until: premiumUntilDate.toISOString(),
-                  is_premium: true,
-                  updated_at: Date.now(),
-                } as any;
-                console.log('[Profile] premium upsert payload', payload);
-                const { error } = await supabase
-                  .from('profiles')
-                  .upsert(payload, { onConflict: 'user_id' });
-
-                if (error) {
-                  console.error('[Profile] premium upsert error', JSON.stringify(error, null, 2));
-                  throw error;
-                }
-                console.log('[Profile] premium upsert success');
-                // Clear cache to force re-check
-                SyncService._isPremium = null;
-                SyncService._lastCheck = 0;
-                await refreshPremium();
-                Alert.alert('구독 완료', '프리미엄 구독이 활성화되었습니다!');
-              } catch (syncError) {
-                console.warn('Supabase 구독 동기화 실패:', syncError);
-                Alert.alert('구독 실패', '결제는 성공했으나 서버 동기화에 실패했습니다. 고객센터에 문의해주세요.');
+                await RevenueCatService.getInstance().logIn(user.id);
+              } catch (rcLoginErr) {
+                console.warn('[ProfileSettings] RC logIn failed before purchase', rcLoginErr);
               }
 
-              // Trigger initial sync
-              SyncService.syncAll().catch(console.error);
-            } catch (e) {
-              console.error('Failed to subscribe:', e);
-              Alert.alert('오류', '구독 처리에 실패했습니다.');
-            } finally {
+              // RevenueCat 상품 가져오기
+              const offering = await RevenueCatService.getInstance().getOfferings();
+
+              if (!offering) {
+                Alert.alert('오류', '진열대(Offering)가 설정되어 있지 않거나 불러올 수 없습니다. RevenueCat 대시보드에서 "Current" 설정을 확인해주세요.');
+                setSaving(false);
+                return;
+              }
+
+              const pkg = offering.monthly || offering.annual || offering.lifetime;
+
+              if (!pkg) {
+                Alert.alert('오류', '사용 가능한 패키지(Monthly/Yearly/Lifetime)가 없습니다. 대시보드 설정을 확인해주세요.');
+                setSaving(false);
+                return;
+              }
+
+              // 결제 요청
+              const customerInfo = await RevenueCatService.getInstance().purchasePackage(pkg);
+
+              // 1. 권한(premium)이 있거나, 2. 방금 결제한 상품 목록에 우리 프리미엄 상품이 있는지 확인
+              const entitlement = customerInfo.entitlements.active['premium'];
+              const isConfirmedPurchase = !!entitlement || customerInfo.activeSubscriptions.some(id => id.startsWith('healthdog_premium_monthly'));
+
+              if (isConfirmedPurchase) {
+                // 정확한 만료일 찾기: 특정 권한 정보가 없으면 전체 상품 중 가장 먼 만료일 사용
+                const expirationDate = entitlement?.expirationDate || customerInfo.latestExpirationDate;
+
+                // 수파베이스 프로필 즉시 업데이트
+                try {
+                  const { data: { user: supaUser } } = await supabase.auth.getUser();
+                  if (supaUser?.id) {
+                    await (supabase as any)
+                      .from('profiles')
+                      .update({
+                        is_premium: true,
+                        premium_until: expirationDate, // 찾은 날짜 적용
+                        updated_at: Date.now(),
+                      })
+                      .eq('user_id', supaUser.id);
+                  }
+                } catch (syncErr) {
+                  console.warn('[ProfileSettings] Immediate Supabase sync failed', syncErr);
+                }
+
+                await refreshPremium();
+                Alert.alert('구독 완료', '✨ 프리미엄 혜택이 활성화되었습니다!');
+              }
+
+              setSaving(false);
+            } catch (e: any) {
+              if (e.message !== 'USER_CANCELLED') {
+                console.error('Failed to request purchase:', e);
+                Alert.alert('결제 오류', `에러 내용: ${e.message}`);
+              }
               setSaving(false);
             }
           },
         },
       ]
     );
-  }, [nickname, refreshPremium, user, remoteProfileData]);
+  }, [user]);
+
+  const handleRestorePurchase = useCallback(async () => {
+    setSaving(true);
+    try {
+      // 복원 전 사용자 ID 다시 식별 (ID 불일치 방지)
+      const { data: { user: supaUser } } = await supabase.auth.getUser();
+      if (supaUser?.id) {
+        await RevenueCatService.getInstance().logIn(supaUser.id);
+      }
+
+      const customerInfo = await RevenueCatService.getInstance().restorePurchases();
+
+      if (customerInfo.entitlements.active['premium']) {
+        const entitlement = customerInfo.entitlements.active['premium'];
+
+        // Supabase 동기화 (복원 시에도 보장)
+        try {
+          const { data: { user: supaUser } } = await supabase.auth.getUser();
+          if (supaUser?.id) {
+            await (supabase as any)
+              .from('profiles')
+              .update({
+                is_premium: true,
+                premium_until: entitlement.expirationDate || null,
+                updated_at: Date.now(),
+              })
+              .eq('user_id', supaUser.id);
+          }
+        } catch (syncErr) {
+          console.warn('[ProfileSettings] Restore Supabase sync failed', syncErr);
+        }
+
+        await refreshPremium();
+        Alert.alert('복원 완료', '구매 기록이 확인되어 프리미엄이 활성화되었습니다.');
+      } else {
+        Alert.alert(
+          '기록 없음',
+          '활성화된 프리미엄 구독 정보를 찾을 수 없습니다.'
+        );
+      }
+    } catch (e: any) {
+      console.error('Failed to restore purchases:', e);
+      Alert.alert('복원 오류', `에러 내용: ${e.message}`);
+    } finally {
+      setSaving(false);
+    }
+  }, [refreshPremium]);
 
   const handleDownloadAllWorkoutLogs = useCallback(async () => {
     try {
@@ -532,6 +540,85 @@ export const ProfileSettingsScreen: React.FC = () => {
     }
   }, [gihoUploading, programs, reloadSessions, startSession, updateSession, user?.email]);
 
+  const handleCloudDataReset = useCallback(() => {
+    if (!user) return;
+    Alert.alert(
+      '클라우드 데이터 삭제',
+      '클라우드(서버)에 저장된 모든 운동 기록과 프로그램 데이터가 즉시 삭제됩니다. 로컬 기기의 데이터는 삭제되지 않습니다.\n\n정말 삭제하시겠습니까?',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '데이터 삭제',
+          style: 'destructive',
+          onPress: async () => {
+            setSaving(true);
+            try {
+              // 1. Delete user data from cloud tables
+              const { error: pErr } = await supabase.from('programs').delete().eq('user_id', user.id);
+              const { error: wErr } = await supabase.from('workout_logs').delete().eq('user_id', user.id);
+
+              if (pErr || wErr) {
+                console.error('[DeleteData] Failed:', pErr || wErr);
+                throw new Error('일부 데이터를 삭제하지 못했습니다.');
+              }
+
+              Alert.alert('삭제 완료', '클라우드 데이터가 모두 삭제되었습니다.');
+            } catch (e: any) {
+              Alert.alert('오류', e.message || '데이터 삭제 중 오류가 발생했습니다.');
+            } finally {
+              setSaving(false);
+            }
+          }
+        }
+      ]
+    );
+  }, [user]);
+
+  const handleAccountDeletion = useCallback(() => {
+    if (!user) return;
+    Alert.alert(
+      '계정 탈퇴',
+      '탈퇴 시 클라우드에 저장된 모든 데이터(신체 지표, 운동 기록, 프로그램)가 즉시 삭제되며 절대 복구가 불가능합니다.\n\n정말 탈퇴하시겠습니까?',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '탈퇴하기',
+          style: 'destructive',
+          onPress: async () => {
+            setSaving(true);
+            try {
+              // 1. Delete all user data (manual cascade for safety)
+              await supabase.from('programs').delete().eq('user_id', user.id);
+              await supabase.from('workout_logs').delete().eq('user_id', user.id);
+              await supabase.from('profiles').delete().eq('user_id', user.id);
+
+              // 2. Clear Local Sensitive Data Cache
+              await AppStorage.setPreference('is_premium', 'false');
+              await AppStorage.setPreference('premium_until', '');
+              await AppStorage.setPreference('nickname', '');
+
+              // 3. RevenueCat logout (if initialized)
+              try {
+                await RevenueCatService.getInstance().logOut();
+              } catch (rcErr) {
+                console.warn('[AccountDelete] RC Logout failed', rcErr);
+              }
+
+              // 4. Sign Out & Alert
+              signOut();
+              Alert.alert('탈퇴 완료', '회원 탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.');
+            } catch (e: any) {
+              console.error('[AccountDelete] Error:', e);
+              Alert.alert('오류', '탈퇴 처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.');
+            } finally {
+              setSaving(false);
+            }
+          }
+        }
+      ]
+    );
+  }, [user, signOut]);
+
   const handleReset = useCallback(() => {
     Alert.alert('프로필 초기화', '기록된 신체 지표를 초기화할까요?', [
       { text: '취소', style: 'cancel' },
@@ -605,7 +692,7 @@ export const ProfileSettingsScreen: React.FC = () => {
             <Text style={styles.premiumBadgeText}>PREMIUM</Text>
           </View>}
         </View>
-        <Text style={styles.headerHelper}>{premiumStatusText}</Text>
+        {/* <Text style={styles.headerHelper}>{premiumStatusText}</Text> */}
         <View style={styles.premiumBenefits}>
           <Text style={styles.premiumBenefitsTitle}>프리미엄 혜택</Text>
           <Text style={styles.premiumBenefitItem}>- 운동 기록 클라우드 백업/복구</Text>
@@ -673,10 +760,19 @@ export const ProfileSettingsScreen: React.FC = () => {
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color="#000000" />
             ) : (
-              <Text style={styles.primaryButtonText}>프리미엄 구독하기 (₩{PREMIUM_PRICE_TEXT}/월)</Text>
+              <Text style={styles.premiumButtonText}>✨ 프리미엄 구독 (₩{PREMIUM_PRICE_TEXT}/월)</Text>
             )}
+          </Pressable>
+        )}
+        {!isActivePremium && (
+          <Pressable
+            style={[styles.secondaryButton, { marginTop: 4, borderRadius: 12 }]}
+            onPress={handleRestorePurchase}
+            disabled={saving}
+          >
+            <Text style={styles.secondaryButtonText}>이미 구독 중이신가요? (구매 복원)</Text>
           </Pressable>
         )}
       </View>
@@ -716,6 +812,67 @@ export const ProfileSettingsScreen: React.FC = () => {
           </Pressable>
         </View>
       </View>
+
+      {/* 커뮤니티 관리 */}
+      {blockedUserIds.length > 0 && (
+        <View style={[styles.card, { marginTop: 20 }]}>
+          <Text style={styles.headerTitle}>커뮤니티 관리</Text>
+          <Text style={styles.headerHelper}>차단한 사용자의 리스트를 관리합니다.</Text>
+
+          <View style={{ marginTop: 12 }}>
+            {blockedUserIds.map((id) => (
+              <View key={id} style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: '#1F2937'
+              }}>
+                <View>
+                  <Text style={{ color: '#E5E7EB', fontSize: 14 }}>차단된 사용자</Text>
+                  <Text style={{ color: '#6B7280', fontSize: 11 }}>{id}</Text>
+                </View>
+                <Pressable
+                  onPress={() => handleUnblockUser(id)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    backgroundColor: '#374151'
+                  }}
+                >
+                  <Text style={{ color: '#E5E7EB', fontSize: 12 }}>차단 해제</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Account Management Card */}
+      <View style={[styles.card, styles.dangerCard, { marginTop: 24 }]}>
+        <Text style={styles.headerTitle}>계정 및 데이터 관리</Text>
+        <Text style={styles.headerHelper}>서버에 저장된 개인정보를 영구적으로 삭제하거나 계정을 탈퇴할 수 있습니다.</Text>
+
+        <View style={styles.dangerActions}>
+          <Pressable
+            style={[styles.secondaryButton, styles.dangerButton]}
+            onPress={handleCloudDataReset}
+            disabled={saving}
+          >
+            <Text style={styles.dangerButtonText}>클라우드 데이터만 삭제</Text>
+          </Pressable>
+
+          <Pressable
+            style={[styles.secondaryButton, styles.dangerButton]}
+            onPress={handleAccountDeletion}
+            disabled={saving}
+          >
+            <Text style={styles.dangerButtonText}>회원 탈퇴 (계정 삭제)</Text>
+          </Pressable>
+        </View>
+      </View>
     </ScrollView>
   );
 };
@@ -735,6 +892,23 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 14,
     marginBottom: 16,
+  },
+  dangerCard: {
+    borderColor: '#3D1C1C',
+    backgroundColor: '#1A1010',
+  },
+  dangerActions: {
+    gap: 10,
+    marginTop: 6,
+  },
+  dangerButton: {
+    borderColor: '#522',
+    backgroundColor: '#2A1A1A',
+  },
+  dangerButtonText: {
+    color: '#FF6B6B',
+    fontSize: 14,
+    fontWeight: '600',
   },
   premiumCard: {
     borderColor: '#FFD700',
@@ -797,6 +971,20 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingVertical: 14,
     borderRadius: 12,
+    backgroundColor: '#F59E0B',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  premiumButtonText: {
+    color: '#000000',
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   disabledButton: {
     opacity: 0.5,

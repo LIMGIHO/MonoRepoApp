@@ -10,6 +10,11 @@ type ShowResult = {
   reason?: 'premium' | 'unsupported' | 'busy' | 'not_loaded' | 'error';
 };
 
+type ShowOptions = {
+  timeoutMs?: number;
+  settleTimeoutMs?: number;
+};
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function useNonPremiumRewarded() {
@@ -20,6 +25,7 @@ export function useNonPremiumRewarded() {
   const isLoadedRef = useRef(rewarded.isLoaded);
   const isClosedRef = useRef(rewarded.isClosed);
   const isEarnedRef = useRef(rewarded.isEarnedReward);
+  const earnedAtRef = useRef<number>(0);
   const initPromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
@@ -32,6 +38,9 @@ export function useNonPremiumRewarded() {
 
   useEffect(() => {
     isEarnedRef.current = rewarded.isEarnedReward;
+    if (rewarded.isEarnedReward) {
+      earnedAtRef.current = Date.now();
+    }
   }, [rewarded.isEarnedReward]);
 
   useEffect(() => {
@@ -86,7 +95,7 @@ export function useNonPremiumRewarded() {
     }
   }, [rewarded]);
 
-  const showIfEligible = useCallback(async (): Promise<ShowResult> => {
+  const showIfEligible = useCallback(async (options?: ShowOptions): Promise<ShowResult> => {
     if (isActivePremium) {
       return { shown: false, earned: false, reason: 'premium' };
     }
@@ -98,22 +107,37 @@ export function useNonPremiumRewarded() {
     }
     showingRef.current = true;
     try {
+      earnedAtRef.current = 0;
       await resetEarnedStateIfNeeded();
-      const loaded = await ensureLoaded();
+      const loaded = await ensureLoaded(options?.timeoutMs ?? 7000);
       if (!loaded) {
         return { shown: false, earned: false, reason: 'not_loaded' };
       }
 
       await rewarded.show();
 
+      // Wait until either reward is earned or the ad is closed (or we time out).
       const start = Date.now();
-      while (!isClosedRef.current && Date.now() - start < 8000) {
+      const settleTimeoutMs = options?.settleTimeoutMs ?? 15000;
+      while (
+        !isClosedRef.current &&
+        earnedAtRef.current === 0 &&
+        Date.now() - start < settleTimeoutMs
+      ) {
         await sleep(100);
       }
-      // Some adapters may not flip isClosed/isEarned synchronously; give it a brief moment.
-      await sleep(200);
 
-      const earned = isEarnedRef.current;
+      // Some adapters deliver "earned" slightly after close; allow a brief grace window.
+      const graceStart = Date.now();
+      while (
+        earnedAtRef.current === 0 &&
+        Date.now() - graceStart < 1500 &&
+        Date.now() - start < settleTimeoutMs
+      ) {
+        await sleep(100);
+      }
+
+      const earned = earnedAtRef.current !== 0 || isEarnedRef.current;
       rewarded.load();
 
       return { shown: true, earned };
@@ -123,7 +147,7 @@ export function useNonPremiumRewarded() {
     } finally {
       showingRef.current = false;
     }
-  }, [ensureLoaded, isActivePremium, rewarded]);
+  }, [ensureLoaded, isActivePremium, resetEarnedStateIfNeeded, rewarded]);
 
   return {
     showIfEligible,
