@@ -47,7 +47,10 @@ const formatDateKey = (date?: string): string => {
     return date;
   }
   const now = new Date();
-  return now.toISOString().slice(0, 10);
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 };
 
 const normalizeWeight = (value?: number | null, fallback = 0): number => {
@@ -113,10 +116,14 @@ const createSetLogs = (
   });
 };
 
-const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWeightKg?: number): WorkoutExerciseLog => {
+const createExerciseLog = (
+  exercise: ProgramExercise,
+  targets: number[],
+  baseWeightKg?: number,
+  perSetWeights?: number[]
+): WorkoutExerciseLog => {
   const metricType = exercise.metricType ?? 'weight';
-  const normalizedBaseWeight =
-    metricType === 'weight' ? normalizeWeight(baseWeightKg, exercise.weightKg ?? 0) : 0;
+  const normalizedBaseWeight = metricType === 'weight' ? normalizeWeight(baseWeightKg, exercise.weightKg ?? 0) : 0;
   return {
     id: createId('exercise-log'),
     programExerciseId: exercise.id,
@@ -128,7 +135,7 @@ const createExerciseLog = (exercise: ProgramExercise, targets: number[], baseWei
     timeIncrementSeconds: metricType === 'time' ? normalizeIntIncrement(exercise.autoIncrementSeconds) : null,
     metricType,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
-    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight, exercise.setWeights),
+    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight, perSetWeights ?? exercise.setWeights),
   };
 };
 
@@ -318,24 +325,23 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return existing;
       }
       if (forceNew) {
-        setSessions((current) =>
-          current.filter(
-            (session) => session.date !== dateKey
-          )
-        );
-        // Note: This might leave orphaned files if we don't delete by ID, but AppStorage handles it by overwriting usually? 
-        // Actually AppStorage.deleteWorkoutSessionsBy uses programId/dayId. We should probably delete by Date if possible or just rely on the new session overwriting in the state.
-        // For safety, let's iterate and delete all sessions on this date from storage.
-        const sessionsToDelete = sessions.filter(s => s.date === dateKey);
-        sessionsToDelete.forEach(s => AppStorage.deleteWorkoutSession(s.id).catch(console.error));
+        console.log(`[startSession] Force new: deleting all sessions on ${dateKey}`);
+        setSessions((current) => current.filter((session) => session.date !== dateKey));
+        const sessionsToDelete = sessions.filter((s) => s.date === dateKey);
+        sessionsToDelete.forEach((s) => AppStorage.deleteWorkoutSession(s.id).catch(console.error));
       }
       const now = Date.now();
       const previousSessionsForDay = [...sessions]
-        .filter((session) => session.programId === program.id && session.dayId === day.id && session.date < dateKey)
+        .filter(
+          (session) => session.programId === program.id && session.dayId === day.id && (session.startedAt ?? 0) < now
+        )
         .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+
       const latestAttemptSession = previousSessionsForDay[0] ?? null;
-      const latestSuccessfulSession =
-        previousSessionsForDay.find((session) => session.status === 'completed') ?? null;
+      const latestSuccessfulSession = previousSessionsForDay.find((session) => session.status === 'completed') ?? null;
+
+      console.log(`[startSession] Day: ${day.title}, Found ${previousSessionsForDay.length} prev sessions. SuccessFound: ${!!latestSuccessfulSession}`);
+      if (latestSuccessfulSession) console.log(`[startSession] Last success date: ${latestSuccessfulSession.date}`);
 
       const lastAttemptMap = new Map<string, WorkoutExerciseLog>();
       if (latestAttemptSession) {
@@ -352,6 +358,8 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const autoProgressionEnabled =
         (program.settings?.autoProgressionEnabled ?? true) && (applyAutoProgression ?? true);
 
+      console.log(`[Progression] Global autoProgressionEnabled: ${autoProgressionEnabled} (Setting: ${program.settings?.autoProgressionEnabled}, ApplyParam: ${applyAutoProgression})`);
+
       const findSuccessLogForExercise = (exercise: ProgramExercise): WorkoutExerciseLog | undefined => {
         return lastSuccessMap.get(exercise.id);
       };
@@ -360,6 +368,9 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const metricType = exercise.metricType ?? 'weight';
         const successfulLog = lastSuccessMap.get(exercise.id);
         const success = successfulLog && didCompleteExerciseSuccessfully(successfulLog);
+
+        console.log(`[Progression] Exercise: ${exercise.name}, LastLogFound: ${!!successfulLog}, Success: ${success}`);
+
         const weightDelta =
           metricType === 'weight' && success
             ? normalizeIncrement(exercise.autoIncrementKg)
@@ -372,6 +383,11 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           metricType === 'time' && success
             ? normalizeIncrement(exercise.autoIncrementSeconds)
             : 0;
+
+        if (success && (weightDelta > 0 || repsDelta > 0 || timeDelta > 0)) {
+          console.log(`[Progression] -> Incremented! W:+${weightDelta}, R:+${repsDelta}, T:+${timeDelta}`);
+        }
+
         return {
           weightDelta,
           repsDelta,
@@ -386,37 +402,44 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const baseTargets = resolveSetTargets(exercise);
         const metricType = exercise.metricType ?? 'weight';
 
-        if (metricType === 'reps') {
-          const successLog = findSuccessLogForExercise(exercise);
-          const canReuse =
-            successLog &&
-            Array.isArray(successLog.setLogs) &&
-            successLog.setLogs.length === exercise.sets;
-          if (canReuse) {
-            const reused = successLog.setLogs.map((set: WorkoutSetLog, idx: number) => {
-              const value = Number.isFinite(set.actualReps)
-                ? Math.max(1, Math.round((set.actualReps ?? 0) as number))
-                : baseTargets[idx];
-              return value ?? baseTargets[idx];
-            });
+        const successLog = findSuccessLogForExercise(exercise);
+        const canReuse =
+          successLog &&
+          Array.isArray(successLog.setLogs) &&
+          successLog.setLogs.length === exercise.sets;
+
+        if (canReuse) {
+          const reused = successLog.setLogs.map((set: WorkoutSetLog, idx: number) => {
+            const value = Number.isFinite(set.actualReps)
+              ? Math.max(1, Math.round((set.actualReps ?? 0) as number))
+              : baseTargets[idx];
+            return value ?? baseTargets[idx];
+          });
+
+          if (metricType === 'reps') {
             if (autoProgressionEnabled && progression.repsDelta > 0) {
               return reused.map((value) => value + progression.repsDelta);
             }
             return reused;
           }
-          if (autoProgressionEnabled && progression.repsDelta > 0) {
-            return baseTargets.map((value) => value + progression.repsDelta);
-          }
-          return baseTargets;
+
+          // For weight exercises, also inherit the reps from last successful session if we 'canReuse'
+          // This ensures the 12->13->14 progression scenario works as expected.
+          return reused;
         }
 
-        if (!autoProgressionEnabled) {
-          return baseTargets;
+        // Fallback for when we can't reuse (sets count mismatch etc)
+        if (metricType === 'reps' && autoProgressionEnabled && progression.repsDelta > 0) {
+          return baseTargets.map((value) => value + progression.repsDelta);
         }
 
-        if (metricType === 'time' && progression.timeDelta > 0) {
-          return baseTargets.map((value) => value + progression.timeDelta);
+        if (metricType === 'time' && autoProgressionEnabled && progression.timeDelta > 0) {
+          const finalTargets = baseTargets.map((value) => value + progression.timeDelta);
+          console.log(`[Progression] resolveTargets result for ${exercise.name} (${metricType}): ${finalTargets.join(',')}`);
+          return finalTargets;
         }
+
+        console.log(`[Progression] resolveTargets result for ${exercise.name} (${metricType}): ${baseTargets.join(',')}`);
         return baseTargets;
       };
 
@@ -458,64 +481,55 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return weight;
       };
 
-      let baseStrategy: 'program' | 'last' = 'last';
-      const programUpdatedAfterLastSuccess =
-        latestSuccessfulSession &&
-        (program.updatedAt ?? 0) > (latestSuccessfulSession.endedAt ?? latestSuccessfulSession.startedAt ?? 0);
-
-      if (programUpdatedAfterLastSuccess && latestSuccessfulSession) {
-        baseStrategy = await new Promise<'program' | 'last'>((resolve) => {
-          Alert.alert(
-            '값 불러오기 기준',
-            '프로그램을 수정했습니다. 다음 세션의 기본값을 무엇으로 불러올까요?',
-            [
-              { text: '기본값 사용', onPress: () => resolve('program') },
-              { text: '직전 세션 이어받기', onPress: () => resolve('last') },
-            ],
-            { cancelable: false }
-          );
-        });
-      }
+      const baseStrategy: 'program' | 'last' = 'last';
 
       const exerciseLogs = day.exercises.map((exercise) => {
         const progression = computeProgression(exercise);
+        const { weightDelta, repsDelta, timeDelta } = progression;
         const targets = resolveTargetsForExercise(exercise, progression);
-        const perSetWeights =
-          exercise.setWeights && exercise.setWeights.length === exercise.sets
-            ? exercise.setWeights
-            : Array.from({ length: exercise.sets }, () => exercise.weightKg ?? 0);
-        const baseWeight = resolveBaseWeightFor(exercise, baseStrategy);
+
+        const metricType = exercise.metricType ?? 'weight';
+        const successfulLog = findSuccessLogForExercise(exercise);
+        const canReuse = canReuseSuccessLog(exercise, successfulLog);
+
+        let resolvedWeights: number[] | undefined;
+
+        if (baseStrategy === 'last' && canReuse && successfulLog) {
+          // 1. 마지막 세션 기록이 있고 이를 이어받는 경우: 각 세트별 실제 수행 무게 + 증량분
+          resolvedWeights = successfulLog.setLogs.map((s) =>
+            normalizeWeight((s.actualWeightKg ?? 0) + (autoProgressionEnabled ? weightDelta : 0), 0)
+          );
+        } else {
+          // 2. 프로그램 기본값 사용: 프로그램에 설정된 세트별 무게 또는 기본 무게
+          resolvedWeights =
+            exercise.setWeights && exercise.setWeights.length === exercise.sets
+              ? exercise.setWeights.map((w) => normalizeWeight(w, 0))
+              : Array.from({ length: exercise.sets }, () => normalizeWeight(exercise.weightKg ?? 0, 0));
+        }
+
         const log = createExerciseLog(
           exercise,
           targets,
-          autoProgressionEnabled ? baseWeight : resolveBaseWeightFor(exercise, 'program')
+          0, // baseWeight는 resolvedWeights에 이미 포함됨
+          resolvedWeights
         );
-        // 세트별 기본 무게를 보존
-        if (perSetWeights) {
-          log.setLogs = log.setLogs.map((setLog, idx) => {
-            const value = perSetWeights[idx];
-            const normalized = Number.isFinite(value) ? Math.max(0, Math.round((value as number) * 10) / 10) : setLog.targetWeightKg;
-            return {
-              ...setLog,
-              targetWeightKg: normalized,
-              actualWeightKg: normalized,
-            };
-          });
-        }
+
+        console.log(`[Progression] Log created for ${exercise.name}: W[0]=${log.setLogs[0]?.targetWeightKg}, R[0]=${log.setLogs[0]?.targetReps}`);
+
         log.progression = {
           weightDelta: progression.weightDelta,
           repsDelta: progression.repsDelta,
           timeDelta: progression.timeDelta,
-          applied: autoProgressionEnabled && (progression.weightDelta > 0 || progression.repsDelta > 0 || progression.timeDelta > 0),
+          applied:
+            autoProgressionEnabled &&
+            (progression.weightDelta > 0 || progression.repsDelta > 0 || progression.timeDelta > 0),
         };
+
         if (!autoProgressionEnabled) {
-          // Ensure no auto increment applied when disabled
-          if ((exercise.metricType ?? 'weight') === 'weight' && log.setLogs.length > 0 && baseWeight != null) {
-            log.setLogs = log.setLogs.map((set) => ({
-              ...set,
-              targetWeightKg: normalizeWeight(baseWeight, set.targetWeightKg),
-              actualWeightKg: normalizeWeight(baseWeight, set.actualWeightKg),
-            }));
+          // Ensure no auto increment applied when disabled (fallback safety)
+          if ((exercise.metricType ?? 'weight') === 'weight' && log.setLogs.length > 0) {
+            // Already handled by resolvedWeights checking autoProgressionEnabled above, 
+            // but keeping this block for safety in case of reps/time.
           }
           if ((exercise.metricType ?? 'weight') === 'reps' && progression.repsDelta > 0) {
             log.setLogs = log.setLogs.map((set, idx) => {

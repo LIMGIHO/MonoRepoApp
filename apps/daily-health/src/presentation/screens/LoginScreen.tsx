@@ -100,14 +100,7 @@ export const LoginScreen: React.FC = () => {
     );
   }, []);
 
-  useEffect(() => {
-    console.log('[LoginScreen] googleAuthConfig', {
-      expoClientId: googleAuthConfig?.expoClientId,
-      iosClientId: googleAuthConfig?.iosClientId,
-      androidClientId: googleAuthConfig?.androidClientId,
-      webClientId: googleAuthConfig?.webClientId,
-    });
-  }, [googleAuthConfig]);
+  // Removed sensitive logging of googleAuthConfig
 
 
   const { loading, error, isConfigured, requestReady, signIn: googleSignIn, signInSilently, resetError } =

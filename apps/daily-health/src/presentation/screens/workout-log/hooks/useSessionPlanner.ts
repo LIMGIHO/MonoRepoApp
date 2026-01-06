@@ -19,9 +19,36 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(() => routeProgramId ?? programs[0]?.id ?? null);
   const [selectedDayIdState, setSelectedDayIdState] = useState<string | null>(() => routeDayId ?? null);
   const [selectedDateState, setSelectedDateState] = useState<string>(() => routeDate ?? todayKey);
+  const [prevRouteDate, setPrevRouteDate] = useState<string | null>(routeDate ?? null);
+  const [prevRouteDayId, setPrevRouteDayId] = useState<string | null>(routeDayId ?? null);
+  const [prevRouteProgramId, setPrevRouteProgramId] = useState<string | null>(routeProgramId ?? null);
+
   const manualOverrideRef = useRef<ManualOverride>(routeDayId ? { date: routeDate ?? todayKey, dayId: routeDayId } : null);
   const dateLockedRef = useRef<boolean>(Boolean(routeDate));
   const lastAppliedSessionRef = useRef<string | null>(null);
+
+  // Sync route params during render to ensure refs are updated before effects run
+  if (routeDate !== prevRouteDate || routeDayId !== prevRouteDayId || routeProgramId !== prevRouteProgramId) {
+    setPrevRouteDate(routeDate ?? null);
+    setPrevRouteDayId(routeDayId ?? null);
+    setPrevRouteProgramId(routeProgramId ?? null);
+
+    if (routeDate) {
+      dateLockedRef.current = true;
+      if (selectedDateState !== routeDate) setSelectedDateState(routeDate);
+    } else {
+      dateLockedRef.current = false;
+    }
+
+    if (routeProgramId && selectedProgramId !== routeProgramId) {
+      setSelectedProgramId(routeProgramId);
+    }
+
+    if (routeDayId) {
+      manualOverrideRef.current = { date: routeDate ?? selectedDateState, dayId: routeDayId };
+      if (selectedDayIdState !== routeDayId) setSelectedDayIdState(routeDayId);
+    }
+  }
 
   useEffect(() => {
     if (programs.length === 0) {
@@ -32,28 +59,6 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
       setSelectedProgramId(programs[0].id);
     }
   }, [programs, selectedProgramId]);
-
-  useEffect(() => {
-    if (routeProgramId) {
-      setSelectedProgramId(routeProgramId);
-    }
-  }, [routeProgramId]);
-
-  useEffect(() => {
-    if (routeDayId) {
-      manualOverrideRef.current = { date: routeDate ?? selectedDateState, dayId: routeDayId };
-      setSelectedDayIdState(routeDayId);
-    } else if (manualOverrideRef.current && manualOverrideRef.current.date === (routeDate ?? selectedDateState)) {
-      manualOverrideRef.current = null;
-    }
-  }, [routeDayId, routeDate, selectedDateState]);
-
-  useEffect(() => {
-    if (routeDate) {
-      dateLockedRef.current = true;
-      setSelectedDateState(routeDate);
-    }
-  }, [routeDate]);
 
   const selectedProgram = useMemo(
     () => (selectedProgramId ? programs.find((program) => program.id === selectedProgramId) ?? null : null),

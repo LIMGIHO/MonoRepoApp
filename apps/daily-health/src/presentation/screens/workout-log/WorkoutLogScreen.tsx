@@ -980,10 +980,20 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         executeStart(undefined, undefined, false);
         return;
       }
-      // 자동 증량 팝업 대신, 사용자가 카드의 '증량 적용' 버튼으로 직접 판단하도록 기본값은 '유지'로 시작한다.
-      executeStart(undefined, undefined, false);
+      // 사용자의 요청에 따라, 지난 세션 성공 시 자동으로 증량이 적용된 상태로 시작한다.
+      executeStart(undefined, undefined, true);
     },
-    [abortSession, completeSession, latestCompletedSameDay, latestInProgressSession, performStart, selectedDate, selectedDay, selectedProgram, setSelectedDayId]
+    [
+      abortSession,
+      completeSession,
+      latestCompletedSameDay,
+      latestInProgressSession,
+      performStart,
+      selectedDate,
+      selectedDay,
+      selectedProgram,
+      setSelectedDayId,
+    ]
   );
 
   useEffect(() => {
@@ -1331,8 +1341,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     completeSession(sessionId, timestamp);
   }, [completeSession, dismissRestMessage, isActivePremium, loadingPremium, sessionId, showInterstitial, skipRestTimer]);
 
-  const handleComplete = useCallback(async () => {
+  const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean }) => {
     if (!sessionId) return;
+    if (options?.skipTimePrompt) {
+      performCompletion();
+      return;
+    }
     Alert.alert('세션 완료', '완료 시간을 설정할까요?', [
       { text: '취소', style: 'cancel' },
       {
@@ -1460,7 +1474,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           { text: '계속 운동', style: 'cancel' },
           {
             text: '세션 완료',
-            onPress: handleComplete,
+            onPress: () => handleComplete({ skipTimePrompt: true }),
           },
         ]);
       }

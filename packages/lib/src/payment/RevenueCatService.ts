@@ -60,7 +60,7 @@ export class RevenueCatService {
     public async getOfferings(): Promise<PurchasesOffering | null> {
         try {
             const offerings = await Purchases.getOfferings();
-            console.log('[RevenueCat] All Offerings:', JSON.stringify(offerings, null, 2));
+            // Removed verbose offerings log in production/shared code
 
             if (!offerings.current) {
                 console.warn('[RevenueCat] Current offering is null. Check if you set an offering as "Current" in the dashboard.');
@@ -82,7 +82,7 @@ export class RevenueCatService {
     public async purchasePackage(pkg: PurchasesPackage): Promise<CustomerInfo> {
         try {
             const { customerInfo } = await Purchases.purchasePackage(pkg);
-            console.log('[RevenueCatService] Purchase success. Active Entitlements:', JSON.stringify(customerInfo.entitlements.active, null, 2));
+            console.log('[RevenueCatService] Purchase success');
             return customerInfo;
         } catch (e: any) {
             if (e.userCancelled) {
@@ -100,7 +100,7 @@ export class RevenueCatService {
     public async restorePurchases(): Promise<CustomerInfo> {
         try {
             const customerInfo = await Purchases.restorePurchases();
-            console.log('[RevenueCatService] Restore success. Active Entitlements:', JSON.stringify(customerInfo.entitlements.active, null, 2));
+            console.log('[RevenueCatService] Restore success');
             return customerInfo;
         } catch (e) {
             console.error('[RevenueCatService] restorePurchases failed', e);

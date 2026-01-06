@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CommunityPost } from '../../../../domain/entities/community';
@@ -47,6 +47,13 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
     const isUserBlocked = blockedUserIds.has(post.author.id);
     const isPostReported = reportedPostIds.has(post.id);
     const isBlinded = isUserBlocked || isPostReported;
+
+    // 신고/차단 상태가 변경되면 '내용 보기' 상태를 초기화
+    useEffect(() => {
+        if (isBlinded) {
+            setRevealBlinded(false);
+        }
+    }, [isBlinded]);
 
     const handleMorePress = () => {
         if (isPostAuthorMe) return;
@@ -197,7 +204,7 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
                             ) : null}
                             {!isPostAuthorMe && (
                                 <Pressable onPress={handleMorePress} style={styles.moreButton} hitSlop={12}>
-                                    <Ionicons name="ellipsis-vertical" size={20} color="#9CA3AF" />
+                                    <Ionicons name="flag-outline" size={18} color="#9CA3AF" />
                                 </Pressable>
                             )}
                         </View>

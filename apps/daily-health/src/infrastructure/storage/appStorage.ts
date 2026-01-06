@@ -450,5 +450,19 @@ export const AppStorage = {
     const current = await this.getReportedPostIds();
     const next = current.filter((id) => id !== postId);
     await this.setPreference('reported_posts', JSON.stringify(next));
+  },
+
+  async getDailyReportCount(): Promise<number> {
+    const today = new Date().toISOString().split('T')[0];
+    const raw = await this.getPreference(`report_count_${today}`);
+    return raw ? parseInt(raw, 10) : 0;
+  },
+
+  async incrementDailyReportCount(): Promise<number> {
+    const today = new Date().toISOString().split('T')[0];
+    const current = await this.getDailyReportCount();
+    const next = current + 1;
+    await this.setPreference(`report_count_${today}`, String(next));
+    return next;
   }
 };

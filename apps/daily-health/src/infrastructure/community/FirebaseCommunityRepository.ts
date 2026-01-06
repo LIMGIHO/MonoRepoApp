@@ -12,6 +12,7 @@ import {
     updateDoc,
     increment,
     runTransaction,
+    setDoc,
 } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 
@@ -282,6 +283,7 @@ export class FirebaseCommunityRepository implements CommunityRepository {
 
     async reportPost(postId: string, reporterId: string, reason: string, additionalReason?: string): Promise<void> {
         await this.ensureAuth();
+
         const parsed = this.parseId(postId);
         const collectionRef =
             parsed.type === 'workout'
@@ -291,22 +293,30 @@ export class FirebaseCommunityRepository implements CommunityRepository {
                     : this.legacyPostsRef;
         const postRef = doc(collectionRef, parsed.docId);
 
-        // 1. Save report record
-        const reportsRef = collection(this.firestore, 'reports');
-        await addDoc(reportsRef, {
-            postId,
-            reporterId,
-            reason,
-            additionalReason: additionalReason || null,
-            createdAt: serverTimestamp(),
-            status: 'pending' // pending -> reviewed -> processed
-        });
+        // 1. Save report record (Use specific ID to match security rules for spam prevention)
+        const reportId = `${reporterId}_${postId}`;
+        const reportRef = doc(this.firestore, 'reports', reportId);
+
+        try {
+            await setDoc(reportRef, {
+                postId,
+                reporterId,
+                reason,
+                additionalReason: additionalReason || null,
+                createdAt: serverTimestamp(),
+                status: 'pending' // pending -> reviewed -> processed
+            });
+        } catch (e) {
+            console.error('[Community] setDoc on reports failed', e);
+            throw e;
+        }
 
         // 2. Increment reportCount on the post (hidden filter can use this)
         try {
             await updateDoc(postRef, { reportCount: increment(1) });
         } catch (e) {
-            console.warn('[Community] Failed to increment reportCount', e);
+            console.warn('[Community] updateDoc on post failed (might be expected if rule is strict)', e);
+            // We don't throw here to ensure the report record remains even if count increment fails
         }
     }
 

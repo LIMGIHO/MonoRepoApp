@@ -25,7 +25,12 @@ const todayUtc = (): Date => {
   return createUtcDate(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
-const formatDateKey = (date: Date): string => date.toISOString().slice(0, 10);
+const formatDateKey = (date: Date): string => {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 const addDays = (date: Date, amount: number): Date => createUtcDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + amount);
 
@@ -147,11 +152,11 @@ export const RecordHistoryScreen: React.FC = () => {
         setMonthSyncProgress(value);
         if (label) setMonthSyncStatus(label);
       });
-        if (!result.ok) {
-          if (result.reason === 'no-session') {
-            Alert.alert('로그인이 필요합니다.');
-          } else if (result.reason === 'not-premium') {
-            Alert.alert('프리미엄 전용', '프리미엄 구독자만 동기화할 수 있습니다.');
+      if (!result.ok) {
+        if (result.reason === 'no-session') {
+          Alert.alert('로그인이 필요합니다.');
+        } else if (result.reason === 'not-premium') {
+          Alert.alert('프리미엄 전용', '프리미엄 구독자만 동기화할 수 있습니다.');
         } else if (result.reason === 'limit') {
           Alert.alert('동기화 제한', '오늘은 월 동기화 한도를 모두 사용했습니다.');
         } else {
@@ -408,7 +413,7 @@ export const RecordHistoryScreen: React.FC = () => {
                     !isActivePremiumMemo ||
                     !monthSyncAllowed ||
                     (monthSyncRemaining !== null && monthSyncRemaining <= 0)) &&
-                    styles.syncBarButtonDisabled,
+                  styles.syncBarButtonDisabled,
                 ]}
                 onPress={handleMonthSync}
                 disabled={
@@ -549,7 +554,7 @@ export const RecordHistoryScreen: React.FC = () => {
                   onPress={() => {
                     tabNavigation?.navigate('Workout', {
                       screen: 'WorkoutLog',
-                      params: { date: todayKey },
+                      params: { date: selectedDateKey },
                     });
                   }}
                 >

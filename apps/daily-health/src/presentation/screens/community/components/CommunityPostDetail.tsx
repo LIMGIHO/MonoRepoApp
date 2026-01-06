@@ -67,9 +67,8 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
   const showProgramSummary = post.type === 'workout' && Boolean(post.program);
   const programSummaryLines = showProgramSummary ? formatProgramSummaryLines(post.program as WorkoutProgram) : [];
   const showDownloadCount = post.type === 'workout';
-  const metaLine = `${post.author.name} · ${new Date(post.createdAt).toLocaleDateString()} · 좋아요 ${post.likes}${
-    showDownloadCount ? ` · 다운로드 ${post.downloads ?? 0}` : ''
-  }`;
+  const metaLine = `${post.author.name} · ${new Date(post.createdAt).toLocaleDateString()} · 좋아요 ${post.likes}${showDownloadCount ? ` · 다운로드 ${post.downloads ?? 0}` : ''
+    }`;
 
   const shouldShowAdNotice = post.type === 'workout' && !loadingPremium && !isActivePremium;
 
@@ -77,28 +76,56 @@ export const CommunityPostDetail: React.FC<Props> = ({ post, visible, onClose, o
     if (importing || !post.program || importDisabled || alreadyHaveProgram) {
       return;
     }
-    setImporting(true);
-    try {
-      if (shouldShowAdNotice) {
-        const result = await showRewarded();
-        if (!result.shown) {
-          throw new Error('광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
-        }
-        if (!result.earned) {
-          console.warn('[Ads] Community import rewarded not earned', result);
-          Alert.alert('가져오기 취소', '광고를 끝까지 시청해야 운동 프로그램을 가져올 수 있어요.');
-          return;
-        }
+
+    const executeImport = async () => {
+      try {
+        await onImport(post.id);
+        Alert.alert('프로그램 가져오기', '내 프로그램 목록에 추가되었습니다.');
+      } catch (error) {
+        console.warn('[CommunityPostDetail] import failed', error);
+        const message = error instanceof Error ? error.message : '가져오기에 실패했습니다.';
+        Alert.alert('가져오기 실패', message);
+      } finally {
+        setImporting(false);
       }
-      await onImport(post.id);
-      Alert.alert('프로그램 가져오기', '내 프로그램 목록에 추가되었습니다.');
-    } catch (error) {
-      console.warn('[CommunityPostDetail] import failed', error);
-      const message = error instanceof Error ? error.message : '가져오기에 실패했습니다.';
-      Alert.alert('가져오기 실패', message);
-    } finally {
-      setImporting(false);
+    };
+
+    if (!shouldShowAdNotice) {
+      setImporting(true);
+      await executeImport();
+      return;
     }
+
+    Alert.alert(
+      '프로그램 가져오기',
+      '광고를 끝까지 시청하면 이 프로그램을 가져올 수 있어요. 시청하시겠습니까?',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '광고 보고 가져오기',
+          onPress: async () => {
+            setImporting(true);
+            try {
+              const result = await showRewarded();
+              if (!result.shown) {
+                Alert.alert('광고 오류', '광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+                setImporting(false);
+                return;
+              }
+              if (!result.earned) {
+                Alert.alert('가져오기 취소', '광고를 끝까지 시청해야 운동 프로그램을 가져올 수 있어요.');
+                setImporting(false);
+                return;
+              }
+              await executeImport();
+            } catch (error) {
+              console.warn('[Ads] Community import rewarded error', error);
+              setImporting(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (

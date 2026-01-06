@@ -369,10 +369,26 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
             return;
         }
 
+        // 1. Check daily limit (Local-only block)
+        const dailyCount = await AppStorage.getDailyReportCount();
+        if (dailyCount >= 3) {
+            Alert.alert(
+                '신고 횟수 초과',
+                '신고 기능은 하루 최대 3회로 제한됩니다. 악의적인 신고를 방지하기 위한 조치이니 양해 부탁드립니다.'
+            );
+            return;
+        }
+
         try {
-            await repository.reportPost(postId, user.id, reason, additionalReason);
+            const firebaseUid = await waitForFirebaseUid();
+            if (!firebaseUid) throw new Error('Firebase authentication failed');
+
+            await repository.reportPost(postId, firebaseUid, reason, additionalReason);
             await AppStorage.addReportedPostId(postId);
             setReportedPostIds(prev => new Set(prev).add(postId));
+
+            // 2. Increment daily count
+            await AppStorage.incrementDailyReportCount();
 
             Alert.alert(
                 '신고 접수',

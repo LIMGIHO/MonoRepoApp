@@ -24,6 +24,7 @@ import { AppStorage } from '../../../infrastructure/storage/appStorage';
 import { supabase } from '../../../infrastructure/supabase/supabase';
 import { SyncService } from '../../../infrastructure/sync/SyncService';
 import { usePremiumContext } from '../../../application/contexts/PremiumContext';
+import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -63,7 +64,9 @@ export const ProgramListScreen: React.FC = () => {
   const { sessions, completeSession } = useWorkoutLogContext();
   const { user, signOut } = useAuthContext();
   const { isActivePremium, loadingPremium } = usePremiumContext();
+  const { showIfEligible: showRewarded } = useNonPremiumRewarded();
   const insets = useSafeAreaInsets();
+  const [isDuplicating, setIsDuplicating] = useState(false);
   const [logPickerVisible, setLogPickerVisible] = useState(false);
   const isGuest = __DEV__ ? false : user?.provider === 'guest';
   const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
@@ -207,16 +210,63 @@ export const ProgramListScreen: React.FC = () => {
   );
 
   const handleDuplicate = useCallback(
-    (program: WorkoutProgram) => {
-      const duplicated = createProgram({
-        name: `${program.name} 복사`,
-        splitCount: program.splitCount,
-        days: program.days.map((day, index) => cloneDay(day, index)),
-        settings: program.settings,
-      });
-      navigation.navigate('ProgramEditor', { programId: duplicated.id });
+    async (program: WorkoutProgram) => {
+      if (isDuplicating) return;
+
+      const performCopy = async () => {
+        try {
+          const duplicated = createProgram({
+            name: `${program.name} 복사`,
+            splitCount: program.splitCount,
+            days: program.days.map((day, index) => cloneDay(day, index)),
+            settings: program.settings,
+          });
+          navigation.navigate('ProgramEditor', { programId: duplicated.id });
+        } catch (error) {
+          console.warn('[ProgramList] Duplicate failed', error);
+        } finally {
+          setIsDuplicating(false);
+        }
+      };
+
+      if (isActivePremiumMemo) {
+        setIsDuplicating(true);
+        await performCopy();
+        return;
+      }
+
+      Alert.alert(
+        '프로그램 복사',
+        '광고를 끝까지 시청하면 이 프로그램을 복사할 수 있어요. 시청하시겠습니까?',
+        [
+          { text: '취소', style: 'cancel' },
+          {
+            text: '광고 보고 복사',
+            onPress: async () => {
+              setIsDuplicating(true);
+              try {
+                const result = await showRewarded();
+                if (!result.shown && result.reason !== 'premium') {
+                  Alert.alert('광고 오류', '광고를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+                  setIsDuplicating(false);
+                  return;
+                }
+                if (result.shown && !result.earned) {
+                  Alert.alert('복사 취소', '광고를 끝까지 시청해야 프로그램을 복사할 수 있어요.');
+                  setIsDuplicating(false);
+                  return;
+                }
+                await performCopy();
+              } catch (error) {
+                console.warn('[ProgramList] Rewarded copy failed', error);
+                setIsDuplicating(false);
+              }
+            },
+          },
+        ]
+      );
     },
-    [createProgram, navigation]
+    [createProgram, navigation, isActivePremiumMemo, showRewarded, isDuplicating]
   );
 
   const formatDateForDisplay = useCallback((dateKey: string) => {
