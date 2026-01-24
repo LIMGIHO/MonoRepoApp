@@ -1,11 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 
 import { supabase } from '../../infrastructure/supabase/supabase';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 import { RevenueCatService } from '@packages/lib/payment';
+import { SupabaseProfileService } from '../services/supabaseProfileService';
+import { derivePremiumStateFromCustomerInfo } from '../services/premiumStatus';
 import { REVENUECAT_API_KEY } from '../../config/env';
 
 type PremiumState = {
@@ -37,7 +37,6 @@ const parsePremiumUntil = (value: unknown): Date | null => {
   if (!trimmed) {
     return null;
   }
-  // Supabase can sometimes return timestamp-like values as numeric strings.
   if (/^\d+$/.test(trimmed)) {
     const asNumber = Number(trimmed);
     if (Number.isFinite(asNumber) && asNumber > 0) {
@@ -56,7 +55,10 @@ const computeIsActivePremium = (state: Pick<PremiumState, 'isPremiumFlag' | 'pre
   if (!state.premiumUntil) {
     return true;
   }
-  return state.premiumUntil.getTime() > Date.now();
+  // [Optimistic Premium] 만료 시간이 조금 지났더라도(10분), 서버 확인(Polling) 중일 수 있으므로
+  // 즉시 비프리미엄으로 전환하지 않고 잠시 유예(Grace Buffer)를 줍니다.
+  // 실제 갱신 실패 시에는 isPremiumFlag가 false가 되거나, Polling이 중단되어 결국 비프리미엄이 됩니다.
+  return state.premiumUntil.getTime() > Date.now() - 600000;
 };
 
 export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -75,88 +77,116 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     const run = (async () => {
-      setState((current) => ({ ...current, loading: true }));
+      // 로딩 상태 변경 제거: 백그라운드 갱신 시 UI 깜빡임 방지.
+      // 초기 로딩은 useState 초기값(true)으로 커버됨.
+      // setState((current) => ({ ...current, loading: true }));
       try {
-        // Guest: always non-premium (no cloud features).
         if (user?.provider === 'guest') {
           setState({ isPremiumFlag: false, premiumUntil: null, loading: false });
           return;
         }
 
-        // Fast path: use locally cached flags immediately while network fetch happens.
+        const userId = user?.id;
+        const premiumKey = userId ? `is_premium:${userId}` : 'is_premium';
+        const untilKey = userId ? `premium_until:${userId}` : 'premium_until';
+
         const [cachedFlag, cachedUntil] = await Promise.all([
-          AppStorage.getPreference('is_premium'),
-          AppStorage.getPreference('premium_until'),
+          AppStorage.getPreference(premiumKey),
+          AppStorage.getPreference(untilKey),
         ]);
         const cachedPremiumUntil = parsePremiumUntil(cachedUntil);
         const cachedIsPremiumFlag = cachedFlag === 'true';
         setState({ isPremiumFlag: cachedIsPremiumFlag, premiumUntil: cachedPremiumUntil, loading: true });
 
-        const { data: { session } } = await supabase.auth.getSession();
-        const userId = session?.user?.id ?? null;
-        if (!userId) {
-          // No Supabase session: treat as non-premium (even if app auth exists).
-          setState({ isPremiumFlag: false, premiumUntil: null, loading: false });
-          return;
+        const snapshot = await SupabaseProfileService.fetchProfile();
+        let fetchedFlag = snapshot.profile ? Boolean(snapshot.profile.is_premium) : false;
+        let fetchedUntil = snapshot.profile ? parsePremiumUntil(snapshot.profile.premium_until) : null;
+        if (snapshot.profile) {
+          console.log('[PremiumContext] Supabase profile snapshot', {
+            user_id: snapshot.profile.user_id,
+            is_premium: snapshot.profile.is_premium,
+            premium_until: snapshot.profile.premium_until,
+            updated_at: snapshot.profile.updated_at,
+          });
+        } else {
+          console.log('[PremiumContext] Supabase profile snapshot: none');
         }
 
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('is_premium, premium_until')
-          .eq('user_id', userId)
-          .single();
-
-        if (error || !data) {
-          // Keep cached values if fetch fails (prevents UI from flickering to "무료" incorrectly).
-          setState((current) => ({ ...current, loading: false }));
-          return;
-        }
-
-        const profileData = data as any;
-        let fetchedFlag = Boolean(profileData.is_premium);
-        let fetchedUntil = parsePremiumUntil(profileData.premium_until);
-
-        // [정기 결제/갱신 체크] RevenueCat과 비교하여 최신 만료일 동기화
         if (user) {
           try {
+            console.log('[PremiumContext] Checking RevenueCat for user:', user.id);
+            try {
+              await RevenueCatService.getInstance().logIn(user.id);
+            } catch (loginError) {
+              console.warn('[PremiumContext] RC logIn failed before sync', loginError);
+            }
             const rcInfo = await RevenueCatService.getInstance().getCustomerInfo();
-            const rcUntilStr = rcInfo.latestExpirationDate;
-            const rcUntil = rcUntilStr ? new Date(rcUntilStr) : null;
+            console.log('[PremiumContext] RC CustomerInfo', {
+              appUserId: rcInfo.appUserId,
+              originalAppUserId: rcInfo.originalAppUserId,
+              activeEntitlements: Object.keys(rcInfo.entitlements.active),
+              activeSubscriptions: rcInfo.activeSubscriptions,
+              latestExpirationDate: rcInfo.latestExpirationDate,
+              allExpirationDates: rcInfo.allExpirationDates,
+            });
+            const { isPremium: isActuallyPremium, expirationDate: rawRcUntilStr } = derivePremiumStateFromCustomerInfo(rcInfo);
 
-            // RC의 만료일이 현재 DB 날짜보다 나중이라면 (정기 결제 등 발생) DB 업데이트
-            if (rcUntil && (!fetchedUntil || rcUntil.getTime() > fetchedUntil.getTime())) {
-              console.log('[PremiumContext] Auto-syncing renewed date from RC:', rcUntilStr);
+            const finalRcUntil = rawRcUntilStr ? new Date(rawRcUntilStr) : null;
+            const finalRcUntilStr = rawRcUntilStr;
+
+            // [Grace Period] 화면/로컬 판단용으로만 사용하고, DB에는 저장하지 않습니다.
+            const graceUntil =
+              isActuallyPremium && finalRcUntil && finalRcUntil.getTime() <= Date.now()
+                ? new Date(Date.now() + 300000)
+                : null;
+            if (graceUntil) {
+              console.log('[PremiumContext] Active but expired (Grace Period). Local-only extend by 5 mins.');
+            }
+
+            const isDbExpired = fetchedFlag && fetchedUntil && fetchedUntil.getTime() < Date.now();
+
+            if (isActuallyPremium) {
+              // DB가 만료되었거나, 새로운(연장된) 만료일이 DB보다 최신인 경우 동기화
+              if (!fetchedFlag || isDbExpired || (finalRcUntil && (!fetchedUntil || finalRcUntil.getTime() > fetchedUntil.getTime()))) {
+                console.log('[PremiumContext] Syncing premium status from RC to DB (until:', finalRcUntilStr, ')');
+                try {
+                  await SupabaseProfileService.updatePremiumStatus(
+                    user.id,
+                    true,
+                    finalRcUntilStr, // 연장된 날짜 사용
+                    snapshot.profile?.data || { nickname: '사용자' }
+                  );
+                  console.log('[PremiumContext] RC Sync Upsert success');
+                } catch (upsertError) {
+                  console.error('[PremiumContext] RC Sync Upsert failed:', upsertError);
+                }
+              }
               fetchedFlag = true;
-              fetchedUntil = rcUntil;
-
-              // DB 동기화 (비동기로 실행하여 UI 블로킹 방지)
-              (supabase as any)
-                .from('profiles')
-                .update({
-                  is_premium: true,
-                  premium_until: rcUntilStr,
-                  updated_at: Date.now()
-                })
-                .eq('user_id', user.id)
-                .then(({ error: upErr }: any) => {
-                  if (upErr) console.warn('[PremiumContext] Auto DB sync failed', upErr);
-                });
+              fetchedUntil = graceUntil ?? finalRcUntil;
             }
           } catch (rcErr) {
-            console.warn('[PremiumContext] RC sync check skipped or failed', rcErr);
+            console.warn('[PremiumContext] RC sync check failed', rcErr);
           }
         }
 
         const active = computeIsActivePremium({ isPremiumFlag: fetchedFlag, premiumUntil: fetchedUntil });
 
-        // Persist a normalized cache so all screens behave consistently even without refetch.
-        await AppStorage.setPreference('is_premium', active ? 'true' : 'false');
-        await AppStorage.setPreference('premium_until', active && fetchedUntil ? fetchedUntil.toISOString() : '');
+        const userIdForSet = user?.id;
+        const premiumKeyToSet = userIdForSet ? `is_premium:${userIdForSet}` : 'is_premium';
+        const untilKeyToSet = userIdForSet ? `premium_until:${userIdForSet}` : 'premium_until';
+
+        await AppStorage.setPreference(premiumKeyToSet, active ? 'true' : 'false');
+        await AppStorage.setPreference(untilKeyToSet, active && fetchedUntil ? fetchedUntil.toISOString() : '');
+
+        console.log('[PremiumContext] Premium resolved', {
+          fetchedFlag,
+          fetchedUntil: fetchedUntil ? fetchedUntil.toISOString() : null,
+          isActivePremium: active,
+        });
 
         setState({ isPremiumFlag: fetchedFlag, premiumUntil: fetchedUntil, loading: false });
       } catch (error) {
         console.warn('[PremiumContext] refreshPremium failed', error);
-        // Keep whatever we currently have (usually cached) on unexpected errors.
         setState((current) => ({ ...current, loading: false }));
       } finally {
         refreshInFlightRef.current = null;
@@ -167,34 +197,37 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return run;
   }, [user]);
 
-  // RevenueCat Listener & Init
   useEffect(() => {
     if (user?.provider === 'guest') return;
 
     const initRC = async () => {
       try {
         await RevenueCatService.getInstance().initialize(REVENUECAT_API_KEY, user?.id);
-        const info = await RevenueCatService.getInstance().getCustomerInfo();
-        // RC 상태에 따라 로컬 상태 동기화
-        if (Object.keys(info.entitlements.active).length > 0) {
-          setState(prev => ({ ...prev, isPremiumFlag: true }));
-        }
       } catch (err) {
         console.warn('[PremiumContext] RC init failed', err);
       }
     };
-
     initRC();
-
-    // Purchases.addCustomerInfoUpdateListener (Optional, Service에 구현하여 사용 가능)
   }, [user]);
+
+  // RevenueCat 실시간 상태 변화 감지 리스너
+  useEffect(() => {
+    const handleCustomerInfoUpdate = (info: any) => {
+      console.log('[PremiumContext] CustomerInfo updated via Listener. Refreshing premium status...');
+      refreshPremium().catch(console.error);
+    };
+    RevenueCatService.getInstance().addCustomerInfoUpdateListener(handleCustomerInfoUpdate);
+
+    return () => {
+      RevenueCatService.getInstance().removeCustomerInfoUpdateListener(handleCustomerInfoUpdate);
+    };
+  }, [refreshPremium]);
 
   useEffect(() => {
     refreshPremium().catch(() => null);
   }, [refreshPremium, user?.id, user?.provider]);
 
   useEffect(() => {
-    // Ensure premium state stays in sync even when Supabase session becomes available after the app-level signIn.
     const { data } = supabase.auth.onAuthStateChange(() => {
       refreshPremium().catch(() => null);
     });
@@ -212,31 +245,36 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
     const timer = setTimeout(() => {
-      // Force a re-render so `isActivePremium` flips when the expiry moment passes.
       setState((current) => ({ ...current }));
     }, remainingMs + 500);
     return () => clearTimeout(timer);
   }, [state.premiumUntil]);
 
-  // [만료 관리] 앱이 켜져 있는 동안 만료 시각이 되면 RevenueCat에 재검증 요청
   useEffect(() => {
     if (!state.isPremiumFlag || !state.premiumUntil || user?.provider === 'guest') return;
-
     const timeUntilExpiry = state.premiumUntil.getTime() - Date.now();
 
-    // 이미 만료되었거나 60초 이내로 남은 경우 재검증 예약
-    // (서버 시차를 고려하여 만료 2초 후에 체크하도록 설정)
-    if (timeUntilExpiry > -30000) { // 최근 30초 내 만료 포함
-      const delay = Math.max(timeUntilExpiry + 2000, 1000); // 최소 1초 후
+    // 만료 10분 후까지만 갱신 여부를 주기적으로 확인 (네트워크 낭비 방지)
+    // 만료 전이면 만료 시점+2초에 시도, 만료 후면 1분마다 재시도
+    if (timeUntilExpiry > -600000) { // -10 minutes limit
+      let delay = 30000;
+      if (timeUntilExpiry > 0) {
+        // 만료 전: 만료 시점 바로 뒤
+        delay = Math.max(2000, timeUntilExpiry + 2000);
+      } else {
+        // 만료 후: 1분 간격 폴링
+        delay = 60000;
+      }
 
-      console.log(`[PremiumContext] Expiry re-verification scheduled in ${Math.round(delay / 1000)}s`);
-
+      console.log(`[PremiumContext] Expiry re-verification scheduled in ${Math.round(delay / 1000)}s (remaining: ${Math.round(timeUntilExpiry / 1000)}s)`);
       const timer = setTimeout(() => {
-        console.log('[PremiumContext] Expiry reached, re-verifying with RevenueCat...');
+        console.log('[PremiumContext] Expiry reached/passed, re-verifying with RevenueCat...');
         refreshPremium();
       }, delay);
-
       return () => clearTimeout(timer);
+    } else {
+      // 10분 이상 지났으면 더 이상 자동 확인하지 않음 (수동 갱신 필요)
+      console.log('[PremiumContext] Expiry polling stopped (expired > 10m).');
     }
   }, [state.isPremiumFlag, state.premiumUntil, refreshPremium, user?.provider]);
 

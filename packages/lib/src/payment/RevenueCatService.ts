@@ -124,6 +124,9 @@ export class RevenueCatService {
     /**
      * 로그아웃
      */
+    /**
+     * 로그아웃
+     */
     public async logOut(): Promise<CustomerInfo> {
         try {
             return await Purchases.logOut();
@@ -131,5 +134,19 @@ export class RevenueCatService {
             console.error('[RevenueCatService] logOut failed', e);
             throw e;
         }
+    }
+
+    /**
+     * 고객 정보 업데이트 리스너 등록
+     */
+    public addCustomerInfoUpdateListener(listener: (info: CustomerInfo) => void): void {
+        Purchases.addCustomerInfoUpdateListener(listener);
+    }
+
+    /**
+     * 고객 정보 업데이트 리스너 제거
+     */
+    public removeCustomerInfoUpdateListener(listener: (info: CustomerInfo) => void): void {
+        Purchases.removeCustomerInfoUpdateListener(listener);
     }
 }

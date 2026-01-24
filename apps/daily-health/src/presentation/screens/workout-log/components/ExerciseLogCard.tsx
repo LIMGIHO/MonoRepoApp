@@ -8,6 +8,7 @@ import styles from '../styles';
 import { makeSetKey, formatCountdown } from '../utils/helpers';
 import { getExerciseImageSource } from '../../../assets/exerciseImages';
 import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
+import { ExerciseImage } from '../../../components/ExerciseImage';
 
 type ExerciseLogCardProps = {
   exercise: WorkoutExerciseLog;
@@ -82,7 +83,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     >
       <View style={styles.exerciseHeader}>
         <View style={styles.exerciseHeaderLeft}>
-          <Image source={getExerciseImageSource(exercise.imageKey ?? undefined)} style={styles.exerciseImage} />
+          <ExerciseImage source={getExerciseImageSource(exercise.imageKey ?? undefined)} />
           <Text style={styles.exerciseTitle}>{exercise.name}</Text>
         </View>
         <View style={styles.exerciseHeaderRight}>

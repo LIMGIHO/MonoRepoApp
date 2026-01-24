@@ -42,10 +42,10 @@ type CommunityFeedContextValue = {
     setSortOption: (option: CommunitySortOption) => void;
     blockedUserIds: Set<string>;
     reportedPostIds: Set<string>;
-    blockUser: (userId: string) => Promise<void>;
+    blockUser: (userId: string, nickname?: string) => Promise<void>;
     unblockUser: (userId: string) => Promise<void>;
     removeReportedPostLocally: (postId: string) => Promise<void>;
-    reportPost: (postId: string, userId: string, reason: string, additionalReason?: string) => Promise<void>;
+    reportPost: (postId: string, userId: string, reason: string, additionalReason?: string, authorName?: string) => Promise<void>;
 };
 
 const CommunityFeedContext = createContext<CommunityFeedContextValue | undefined>(undefined);
@@ -147,6 +147,12 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch (error) {
             console.error("[CommunityFeed]", error);
             const message = error instanceof Error ? error.message : '게시글을 불러오지 못했어요.';
+            // 초기 로딩 중 Auth가 잠시 유실되어 발생하는 권한 오류인 경우 Alert를 생략하고 조용히 넘김
+            if (message.includes('firebaseUid: null')) {
+                console.warn('[CommunityFeed] Permission denied due to null firebaseUid, skipping alert');
+                setLoading(false);
+                return;
+            }
             Alert.alert('오류', message);
         } finally {
             setLoading(false);
@@ -347,8 +353,8 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
         [repository, user, likedPostIds]
     );
 
-    const blockUser = useCallback(async (userId: string) => {
-        await AppStorage.addBlockedUserId(userId);
+    const blockUser = useCallback(async (userId: string, nickname?: string) => {
+        await AppStorage.addBlockedUserId(userId, nickname);
         setBlockedUserIds(prev => new Set(prev).add(userId));
         Alert.alert('차단 완료', '해당 사용자의 콘텐츠가 블라인드 처리됩니다.');
     }, []);
@@ -363,7 +369,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
         Alert.alert('차단 해제', '해당 사용자의 콘텐츠를 다시 볼 수 있습니다.');
     }, []);
 
-    const reportPost = useCallback(async (postId: string, authorId: string, reason: string, additionalReason?: string) => {
+    const reportPost = useCallback(async (postId: string, authorId: string, reason: string, additionalReason?: string, authorName?: string) => {
         if (!user || user.provider === 'guest') {
             Alert.alert('로그인 필요', '신고 기능을 이용하려면 로그인이 필요합니다.');
             return;
@@ -395,7 +401,7 @@ export const CommunityFeedProvider: React.FC<{ children: React.ReactNode }> = ({
                 '신고가 정상적으로 접수되었습니다. 부적절한 콘텐츠는 24시간 이내에 검토 후 조치됩니다.\n\n해당 사용자를 차단하시겠습니까?',
                 [
                     { text: '아니오', style: 'cancel' },
-                    { text: '네 (차단)', onPress: () => blockUser(authorId) }
+                    { text: '네 (차단)', onPress: () => blockUser(authorId, authorName) }
                 ]
             );
         } catch (error) {

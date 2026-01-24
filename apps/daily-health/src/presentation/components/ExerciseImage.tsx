@@ -1,11 +1,24 @@
-import React from 'react';
-import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, ImageSourcePropType, Pressable, StyleSheet, View } from 'react-native';
+import ImageViewing from 'react-native-image-viewing';
 
-export const ExerciseImage = ({ source }: { source: ImageSourcePropType }) => (
-  <View style={styles.container}>
-    <Image source={source} style={styles.image} />
-  </View>
-);
+export const ExerciseImage = ({ source }: { source: ImageSourcePropType }) => {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <>
+      <Pressable style={styles.container} onPress={() => setVisible(true)}>
+        <Image source={source} style={styles.image} />
+      </Pressable>
+      <ImageViewing
+        images={[source as any]}
+        imageIndex={0}
+        visible={visible}
+        onRequestClose={() => setVisible(false)}
+      />
+    </>
+  );
+};
 
 const styles = StyleSheet.create({
   container: {

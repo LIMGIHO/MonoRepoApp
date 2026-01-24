@@ -21,12 +21,15 @@ type ShowOptions = {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function useNonPremiumInterstitial() {
-  const { isActivePremium } = usePremiumContext();
+  const { isPremiumFlag, premiumUntil } = usePremiumContext();
   const interstitial = useAppInterstitial(CURRENT_AD_PROVIDER, { unitId: ADMOB_INTERSTITIAL_UNIT });
   const showingRef = useRef(false);
   const didPreloadRef = useRef(false);
   const isLoadedRef = useRef(interstitial.isLoaded);
   const initPromiseRef = useRef<Promise<void> | null>(null);
+
+  const isPremiumForAds =
+    Boolean(isPremiumFlag) && (premiumUntil ? premiumUntil.getTime() > Date.now() : true);
 
   useEffect(() => {
     isLoadedRef.current = interstitial.isLoaded;
@@ -42,10 +45,6 @@ export function useNonPremiumInterstitial() {
   }, []);
 
   useEffect(() => {
-    if (isActivePremium) {
-      didPreloadRef.current = false;
-      return;
-    }
     if (!interstitial.isSupported) {
       return;
     }
@@ -54,7 +53,7 @@ export function useNonPremiumInterstitial() {
     }
     didPreloadRef.current = true;
     interstitial.load();
-  }, [interstitial, isActivePremium]);
+  }, [interstitial]);
 
   const ensureLoaded = useCallback(
     async (timeoutMs = 5000) => {
@@ -74,7 +73,7 @@ export function useNonPremiumInterstitial() {
   );
 
   const showIfEligible = useCallback(async (options?: ShowOptions): Promise<ShowResult> => {
-    if (isActivePremium) {
+    if (isPremiumForAds) {
       return { shown: false, reason: 'premium' };
     }
     if (!interstitial.isSupported) {
@@ -102,11 +101,11 @@ export function useNonPremiumInterstitial() {
     } finally {
       showingRef.current = false;
     }
-  }, [ensureLoaded, interstitial, isActivePremium]);
+  }, [ensureLoaded, interstitial, isPremiumForAds]);
 
   return {
     showIfEligible,
-    isPremium: Boolean(isActivePremium),
+    isPremium: Boolean(isPremiumForAds),
     isAdSupported: interstitial.isSupported,
     isAdLoaded: interstitial.isLoaded,
   };

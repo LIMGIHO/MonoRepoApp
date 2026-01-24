@@ -12,6 +12,7 @@ const startOfWeek = (date: Date): Date => {
 };
 const formatDateKey = (date: Date): string => date.toISOString().slice(0, 10);
 const safeNumber = (value?: number | null): number => (Number.isFinite(value) ? (value as number) : 0);
+// Epley formula: 1RM = weight * (1 + reps / 30)
 const estimateOneRepMax = (weightKg: number, reps: number): number => {
   const safeWeight = safeNumber(weightKg);
   const safeReps = Math.max(1, Math.round(reps));
@@ -21,10 +22,23 @@ const estimateOneRepMax = (weightKg: number, reps: number): number => {
   return safeWeight * (1 + safeReps / 30);
 };
 
-const LIFT_KEYWORDS: Record<'squat' | 'bench' | 'deadlift', RegExp> = {
-  squat: /(squat|스쿼트)/i,
-  bench: /(bench|벤치)/i,
-  deadlift: /(deadlift|데드)/i,
+const normalizeExerciseName = (value: string): string =>
+  value.toLowerCase().replace(/[\s\-_./()]+/g, '');
+
+const LIFT_KEYWORDS: Record<'squat' | 'bench' | 'deadlift', string[]> = {
+  squat: ['squat', 'backsquat', 'frontsquat', 'barbellsquat', '스쿼트', '백스쿼트', '프론트스쿼트', '바벨스쿼트'],
+  bench: ['benchpress', 'barbellbench', 'bench', '벤치프레스', '벤치', '바벨벤치'],
+  deadlift: ['deadlift', 'barbelldeadlift', '데드리프트', '데드'],
+};
+
+const resolveLiftKey = (exerciseName: string): keyof typeof LIFT_KEYWORDS | null => {
+  const normalized = normalizeExerciseName(exerciseName);
+  for (const [key, keywords] of Object.entries(LIFT_KEYWORDS)) {
+    if (keywords.some((keyword) => normalized.includes(normalizeExerciseName(keyword)))) {
+      return key as keyof typeof LIFT_KEYWORDS;
+    }
+  }
+  return null;
 };
 
 const intensityScoreMap: Record<string, number> = {
@@ -48,6 +62,11 @@ type AnalysisMetrics = {
   avgIntensityLabel: string;
   dailyVolumeTrend: ChartPoint[];
   dailyThreeLiftTrend: ChartPoint[];
+  dailyThreeLiftByType: {
+    squat: ChartPoint[];
+    bench: ChartPoint[];
+    deadlift: ChartPoint[];
+  };
   muscleSplit: Record<string, number>;
   consistency: Record<string, number>; // dateKey -> intensity (0-4)
 };
@@ -189,15 +208,11 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       if (bestEstimate <= 0) {
         return;
       }
-      Object.entries(LIFT_KEYWORDS).forEach(([key, pattern]) => {
-        if (pattern.test(exercise.name)) {
-          liftMax[key as keyof typeof liftMax] = Math.max(liftMax[key as keyof typeof liftMax], bestEstimate);
-          sessionLiftBest[key as keyof typeof liftMax] = Math.max(
-            sessionLiftBest[key as keyof typeof liftMax],
-            bestEstimate
-          );
-        }
-      });
+      const liftKey = resolveLiftKey(exercise.name);
+      if (liftKey) {
+        liftMax[liftKey] = Math.max(liftMax[liftKey], bestEstimate);
+        sessionLiftBest[liftKey] = Math.max(sessionLiftBest[liftKey], bestEstimate);
+      }
       if (bestEstimate > (topLiftsMap.get(exercise.name) ?? 0)) {
         topLiftsMap.set(exercise.name, bestEstimate);
       }
@@ -271,20 +286,21 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
         }, 0) ?? 0;
 
       if (bestEstimate > 0) {
-        Object.entries(LIFT_KEYWORDS).forEach(([key, pattern]) => {
-          if (pattern.test(exercise.name)) {
-            weekBest[key as keyof typeof weekBest] = Math.max(
-              weekBest[key as keyof typeof weekBest],
-              bestEstimate
-            );
-          }
-        });
+        const liftKey = resolveLiftKey(exercise.name);
+        if (liftKey) {
+          weekBest[liftKey] = Math.max(weekBest[liftKey], bestEstimate);
+        }
       }
     });
   });
 
   const currentCapacity = { squat: 0, bench: 0, deadlift: 0 };
   const dailyThreeLiftTrend: ChartPoint[] = [];
+  const dailyThreeLiftByType = {
+    squat: [] as ChartPoint[],
+    bench: [] as ChartPoint[],
+    deadlift: [] as ChartPoint[],
+  };
 
   allWeeks.sort();
 
@@ -302,6 +318,15 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
       if (total > 0) {
         const label = weekKey.slice(5).replace('-', '/');
         dailyThreeLiftTrend.push({ label, value: total, key: weekKey });
+        if (currentCapacity.squat > 0) {
+          dailyThreeLiftByType.squat.push({ label, value: currentCapacity.squat, key: weekKey });
+        }
+        if (currentCapacity.bench > 0) {
+          dailyThreeLiftByType.bench.push({ label, value: currentCapacity.bench, key: weekKey });
+        }
+        if (currentCapacity.deadlift > 0) {
+          dailyThreeLiftByType.deadlift.push({ label, value: currentCapacity.deadlift, key: weekKey });
+        }
       }
     }
   });
@@ -324,6 +349,7 @@ const computeAnalysisMetrics = (sessions: WorkoutSessionLog[], windowDays: numbe
     avgIntensityLabel: describeIntensity(intensityCount ? intensityTotal / intensityCount : 0),
     dailyVolumeTrend,
     dailyThreeLiftTrend,
+    dailyThreeLiftByType,
     muscleSplit: Object.fromEntries(muscleVolumeMap),
     consistency: consistencyMap,
   };

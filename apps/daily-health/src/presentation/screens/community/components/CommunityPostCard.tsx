@@ -75,13 +75,13 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
                         '신고 사유 선택',
                         '신고하시는 사유를 선택해주세요.',
                         [
-                            { text: '스팸/홍보', onPress: () => reportPost(post.id, post.author.id, 'spam') },
-                            { text: '부적절한 콘텐츠', onPress: () => reportPost(post.id, post.author.id, 'inappropriate') },
-                            { text: '욕설/비하', onPress: () => reportPost(post.id, post.author.id, 'abuse') },
+                            { text: '스팸/홍보', onPress: () => reportPost(post.id, post.author.id, 'spam', undefined, post.author.name) },
+                            { text: '부적절한 콘텐츠', onPress: () => reportPost(post.id, post.author.id, 'inappropriate', undefined, post.author.name) },
+                            { text: '욕설/비하', onPress: () => reportPost(post.id, post.author.id, 'abuse', undefined, post.author.name) },
                             {
                                 text: '기타', onPress: () => {
                                     Alert.prompt('신고 사유', '상세 사유를 입력해주세요.', (text) => {
-                                        if (text) reportPost(post.id, post.author.id, 'other', text);
+                                        if (text) reportPost(post.id, post.author.id, 'other', text, post.author.name);
                                     });
                                 }
                             },
@@ -107,7 +107,7 @@ export const CommunityPostCard: React.FC<Props> = ({ post, onPress, hideActions 
                         `'${post.author.name}' 사용자를 차단하시겠습니까? 이후 이 사용자의 모든 게시글이 블라인드 처리됩니다.`,
                         [
                             { text: '취소', style: 'cancel' },
-                            { text: '차단', style: 'destructive', onPress: () => blockUser(post.author.id) }
+                            { text: '차단', style: 'destructive', onPress: () => blockUser(post.author.id, post.author.name) }
                         ]
                     );
                 }

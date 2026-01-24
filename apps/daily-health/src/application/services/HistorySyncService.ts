@@ -8,10 +8,10 @@ export class HistorySyncService {
         this.supabaseService = new SupabaseService();
     }
 
-    async syncToCloud(): Promise<void> {
+    async syncToCloud(userId?: string | null): Promise<void> {
         try {
             // 1. Fetch all local workout sessions
-            const sessions = await AppStorage.getWorkoutSessions();
+            const sessions = await AppStorage.getWorkoutSessions(userId ?? undefined);
 
             if (sessions.length === 0) {
                 console.log('No local sessions to sync.');
@@ -27,7 +27,7 @@ export class HistorySyncService {
         }
     }
 
-    async restoreFromCloud(): Promise<void> {
+    async restoreFromCloud(userId?: string | null): Promise<void> {
         try {
             // 1. Fetch history from Supabase
             const cloudHistory = await this.supabaseService.restoreWorkoutHistory();
@@ -40,7 +40,7 @@ export class HistorySyncService {
             // 2. Save to local storage
             // Note: This might overwrite existing local data with same IDs
             for (const session of cloudHistory) {
-                await AppStorage.saveWorkoutSession(session);
+                await AppStorage.saveWorkoutSession(session, userId ?? undefined);
             }
             console.log(`Successfully restored ${cloudHistory.length} sessions from cloud.`);
         } catch (error) {

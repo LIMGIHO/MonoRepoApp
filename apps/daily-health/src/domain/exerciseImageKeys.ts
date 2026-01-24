@@ -21,6 +21,7 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   'barbell-row': 'barbell-row',
   'bicep-curl': 'barbell-curl',
   'hanging-leg-raise': 'hanging-leg-raise',
+  'hanging-wiper': 'hanging-wiper',
 };
 
 export const resolveImageKeyFromPreset = (presetId?: string | null): string => {
@@ -30,10 +31,26 @@ export const resolveImageKeyFromPreset = (presetId?: string | null): string => {
   return PRESET_IMAGE_KEYS[presetId] ?? 'default';
 };
 
-export const resolveExerciseImageKey = (params: { imageKey?: string; presetId?: string; customId?: string }): string => {
-  if (params.imageKey) {
+export const resolveExerciseImageKey = (params: {
+  imageKey?: string;
+  presetId?: string;
+  customId?: string;
+  name?: string;
+}): string => {
+  if (params.imageKey && params.imageKey !== 'default' && params.imageKey !== 'custom') {
     return params.imageKey;
   }
+
+  // 이름 기반 매핑 (커스텀 운동 등 키가 명확하지 않을 때)
+  const name = params.name?.toLowerCase() || '';
+  const cleanName = name.replace(/\s/g, '');
+  if (cleanName.includes('행잉와이퍼') || cleanName.includes('hangingwiper')) {
+    return 'hanging-wiper';
+  }
+  if (cleanName.includes('레그레이즈') || cleanName.includes('legraise')) {
+    return 'hanging-leg-raise';
+  }
+
   if (params.presetId) {
     return resolveImageKeyFromPreset(params.presetId);
   }

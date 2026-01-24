@@ -23,6 +23,8 @@ import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
 import { useProfileContext } from '../../application/contexts/ProfileContext';
 import { SyncService } from '../../infrastructure/sync/SyncService';
+import { RevenueCatService } from '@packages/lib/payment';
+import { REVENUECAT_API_KEY } from '../../config/env';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
@@ -165,13 +167,12 @@ export const LoginScreen: React.FC = () => {
     setUiLocked(true);
 
     try {
-      // 1. 먼저 저장된 리프레시 토큰으로 자동 로그인 시도
-      let result = await signInSilently();
+      // 1. 자동 로그인 비활성화: 항상 계정 선택 팝업 사용
+      // let result = await signInSilently();
+      let result = null as Awaited<ReturnType<typeof signInSilently>> | null;
 
-      // 2. 자동 로그인 실패 시에만 대화상자(팝업) 띄우기
-      if (!result) {
-        result = await googleSignIn();
-      }
+      // 2. 대화상자(팝업) 띄우기
+      result = await googleSignIn();
 
       if (!result) {
         setUiLocked(false);
@@ -219,15 +220,38 @@ export const LoginScreen: React.FC = () => {
       // Supabase 세션 생성 (RLS 통과용)
       if (idToken) {
         try {
+          // 이전 세션이 남아있으면 다른 계정으로 기록될 수 있어 강제 로그아웃
+          await supabase.auth.signOut().catch(() => { });
+
           const { data, error } = await supabase.auth.signInWithIdToken({
             provider: 'google',
             token: idToken,
           });
           if (error) {
             console.warn('[LoginScreen] Supabase sign-in failed', error);
+            Alert.alert('로그인 오류', 'Supabase 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.');
+            setUiLocked(false);
+            return;
           } else {
             supabaseUid = data.user?.id ?? null;
+            const { data: sessionData } = await supabase.auth.getSession();
+            const sessionUid = sessionData.session?.user?.id ?? null;
+            if (!sessionUid || (supabaseUid && sessionUid !== supabaseUid)) {
+              console.warn('[LoginScreen] Supabase session mismatch', { supabaseUid, sessionUid });
+              await supabase.auth.signOut().catch(() => { });
+              Alert.alert('로그인 오류', '세션 확인에 실패했습니다. 다시 로그인해주세요.');
+              setUiLocked(false);
+              return;
+            }
             await AppStorage.setPreference('google_id_token', idToken);
+            if (supabaseUid) {
+              try {
+                await RevenueCatService.getInstance().initialize(REVENUECAT_API_KEY, supabaseUid);
+                console.log('[LoginScreen] RevenueCat initialized with user', supabaseUid);
+              } catch (rcError) {
+                console.warn('[LoginScreen] RevenueCat initialize failed', rcError);
+              }
+            }
             // Load existing profile; 없으면 로컬만 사용
             if (supabaseUid) {
               try {
@@ -239,30 +263,42 @@ export const LoginScreen: React.FC = () => {
                   Boolean(profile?.is_premium) &&
                   (premiumUntilMillis == null || premiumUntilMillis > Date.now());
 
+                if (!snapshot.exists && supabaseUid) {
+                  console.log('[LoginScreen] Profile not found, creating initial profile');
+                  await SupabaseProfileService.ensureProfile(resolvedNickname ?? result.user.name ?? '사용자');
+                }
+
+                if (result.user.email) {
+                  try {
+                    await SupabaseProfileService.updateEmail(supabaseUid, result.user.email);
+                  } catch (emailUpdateError) {
+                    console.warn('[LoginScreen] Supabase email update failed', emailUpdateError);
+                  }
+                }
+
                 if (isPremiumFromSupabase) {
                   resolvedPremiumFlag = true;
                   resolvedPremiumUntil = profile?.premium_until ?? null;
-                  await AppStorage.setPreference('is_premium', 'true');
-                  await AppStorage.setPreference('premium_until', resolvedPremiumUntil ?? '');
-                  if (profile?.data?.nickname) {
-                    resolvedNickname = profile.data.nickname as string;
-                    await AppStorage.setPreference('nickname', resolvedNickname);
-                  }
+                  await AppStorage.setPreference(`is_premium:${supabaseUid}`, 'true');
+                  await AppStorage.setPreference(`premium_until:${supabaseUid}`, resolvedPremiumUntil ?? '');
+                }
+
+                // 프리미엄 여부와 상관없이 닉네임 정보 로드 및 반영
+                if (profile?.data?.nickname) {
+                  resolvedNickname = profile.data.nickname as string;
+                  await AppStorage.setPreference('nickname', resolvedNickname);
+                } else if (resolvedNickname) {
+                  // DB에 닉네임이 없지만 구글/임시 닉네임이 있으면 로컬 캐시
+                  await AppStorage.setPreference('nickname', resolvedNickname);
+                }
+
+                if (isPremiumFromSupabase) {
                   resolvedBodyMetrics = {
                     heightCm: profile?.data?.heightCm ?? null,
                     weightKg: profile?.data?.weightKg ?? null,
                     bodyFatPercent: profile?.data?.bodyFatPercent ?? null,
                     restingHeartRate: profile?.data?.restingHeartRate ?? null,
                   };
-                } else {
-                  // 프리미엄이 아니면 Supabase 프로필을 로컬에 반영하지 않음
-                  resolvedPremiumFlag = false;
-                  resolvedPremiumUntil = null;
-                  await AppStorage.setPreference('is_premium', 'false');
-                  await AppStorage.setPreference('premium_until', '');
-                  // 로컬 닉네임이 없으면 구글 프로필 이름을 기본으로 저장
-                  const fallbackNick = resolvedNickname ?? result.user.name ?? '사용자';
-                  await AppStorage.setPreference('nickname', fallbackNick);
                 }
               } catch (profileFetchError) {
                 console.warn('[LoginScreen] Supabase profile fetch error', profileFetchError);
@@ -275,9 +311,9 @@ export const LoginScreen: React.FC = () => {
       }
 
       // 프리미엄 아닌 경우 기본값으로 리셋
-      if (!resolvedPremiumFlag) {
-        await AppStorage.setPreference('is_premium', 'false');
-        await AppStorage.setPreference('premium_until', '');
+      if (!resolvedPremiumFlag && supabaseUid) {
+        await AppStorage.setPreference(`is_premium:${supabaseUid}`, 'false');
+        await AppStorage.setPreference(`premium_until:${supabaseUid}`, '');
       }
 
       // Program sync prompt handled on home screen (ProgramListScreen).

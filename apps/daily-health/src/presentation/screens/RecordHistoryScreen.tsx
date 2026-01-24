@@ -13,6 +13,7 @@ import { SwipeableTabContainer } from '../components/SwipeableTabContainer';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { usePremiumContext } from '../../application/contexts/PremiumContext';
+import { useAuthContext } from '../../application/contexts/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type CalendarViewMode = 'month' | 'week';
@@ -110,6 +111,8 @@ type RecordsNavigation = CompositeNavigationProp<
 
 export const RecordHistoryScreen: React.FC = () => {
   const navigation = useNavigation<RecordsNavigation>();
+  const { user } = useAuthContext();
+  const userId = user?.id ?? 'local';
   const { programs, reloadPrograms } = useProgramContext();
   const { sessions, deleteSessionById, reloadSessions, syncRevision } = useWorkoutLogContext();
   const { isActivePremium } = usePremiumContext();
@@ -215,7 +218,7 @@ export const RecordHistoryScreen: React.FC = () => {
     let active = true;
     (async () => {
       try {
-        const flags = await AppStorage.getWorkoutSessionSyncFlags();
+        const flags = await AppStorage.getWorkoutSessionSyncFlags(userId);
         if (!active) return;
         const idSet = new Set<string>();
         const dateSet = new Set<string>();
@@ -234,7 +237,7 @@ export const RecordHistoryScreen: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [sessions.length, monthSyncing, monthSyncProgress, syncRevision]);
+  }, [sessions.length, monthSyncing, monthSyncProgress, syncRevision, userId]);
 
   const monthMatrix = useMemo(() => buildMonthMatrix(focusedMonth), [focusedMonth]);
   const weekStart = useMemo(() => startOfWeek(selectedDate), [selectedDate]);

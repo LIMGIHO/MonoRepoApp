@@ -31,17 +31,20 @@ const WORKOUT_LOG_TABLE = 'workout_logs';
 
 type ProgramRow = {
   id: string;
+  userId?: string | null;
   data: string;
   updatedAt: number;
 };
 
 type ProfileRow = {
   id: string;
+  userId?: string | null;
   data: string;
 };
 
 type WorkoutLogRow = {
   id: string;
+  userId?: string | null;
   programId: string;
   dayId: string;
   logDate: string;
@@ -68,6 +71,7 @@ const getDb = (): SQLiteDatabase => {
   database.execSync(
     `CREATE TABLE IF NOT EXISTS ${PROGRAMS_TABLE} (
       id TEXT PRIMARY KEY NOT NULL,
+      userId TEXT,
       data TEXT NOT NULL,
       updatedAt INTEGER NOT NULL
     )`
@@ -75,6 +79,7 @@ const getDb = (): SQLiteDatabase => {
   database.execSync(
     `CREATE TABLE IF NOT EXISTS ${PROFILE_TABLE} (
       id TEXT PRIMARY KEY NOT NULL,
+      userId TEXT,
       data TEXT NOT NULL
     )`
   );
@@ -87,6 +92,7 @@ const getDb = (): SQLiteDatabase => {
   database.execSync(
     `CREATE TABLE IF NOT EXISTS ${WORKOUT_LOG_TABLE} (
       id TEXT PRIMARY KEY NOT NULL,
+      userId TEXT,
       programId TEXT NOT NULL,
       dayId TEXT NOT NULL,
       logDate TEXT NOT NULL,
@@ -111,6 +117,11 @@ const getDb = (): SQLiteDatabase => {
     } catch (e) {
       // ignore if column exists
     }
+    try {
+      database?.execSync(`ALTER TABLE ${table} ADD COLUMN userId TEXT`);
+    } catch (e) {
+      // ignore if column exists
+    }
   });
 
   return database;
@@ -123,28 +134,39 @@ export const AppStorage = {
 
   // --- Programs ---
 
-  async getPrograms(): Promise<WorkoutProgram[]> {
+  async getPrograms(userId?: string | null): Promise<WorkoutProgram[]> {
+    if (userId) {
+      await getDb().runAsync(
+        `UPDATE ${PROGRAMS_TABLE} SET userId = ? WHERE userId IS NULL`,
+        [userId]
+      );
+    }
     // Soft Delete된 항목 제외
     const rows = await getDb().getAllAsync<ProgramRow>(
-      `SELECT * FROM ${PROGRAMS_TABLE} WHERE deletedAt IS NULL ORDER BY updatedAt DESC`
+      userId
+        ? `SELECT * FROM ${PROGRAMS_TABLE} WHERE deletedAt IS NULL AND userId = ? ORDER BY updatedAt DESC`
+        : `SELECT * FROM ${PROGRAMS_TABLE} WHERE deletedAt IS NULL ORDER BY updatedAt DESC`,
+      userId ? [userId] : []
     );
     return rows.map((row) => JSON.parse(row.data) as WorkoutProgram);
   },
 
-  async saveProgram(program: WorkoutProgram): Promise<void> {
+  async saveProgram(program: WorkoutProgram, userId?: string | null): Promise<void> {
     // 저장 시 isSynced=0, deletedAt=NULL (복구 포함)
     await getDb().runAsync(
-      `INSERT OR REPLACE INTO ${PROGRAMS_TABLE} (id, data, updatedAt, isSynced, deletedAt) VALUES (?, ?, ?, 0, NULL)`,
-      [program.id, JSON.stringify(program), program.updatedAt]
+      `INSERT OR REPLACE INTO ${PROGRAMS_TABLE} (id, userId, data, updatedAt, isSynced, deletedAt) VALUES (?, ?, ?, ?, 0, NULL)`,
+      [program.id, userId ?? null, JSON.stringify(program), program.updatedAt]
     );
   },
 
-  async deleteProgram(id: string): Promise<void> {
+  async deleteProgram(id: string, userId?: string | null): Promise<void> {
     // Soft Delete: deletedAt 설정, isSynced=0 (서버에 삭제 전파 필요)
     const now = Date.now();
     await getDb().runAsync(
-      `UPDATE ${PROGRAMS_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ?`,
-      [now, now, id]
+      userId
+        ? `UPDATE ${PROGRAMS_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ? AND userId = ?`
+        : `UPDATE ${PROGRAMS_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ?`,
+      userId ? [now, now, id, userId] : [now, now, id]
     );
   },
 
@@ -166,14 +188,37 @@ export const AppStorage = {
 
   // --- Profile ---
 
-  async saveProfile(profile: BodyProfile): Promise<void> {
+  async saveProfile(profile: BodyProfile, userId?: string | null): Promise<void> {
+    const profileId = userId ?? 'profile';
     await getDb().runAsync(
-      `INSERT OR REPLACE INTO ${PROFILE_TABLE} (id, data, isSynced, deletedAt) VALUES ('profile', ?, 0, NULL)`,
-      [JSON.stringify(profile)]
+      `INSERT OR REPLACE INTO ${PROFILE_TABLE} (id, userId, data, isSynced, deletedAt) VALUES (?, ?, ?, 0, NULL)`,
+      [profileId, userId ?? null, JSON.stringify(profile)]
     );
   },
 
-  async getProfile(): Promise<BodyProfile | null> {
+  async getProfile(userId?: string | null): Promise<BodyProfile | null> {
+    if (userId) {
+      const existing = await getDb().getFirstAsync<ProfileRow>(
+        `SELECT * FROM ${PROFILE_TABLE} WHERE id = ? AND deletedAt IS NULL`,
+        [userId]
+      );
+      if (existing) {
+        return JSON.parse(existing.data) as BodyProfile;
+      }
+
+      const legacy = await getDb().getFirstAsync<ProfileRow>(
+        `SELECT * FROM ${PROFILE_TABLE} WHERE id = 'profile' AND deletedAt IS NULL`
+      );
+      if (legacy) {
+        await getDb().runAsync(
+          `UPDATE ${PROFILE_TABLE} SET id = ?, userId = ? WHERE id = 'profile'`,
+          [userId, userId]
+        );
+        return JSON.parse(legacy.data) as BodyProfile;
+      }
+      return null;
+    }
+
     const row = await getDb().getFirstAsync<ProfileRow>(
       `SELECT * FROM ${PROFILE_TABLE} WHERE id = 'profile' AND deletedAt IS NULL`
     );
@@ -198,9 +243,18 @@ export const AppStorage = {
 
   // --- Workout Logs ---
 
-  async getWorkoutSessions(): Promise<WorkoutSessionLog[]> {
+  async getWorkoutSessions(userId?: string | null): Promise<WorkoutSessionLog[]> {
+    if (userId) {
+      await getDb().runAsync(
+        `UPDATE ${WORKOUT_LOG_TABLE} SET userId = ? WHERE userId IS NULL`,
+        [userId]
+      );
+    }
     const rows = await getDb().getAllAsync<WorkoutLogRow>(
-      `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY updatedAt DESC`
+      userId
+        ? `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND userId = ? ORDER BY updatedAt DESC`
+        : `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY updatedAt DESC`,
+      userId ? [userId] : []
     );
     return rows.map((row) => {
       const parsed = JSON.parse(row.data) as WorkoutSessionLog;
@@ -215,21 +269,24 @@ export const AppStorage = {
     });
   },
 
-  async saveWorkoutSession(session: WorkoutSessionLog): Promise<void> {
+  async saveWorkoutSession(session: WorkoutSessionLog, userId?: string | null): Promise<void> {
     const now = Date.now();
     const updatedAt = session.endedAt ?? now;
 
     // 업로드된 기록을 다시 수정하면 isSynced를 풀고 동기화 대상이 되도록 처리
     const existing = await getDb().getFirstAsync<{ isSynced?: number }>(
-      `SELECT isSynced FROM ${WORKOUT_LOG_TABLE} WHERE id = ? LIMIT 1`,
-      [session.id]
+      userId
+        ? `SELECT isSynced FROM ${WORKOUT_LOG_TABLE} WHERE id = ? AND userId = ? LIMIT 1`
+        : `SELECT isSynced FROM ${WORKOUT_LOG_TABLE} WHERE id = ? LIMIT 1`,
+      userId ? [session.id, userId] : [session.id]
     );
     const effectiveUpdatedAt = existing?.isSynced === 1 ? now : updatedAt;
 
     await getDb().runAsync(
-      `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+      `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, userId, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
       [
         session.id,
+        userId ?? null,
         session.programId,
         session.dayId,
         session.date,
@@ -241,23 +298,35 @@ export const AppStorage = {
 
     // Enforce single session per date in local DB (prevents stale synced rows from affecting UI).
     await getDb().runAsync(
-      `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND logDate = ? AND id != ?`,
-      [session.date, session.id]
+      userId
+        ? `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND userId = ? AND logDate = ? AND id != ?`
+        : `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND logDate = ? AND id != ?`,
+      userId ? [userId, session.date, session.id] : [session.date, session.id]
     );
   },
 
-  async deleteWorkoutSession(sessionId: string): Promise<void> {
+  async deleteWorkoutSession(sessionId: string, userId?: string | null): Promise<void> {
     const now = Date.now();
     await getDb().runAsync(
-      `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ?`,
-      [now, now, sessionId]
+      userId
+        ? `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ? AND userId = ?`
+        : `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE id = ?`,
+      userId ? [now, now, sessionId, userId] : [now, now, sessionId]
     );
   },
 
-  async getWorkoutSessionsByProgram(programId: string): Promise<WorkoutSessionLog[]> {
+  async getWorkoutSessionsByProgram(programId: string, userId?: string | null): Promise<WorkoutSessionLog[]> {
+    if (userId) {
+      await getDb().runAsync(
+        `UPDATE ${WORKOUT_LOG_TABLE} SET userId = ? WHERE userId IS NULL`,
+        [userId]
+      );
+    }
     const rows = await getDb().getAllAsync<WorkoutLogRow>(
-      `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND deletedAt IS NULL ORDER BY logDate DESC`,
-      [programId]
+      userId
+        ? `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND deletedAt IS NULL AND userId = ? ORDER BY logDate DESC`
+        : `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND deletedAt IS NULL ORDER BY logDate DESC`,
+      userId ? [programId, userId] : [programId]
     );
     return rows.map((row) => JSON.parse(row.data) as WorkoutSessionLog);
   },
@@ -265,36 +334,55 @@ export const AppStorage = {
   async getWorkoutSessionByDate(
     programId: string,
     dayId: string,
-    logDate: string
+    logDate: string,
+    userId?: string | null
   ): Promise<WorkoutSessionLog | null> {
+    if (userId) {
+      await getDb().runAsync(
+        `UPDATE ${WORKOUT_LOG_TABLE} SET userId = ? WHERE userId IS NULL`,
+        [userId]
+      );
+    }
     const row = await getDb().getFirstAsync<WorkoutLogRow>(
-      `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND dayId = ? AND logDate = ? AND deletedAt IS NULL LIMIT 1`,
-      [programId, dayId, logDate]
+      userId
+        ? `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND dayId = ? AND logDate = ? AND deletedAt IS NULL AND userId = ? LIMIT 1`
+        : `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND dayId = ? AND logDate = ? AND deletedAt IS NULL LIMIT 1`,
+      userId ? [programId, dayId, logDate, userId] : [programId, dayId, logDate]
     );
     return row ? (JSON.parse(row.data) as WorkoutSessionLog) : null;
   },
 
-  async clearWorkoutSessions(): Promise<void> {
+  async clearWorkoutSessions(userId?: string | null): Promise<void> {
     // 전체 삭제도 Soft Delete 처리 (주의: 데이터가 많으면 성능 이슈 가능성 있음)
     // 하지만 clearWorkoutSessions는 보통 디버그용이므로 Hard Delete 유지하거나,
     // 유저 기능이라면 Soft Delete 해야 함. 여기서는 Hard Delete 유지 (기존 동작) 하되
     // 동기화 관점에서는 전체 삭제를 전파하기 어려우므로 주의 필요.
     // 일단 기존 로직 유지 (Hard Delete) - 동기화 시 로컬 데이터가 다 사라지면 서버 데이터가 다시 내려올 수 있음.
     // *동기화 환경에서는 clearAll 같은 기능은 신중해야 합니다.*
-    await getDb().runAsync(`DELETE FROM ${WORKOUT_LOG_TABLE}`);
-  },
-
-  async deleteWorkoutSessionsBy(programId: string, dayId: string, logDate: string): Promise<void> {
-    const now = Date.now();
     await getDb().runAsync(
-      `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE programId = ? AND dayId = ? AND logDate = ?`,
-      [now, now, programId, dayId, logDate]
+      userId
+        ? `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE userId = ?`
+        : `DELETE FROM ${WORKOUT_LOG_TABLE}`,
+      userId ? [userId] : []
     );
   },
 
-  async getWorkoutSessionSyncFlags(): Promise<Array<{ id: string; logDate: string; isSynced: boolean }>> {
+  async deleteWorkoutSessionsBy(programId: string, dayId: string, logDate: string, userId?: string | null): Promise<void> {
+    const now = Date.now();
+    await getDb().runAsync(
+      userId
+        ? `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE programId = ? AND dayId = ? AND logDate = ? AND userId = ?`
+        : `UPDATE ${WORKOUT_LOG_TABLE} SET deletedAt = ?, isSynced = 0, updatedAt = ? WHERE programId = ? AND dayId = ? AND logDate = ?`,
+      userId ? [now, now, programId, dayId, logDate, userId] : [now, now, programId, dayId, logDate]
+    );
+  },
+
+  async getWorkoutSessionSyncFlags(userId?: string | null): Promise<Array<{ id: string; logDate: string; isSynced: boolean }>> {
     const rows = await getDb().getAllAsync<WorkoutLogSyncRow>(
-      `SELECT id, logDate, isSynced FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL`
+      userId
+        ? `SELECT id, logDate, isSynced FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND userId = ?`
+        : `SELECT id, logDate, isSynced FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL`,
+      userId ? [userId] : []
     );
     return rows.map((row) => ({ id: row.id, logDate: row.logDate, isSynced: row.isSynced === 1 }));
   },
@@ -304,7 +392,7 @@ export const AppStorage = {
   /**
    * 동기화되지 않은 데이터(생성/수정/삭제)를 가져옵니다.
    */
-  async getUnsyncedData(table: 'programs' | 'profile' | 'workout_logs'): Promise<any[]> {
+  async getUnsyncedData(table: 'programs' | 'profile' | 'workout_logs', userId?: string | null): Promise<any[]> {
     // table 이름 매핑
     let tableName = '';
     if (table === 'programs') tableName = PROGRAMS_TABLE;
@@ -312,13 +400,25 @@ export const AppStorage = {
     else if (table === 'workout_logs') tableName = WORKOUT_LOG_TABLE;
     else return [];
 
-    return await getDb().getAllAsync(`SELECT * FROM ${tableName} WHERE isSynced = 0`);
+    if (userId) {
+      await getDb().runAsync(
+        `UPDATE ${tableName} SET userId = ? WHERE userId IS NULL`,
+        [userId]
+      );
+    }
+
+    return await getDb().getAllAsync(
+      userId
+        ? `SELECT * FROM ${tableName} WHERE isSynced = 0 AND userId = ?`
+        : `SELECT * FROM ${tableName} WHERE isSynced = 0`,
+      userId ? [userId] : []
+    );
   },
 
   /**
    * 데이터 동기화 완료 처리 (isSynced = 1)
    */
-  async markAsSynced(table: 'programs' | 'profile' | 'workout_logs', ids: string[]): Promise<void> {
+  async markAsSynced(table: 'programs' | 'profile' | 'workout_logs', ids: string[], userId?: string | null): Promise<void> {
     if (ids.length === 0) return;
 
     let tableName = '';
@@ -329,8 +429,10 @@ export const AppStorage = {
 
     const placeholders = ids.map(() => '?').join(',');
     await getDb().runAsync(
-      `UPDATE ${tableName} SET isSynced = 1 WHERE id IN (${placeholders})`,
-      ids
+      userId
+        ? `UPDATE ${tableName} SET isSynced = 1 WHERE id IN (${placeholders}) AND userId = ?`
+        : `UPDATE ${tableName} SET isSynced = 1 WHERE id IN (${placeholders})`,
+      userId ? [...ids, userId] : ids
     );
   },
 
@@ -338,7 +440,7 @@ export const AppStorage = {
    * 서버에서 가져온 최신 데이터로 로컬 DB를 업데이트합니다.
    * (서버 데이터가 더 최신일 때 호출)
    */
-  async upsertFromSync(table: 'programs' | 'profile' | 'workout_logs', rows: any[]): Promise<void> {
+  async upsertFromSync(table: 'programs' | 'profile' | 'workout_logs', rows: any[], userId?: string | null): Promise<void> {
     if (rows.length === 0) return;
 
     // 각 테이블별로 쿼리가 다르므로 분기 처리
@@ -346,20 +448,29 @@ export const AppStorage = {
       // 서버에서 온 데이터는 이미 동기화된 상태이므로 isSynced = 1
       if (table === 'programs') {
         await getDb().runAsync(
-          `INSERT OR REPLACE INTO ${PROGRAMS_TABLE} (id, data, updatedAt, isSynced, deletedAt) VALUES (?, ?, ?, 1, ?)`,
-          [row.id, JSON.stringify(row.data), row.updatedAt, row.deletedAt]
+          `INSERT OR REPLACE INTO ${PROGRAMS_TABLE} (id, userId, data, updatedAt, isSynced, deletedAt) VALUES (?, ?, ?, ?, 1, ?)`,
+          [row.id, userId ?? row.userId ?? null, JSON.stringify(row.data), row.updatedAt, row.deletedAt]
         );
       } else if (table === 'profile') {
-        // Profile은 id가 고정('profile')이거나 row.user_id를 쓸 수 있음.
-        // 여기서는 로컬 id 'profile'을 유지한다고 가정
+        const profileId = userId ?? row.userId ?? 'profile';
         await getDb().runAsync(
-          `INSERT OR REPLACE INTO ${PROFILE_TABLE} (id, data, isSynced, deletedAt) VALUES ('profile', ?, 1, ?)`,
-          [JSON.stringify(row.data), row.deletedAt]
+          `INSERT OR REPLACE INTO ${PROFILE_TABLE} (id, userId, data, isSynced, deletedAt) VALUES (?, ?, ?, 1, ?)`,
+          [profileId, userId ?? row.userId ?? null, JSON.stringify(row.data), row.deletedAt]
         );
       } else if (table === 'workout_logs') {
         await getDb().runAsync(
-          `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-          [row.id, row.programId, row.dayId, row.logDate, row.status, row.updatedAt, JSON.stringify(row.data), row.deletedAt]
+          `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, userId, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          [
+            row.id,
+            userId ?? row.userId ?? null,
+            row.programId,
+            row.dayId,
+            row.logDate,
+            row.status,
+            row.updatedAt,
+            JSON.stringify(row.data),
+            row.deletedAt,
+          ]
         );
       }
     }
@@ -373,7 +484,10 @@ export const AppStorage = {
         updatedAt: number;
         data: string;
       }>(
-        `SELECT id, logDate, status, updatedAt, data FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY logDate DESC, updatedAt DESC`
+        userId
+          ? `SELECT id, logDate, status, updatedAt, data FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL AND userId = ? ORDER BY logDate DESC, updatedAt DESC`
+          : `SELECT id, logDate, status, updatedAt, data FROM ${WORKOUT_LOG_TABLE} WHERE deletedAt IS NULL ORDER BY logDate DESC, updatedAt DESC`,
+        userId ? [userId] : []
       );
 
       const winnerByDate = new Map<string, { id: string; rank: number; time: number }>();
@@ -400,7 +514,12 @@ export const AppStorage = {
       const uniqueLosers = Array.from(new Set(losers));
       if (uniqueLosers.length > 0) {
         const placeholders = uniqueLosers.map(() => '?').join(',');
-        await getDb().runAsync(`DELETE FROM ${WORKOUT_LOG_TABLE} WHERE id IN (${placeholders})`, uniqueLosers);
+        await getDb().runAsync(
+          userId
+            ? `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE id IN (${placeholders}) AND userId = ?`
+            : `DELETE FROM ${WORKOUT_LOG_TABLE} WHERE id IN (${placeholders})`,
+          userId ? [...uniqueLosers, userId] : uniqueLosers
+        );
       }
     }
   },
@@ -415,18 +534,39 @@ export const AppStorage = {
     }
   },
 
-  async addBlockedUserId(userId: string): Promise<void> {
+  async getBlockedUserNicknames(): Promise<Record<string, string>> {
+    const raw = await this.getPreference('blocked_users_map');
+    try {
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  },
+
+  async addBlockedUserId(userId: string, nickname?: string): Promise<void> {
     const current = await this.getBlockedUserIds();
     if (!current.includes(userId)) {
       const next = [...current, userId];
       await this.setPreference('blocked_users', JSON.stringify(next));
     }
+
+    if (nickname) {
+      const map = await this.getBlockedUserNicknames();
+      map[userId] = nickname;
+      await this.setPreference('blocked_users_map', JSON.stringify(map));
+    }
   },
 
   async removeBlockedUserId(userId: string): Promise<void> {
     const current = await this.getBlockedUserIds();
-    const next = current.filter((id) => id !== userId);
-    await this.setPreference('blocked_users', JSON.stringify(next));
+    const nextIds = current.filter((id) => id !== userId);
+    await this.setPreference('blocked_users', JSON.stringify(nextIds));
+
+    const map = await this.getBlockedUserNicknames();
+    if (map[userId]) {
+      delete map[userId];
+      await this.setPreference('blocked_users_map', JSON.stringify(map));
+    }
   },
 
   async getReportedPostIds(): Promise<string[]> {

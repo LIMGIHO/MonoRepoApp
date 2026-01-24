@@ -143,6 +143,9 @@ importers:
       expo-updates:
         specifier: ~0.28.17
         version: 0.28.17(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react@19.0.0)
+      pip-android:
+        specifier: link:modules/pip-android
+        version: link:modules/pip-android
       react:
         specifier: 19.0.0
         version: 19.0.0
@@ -155,6 +158,9 @@ importers:
       react-native-google-mobile-ads:
         specifier: ^15.7.0
         version: 15.8.3(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react@19.0.0)
+      react-native-image-viewing:
+        specifier: ^0.2.2
+        version: 0.2.2(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
       react-native-purchases:
         specifier: ^9.6.11
         version: 9.6.11(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
@@ -919,7 +925,7 @@ packages:
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
-    engines: {'0': node >=0.10.0}
+    engines: {node: '>=0.10.0'}
 
   '@expo/cli@0.24.22':
     resolution: {integrity: sha512-cEg6/F8ZWjoVkEwm0rXKReWbsCUROFbLFBYht+d5RzHnDwJoTX4QWJKx4m+TGNDPamRUIGw36U4z41Fvev0XmA==}
@@ -3865,6 +3871,12 @@ packages:
     peerDependenciesMeta:
       expo:
         optional: true
+
+  react-native-image-viewing@0.2.2:
+    resolution: {integrity: sha512-osWieG+p/d2NPbAyonOMubttajtYEYiRGQaJA54slFxZ69j1V4/dCmcrVQry47ktVKy8/qpFwCpW1eT6MH5T2Q==}
+    peerDependencies:
+      react: '>=16.11.0'
+      react-native: '>=0.61.3'
 
   react-native-is-edge-to-edge@1.2.1:
     resolution: {integrity: sha512-FLbPWl/MyYQWz+KwqOZsSyj2JmLKglHatd3xLZWskXOpRaio4LfEDEz8E/A6uD8QoTHW6Aobw1jbEwK7KMgR7Q==}
@@ -9188,6 +9200,11 @@ snapshots:
       expo: 53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
     transitivePeerDependencies:
       - react
+
+  react-native-image-viewing@0.2.2(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0):
+    dependencies:
+      react: 19.0.0
+      react-native: 0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0)
 
   react-native-is-edge-to-edge@1.2.1(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0):
     dependencies:

@@ -13,15 +13,9 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 export { GoogleAuthProvider } from 'firebase/auth';
 
-// getReactNativePersistence is not available in Firebase JS SDK v12 typings; require lazily if present.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let getReactNativePersistence: ((storage: typeof AsyncStorage) => any) | null = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  getReactNativePersistence = require('firebase/auth/react-native').getReactNativePersistence;
-} catch {
-  getReactNativePersistence = null;
-}
+// @ts-ignore
+import { getReactNativePersistence } from 'firebase/auth';
+const getReactNativePersistenceAny = getReactNativePersistence as any;
 
 // Keep a single Firebase app/Firestore instance across the app.
 let cachedApp: FirebaseApp | null = null;
@@ -42,8 +36,8 @@ export const initializeFirebase = (config: FirebaseOptions): FirebaseApp => {
     try {
       cachedAuth = initializeAuth(
         cachedApp,
-        getReactNativePersistence
-          ? { persistence: getReactNativePersistence(AsyncStorage) }
+        getReactNativePersistenceAny
+          ? { persistence: getReactNativePersistenceAny(AsyncStorage) }
           : undefined
       );
     } catch {

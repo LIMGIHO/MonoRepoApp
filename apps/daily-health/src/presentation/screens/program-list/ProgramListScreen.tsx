@@ -572,7 +572,7 @@ export const ProgramListScreen: React.FC = () => {
           nextMetaLabel={todayMetaLabel}
           nextDayDescriptor={todayMetaValue}
           onStart={handleOpenLogPicker}
-          showSubscribe={!isActivePremiumMemo && !isGuest}
+          showSubscribe={!loadingPremium && !isActivePremiumMemo && !isGuest}
           onSubscribe={handleOpenSubscribe}
         />
 

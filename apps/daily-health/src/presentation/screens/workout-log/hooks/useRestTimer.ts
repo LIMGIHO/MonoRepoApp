@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
-import { Vibration } from 'react-native';
-import { Audio } from 'expo-av';
+import { Platform, Vibration } from 'react-native';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+// @ts-ignore
+import PipAndroid from 'pip-android';
 
 import type { WorkoutExerciseLog } from '../../../../domain/entities/workoutLog';
 import type { RestTimerState } from '../types';
@@ -126,11 +128,30 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     if (!restTimer || restTimer.secondsRemaining !== 0) {
       return;
     }
-    if (alarmSoundEnabled) {
-      playAlarmSound();
-    }
-    const vibrationPattern = buildVibrationPattern(vibrationDurationMs);
-    Vibration.vibrate(vibrationPattern);
+    let cancelled = false;
+    (async () => {
+      let skipAlarm = false;
+      if (Platform.OS === 'android') {
+        try {
+          const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
+          if (typeof lastAlarmAt === 'number' && Date.now() - lastAlarmAt < 8000) {
+            skipAlarm = true;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (cancelled) {
+        return;
+      }
+      if (!skipAlarm) {
+        if (alarmSoundEnabled) {
+          playAlarmSound();
+        }
+        const vibrationPattern = buildVibrationPattern(vibrationDurationMs);
+        Vibration.vibrate(vibrationPattern);
+      }
+    })();
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
@@ -140,6 +161,9 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       timeoutRef.current = null;
     }, 4000);
     setRestTimer(null);
+    return () => {
+      cancelled = true;
+    };
   }, [alarmSoundEnabled, playAlarmSound, restTimer, setRestTimer, vibrationDurationMs]);
 
   const startRestTimer = useCallback((exercise: WorkoutExerciseLog, setId: string) => {

@@ -9,11 +9,15 @@ import {
   Text,
   TextInput,
   UIManager,
+  AppState,
+  Platform,
   View,
   Vibration,
   findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
+// @ts-ignore
+import PipAndroid from 'pip-android';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -174,6 +178,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     routeDayId,
     routeDate,
   });
+
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const resolveTabNavigation = (nav: any) => {
     let cursor = nav;
@@ -225,6 +230,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
   const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration);
   const completionPromptShownRef = useRef(false);
+  const lastCompletionPromptTimeRef = useRef(0);
   const pendingPromptShownRef = useRef<string | null>(null);
   const mismatchPromptShownRef = useRef(false);
   const warmupUsedSessionsRef = useRef<Record<string, boolean>>({});
@@ -1135,6 +1141,120 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     handlePressSet(candidate.exerciseId, candidate.setId);
   }, [activeSession, findFirstPendingSet, findNextPendingAfter, handlePressSet, showWarmupPrompt, handleStartWarmupRest]);
 
+  const nextPendingTarget = useMemo(() => {
+    if (!activeSession) {
+      return null;
+    }
+    return findNextPendingAfter(lastSelectedSetRef.current) ?? findFirstPendingSet();
+  }, [activeSession, findFirstPendingSet, findNextPendingAfter]);
+
+  const nextPendingLabel = useMemo(() => {
+    if (!activeSession || !nextPendingTarget) {
+      return '';
+    }
+    const exercise = activeSession.exerciseLogs.find((item) => item.id === nextPendingTarget.exerciseId);
+    const setLog = exercise?.setLogs.find((item) => item.id === nextPendingTarget.setId);
+    if (!exercise || !setLog) {
+      return '';
+    }
+    const metricType = exercise.metricType ?? 'weight';
+    const reps = Number.isFinite(setLog.targetReps) ? setLog.targetReps : 0;
+    const targetWeight = Number.isFinite(setLog.targetWeightKg) ? setLog.targetWeightKg : 0;
+    const actualWeight = Number.isFinite(setLog.actualWeightKg) ? setLog.actualWeightKg : 0;
+    const resolvedWeight = actualWeight > 0 ? actualWeight : targetWeight;
+    const hasWeight = resolvedWeight > 0;
+    const repLabel = `${Math.max(0, reps)}회`;
+    const weightLabel = hasWeight ? `${resolvedWeight.toFixed(1)}kg` : '';
+    const metricLabel =
+      metricType === 'time'
+        ? formatCountdown(Math.max(0, reps))
+        : hasWeight
+          ? `${weightLabel} x ${Math.max(0, reps)}`
+          : repLabel;
+    return `${exercise.name} ${setLog.setNumber}세트 · ${metricLabel}`;
+  }, [activeSession, nextPendingTarget]);
+
+  const pipScrollTargetRef = useRef<NextTarget>(null);
+  const pipAlarmThrottleRef = useRef(0);
+
+  const pipRemainingSeconds = useMemo(() => {
+    if (activeTimeSet?.remaining != null) {
+      return Math.max(0, activeTimeSet.remaining);
+    }
+    if (restTimer.restTimer?.secondsRemaining != null) {
+      return Math.max(0, restTimer.restTimer.secondsRemaining);
+    }
+    return null;
+  }, [activeTimeSet?.remaining, restTimer.restTimer?.secondsRemaining]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState !== 'active') {
+        return;
+      }
+      const target = pipScrollTargetRef.current;
+      if (!target) {
+        return;
+      }
+      pipScrollTargetRef.current = null;
+      const targetKey = makeSetKey(target.exerciseId, target.setId);
+      setTimeout(() => scrollToSetKey(targetKey), 150);
+    });
+
+    return () => subscription.remove();
+  }, [scrollToSetKey]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+
+    const inProgress = sessionForSelectedDate?.status === 'in-progress';
+    PipAndroid.setSessionActive(inProgress);
+
+    if (!inProgress || !activeSession) {
+      return;
+    }
+
+    PipAndroid.updatePipState(nextPendingLabel, pipRemainingSeconds, Boolean(nextPendingTarget));
+    PipAndroid.setPipActionsEnabled(Boolean(nextPendingTarget));
+  }, [activeSession, nextPendingLabel, nextPendingTarget, pipRemainingSeconds, sessionForSelectedDate?.status]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+    PipAndroid.setAlarmSettings(alarmSoundEnabled, restVibrationDuration);
+  }, [alarmSoundEnabled, restVibrationDuration]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+
+    const subscription = PipAndroid.addListener('onPipAction', (event: { action?: string } | undefined) => {
+      if (event?.action === 'next-set') {
+        if (nextPendingTarget) {
+          pipScrollTargetRef.current = nextPendingTarget;
+        }
+        handleCompleteNextPendingSet();
+      }
+      if (event?.action === 'alarm-finished') {
+        const now = Date.now();
+        if (now - pipAlarmThrottleRef.current < 1500) {
+          return;
+        }
+        pipAlarmThrottleRef.current = now;
+      }
+    });
+
+    return () => subscription?.remove?.();
+  }, [handleCompleteNextPendingSet, nextPendingTarget]);
+
   const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
     const currentSession = sessions.find((s) => s.id === sessionId);
     if (currentSession?.status === 'completed') {
@@ -1212,10 +1332,10 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           const timeDelta = (progression.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
           const metricType = exercise.metricType ?? 'weight';
           const setLogs = exercise.setLogs.map((set) => {
-            if (set.status === 'completed') {
-              return set;
-            }
             if (!progression.applied) {
+              if (set.status === 'completed') {
+                return set;
+              }
               if (metricType === 'weight' && weightDelta > 0) {
                 return {
                   ...set,
@@ -1244,21 +1364,30 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               return {
                 ...set,
                 targetWeightKg: Math.max(0, Math.round((set.targetWeightKg - weightDelta) * 10) / 10),
-                actualWeightKg: Math.max(0, Math.round((set.actualWeightKg - weightDelta) * 10) / 10),
+                actualWeightKg:
+                  set.status === 'completed'
+                    ? set.actualWeightKg
+                    : Math.max(0, Math.round((set.actualWeightKg - weightDelta) * 10) / 10),
               };
             }
             if (metricType === 'reps' && repsDelta > 0) {
               return {
                 ...set,
                 targetReps: Math.max(0, set.targetReps - repsDelta),
-                actualReps: Math.max(0, set.actualReps - repsDelta),
+                actualReps:
+                  set.status === 'completed'
+                    ? set.actualReps
+                    : Math.max(0, set.actualReps - repsDelta),
               };
             }
             if (metricType === 'time' && timeDelta > 0) {
               return {
                 ...set,
                 targetReps: Math.max(0, set.targetReps - timeDelta),
-                actualReps: Math.max(0, set.actualReps - timeDelta),
+                actualReps:
+                  set.status === 'completed'
+                    ? set.actualReps
+                    : Math.max(0, set.actualReps - timeDelta),
               };
             }
             return set;
@@ -1332,14 +1461,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!sessionId) return;
     skipRestTimer();
     dismissRestMessage();
-    if (!loadingPremium && !isActivePremium) {
+    // 로딩 중이라도 isActivePremium이 false라면 광고 노출 (기본값으로 비프리미엄 처리)
+    if (!isActivePremium) {
       const result = await showInterstitial({ timeoutMs: 15000 });
       if (!result.shown) {
         console.warn('[Ads] Workout completion interstitial skipped', result);
       }
     }
     completeSession(sessionId, timestamp);
-  }, [completeSession, dismissRestMessage, isActivePremium, loadingPremium, sessionId, showInterstitial, skipRestTimer]);
+  }, [completeSession, dismissRestMessage, isActivePremium, sessionId, showInterstitial, skipRestTimer]);
 
   const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean }) => {
     if (!sessionId) return;
@@ -1396,9 +1526,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
     if (!hasPendingSets && !completionPromptShownRef.current) {
-      completionPromptShownRef.current = true;
-      // Auto prompt invokes handleComplete which now asks for time
-      handleComplete();
+      const now = Date.now();
+      // 중복 팝업 방지 (최근 3초 이내에 팝업이 뜬 적이 없어야 함)
+      if (now - lastCompletionPromptTimeRef.current > 3000) {
+        completionPromptShownRef.current = true;
+        lastCompletionPromptTimeRef.current = now;
+        // Auto prompt invokes handleComplete which now asks for time
+        handleComplete();
+      }
     }
     if (hasPendingSets) {
       completionPromptShownRef.current = false;
@@ -1469,17 +1604,29 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         ...session,
         perceivedIntensity: value,
       }));
-      if (activeSession.status === 'in-progress') {
-        Alert.alert('운동을 마무리할까요?', '선택한 강도로 오늘 운동을 마무리할까요?', [
-          { text: '계속 운동', style: 'cancel' },
-          {
-            text: '세션 완료',
-            onPress: () => handleComplete({ skipTimePrompt: true }),
-          },
-        ]);
+      // 세션이 진행 중인 경우 강도 선택 시 완료 여부 확인 (중복 방지 로직 포함)
+      // activeSession.endedAt 체크 추가로 이미 완료된 세션에서 중복 팝업 방지
+      if (activeSession.status === 'in-progress' && !activeSession.endedAt) {
+        const now = Date.now();
+        // 완료 취소 직후나 자동 팝업 직후의 중복 호출 방지 (2.5초 데드존)
+        // 단, completionPromptShownRef가 true여도 수동 인터랙션(강도 선택)인 경우 쿨타임이 지났으면 보여줌
+        if (now - lastCompletionPromptTimeRef.current > 2500) {
+          lastCompletionPromptTimeRef.current = now;
+          completionPromptShownRef.current = true; // 이후 자동 팝업 억제
+          const message = hasPendingSets
+            ? '남아있는 세트가 있어요. 그래도 지금 운동을 완료할까요?'
+            : '선택한 강도로 오늘 운동을 마무리할까요?';
+          Alert.alert('운동을 마무리할까요?', message, [
+            { text: '계속 운동', style: 'cancel' },
+            {
+              text: '세션 완료',
+              onPress: () => handleComplete({ skipTimePrompt: true }),
+            },
+          ]);
+        }
       }
     },
-    [activeSession, handleComplete, sessionId, updateSession]
+    [activeSession, handleComplete, hasPendingSets, sessionId, updateSession]
   );
 
   useEffect(() => {

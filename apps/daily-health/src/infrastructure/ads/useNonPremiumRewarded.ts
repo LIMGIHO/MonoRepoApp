@@ -18,7 +18,7 @@ type ShowOptions = {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function useNonPremiumRewarded() {
-  const { isActivePremium } = usePremiumContext();
+  const { isPremiumFlag, premiumUntil } = usePremiumContext();
   const rewarded = useAppRewarded(CURRENT_AD_PROVIDER, { unitId: ADMOB_REWARDED_UNIT });
   const showingRef = useRef(false);
   const didPreloadRef = useRef(false);
@@ -27,6 +27,9 @@ export function useNonPremiumRewarded() {
   const isEarnedRef = useRef(rewarded.isEarnedReward);
   const earnedAtRef = useRef<number>(0);
   const initPromiseRef = useRef<Promise<void> | null>(null);
+
+  const isPremiumForAds =
+    Boolean(isPremiumFlag) && (premiumUntil ? premiumUntil.getTime() > Date.now() : true);
 
   useEffect(() => {
     isLoadedRef.current = rewarded.isLoaded;
@@ -53,10 +56,6 @@ export function useNonPremiumRewarded() {
   }, []);
 
   useEffect(() => {
-    if (isActivePremium) {
-      didPreloadRef.current = false;
-      return;
-    }
     if (!rewarded.isSupported) {
       return;
     }
@@ -65,7 +64,7 @@ export function useNonPremiumRewarded() {
     }
     didPreloadRef.current = true;
     rewarded.load();
-  }, [isActivePremium, rewarded]);
+  }, [rewarded]);
 
   const ensureLoaded = useCallback(
     async (timeoutMs = 7000) => {
@@ -96,7 +95,7 @@ export function useNonPremiumRewarded() {
   }, [rewarded]);
 
   const showIfEligible = useCallback(async (options?: ShowOptions): Promise<ShowResult> => {
-    if (isActivePremium) {
+    if (isPremiumForAds) {
       return { shown: false, earned: false, reason: 'premium' };
     }
     if (!rewarded.isSupported) {
@@ -147,11 +146,11 @@ export function useNonPremiumRewarded() {
     } finally {
       showingRef.current = false;
     }
-  }, [ensureLoaded, isActivePremium, resetEarnedStateIfNeeded, rewarded]);
+  }, [ensureLoaded, isPremiumForAds, resetEarnedStateIfNeeded, rewarded]);
 
   return {
     showIfEligible,
-    isPremium: Boolean(isActivePremium),
+    isPremium: Boolean(isPremiumForAds),
     isAdSupported: rewarded.isSupported,
     isAdLoaded: rewarded.isLoaded,
   };

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["PipAndroidModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.pipandroid.PipAndroidModule"]
+  }
+}

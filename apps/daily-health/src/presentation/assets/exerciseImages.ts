@@ -24,6 +24,7 @@ const sources: Record<string, ImageSourcePropType> = {
   'pull-up': require('../../../assets/exercises/pull_up.png'),
   plank: require('../../../assets/exercises/plank.png'),
   'hanging-leg-raise': require('../../../assets/exercises/hanging_leg_raise.png'),
+  'hanging-wiper': require('../../../assets/exercises/hanging_wiper.png'),
 };
 
 export const getExerciseImageSource = (key?: string): ImageSourcePropType => {

@@ -13,6 +13,7 @@ import type {
 } from '../../domain/entities/workoutLog';
 import { PRESET_IMAGE_KEYS } from '../../domain/exerciseImageKeys';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
+import { useAuthContext } from './AuthContext';
 import { supabase } from '../../infrastructure/supabase/supabase';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { createId } from '../../utils/id';
@@ -260,28 +261,30 @@ const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[]
 };
 
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuthContext();
+  const userId = user?.id ?? 'local';
   const [sessions, setSessions] = useState<WorkoutSessionLog[]>([]);
   const [syncRevision, setSyncRevision] = useState(0);
 
   const reloadSessions = useCallback(async () => {
     await AppStorage.init();
-    const stored = await AppStorage.getWorkoutSessions();
+    const stored = await AppStorage.getWorkoutSessions(userId);
     const normalized = stored.map(normalizeSession);
     const deduped = deduplicateSessions(normalized);
     setSessions(deduped);
     if (deduped.length !== normalized.length) {
-      await AppStorage.clearWorkoutSessions();
-      await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session)));
+      await AppStorage.clearWorkoutSessions(userId);
+      await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session, userId)));
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     reloadSessions().catch(console.error);
   }, [reloadSessions]);
 
   const saveSession = useCallback(async (session: WorkoutSessionLog) => {
-    await AppStorage.saveWorkoutSession(session).catch(console.error);
-  }, []);
+    await AppStorage.saveWorkoutSession(session, userId).catch(console.error);
+  }, [userId]);
 
   const upsertSession = useCallback(async (updated: WorkoutSessionLog) => {
     const normalized = normalizeSession(updated);
@@ -328,7 +331,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         console.log(`[startSession] Force new: deleting all sessions on ${dateKey}`);
         setSessions((current) => current.filter((session) => session.date !== dateKey));
         const sessionsToDelete = sessions.filter((s) => s.date === dateKey);
-        sessionsToDelete.forEach((s) => AppStorage.deleteWorkoutSession(s.id).catch(console.error));
+        sessionsToDelete.forEach((s) => AppStorage.deleteWorkoutSession(s.id, userId).catch(console.error));
       }
       const now = Date.now();
       const previousSessionsForDay = [...sessions]
@@ -339,6 +342,21 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const latestAttemptSession = previousSessionsForDay[0] ?? null;
       const latestSuccessfulSession = previousSessionsForDay.find((session) => session.status === 'completed') ?? null;
+
+      let hasFailedExerciseInLastSession = false;
+      if (latestSuccessfulSession) {
+        hasFailedExerciseInLastSession = latestSuccessfulSession.exerciseLogs.some(
+          (log) => !didCompleteExerciseSuccessfully(log)
+        );
+        if (hasFailedExerciseInLastSession) {
+          console.log('[startSession] Previous session had failures. Auto-progression disabled for this session.');
+        }
+      }
+
+      const autoProgressionEnabled =
+        (program.settings?.autoProgressionEnabled ?? true) &&
+        (applyAutoProgression ?? true) &&
+        !hasFailedExerciseInLastSession;
 
       console.log(`[startSession] Day: ${day.title}, Found ${previousSessionsForDay.length} prev sessions. SuccessFound: ${!!latestSuccessfulSession}`);
       if (latestSuccessfulSession) console.log(`[startSession] Last success date: ${latestSuccessfulSession.date}`);
@@ -355,8 +373,6 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           lastSuccessMap.set(log.programExerciseId, log);
         });
       }
-      const autoProgressionEnabled =
-        (program.settings?.autoProgressionEnabled ?? true) && (applyAutoProgression ?? true);
 
       console.log(`[Progression] Global autoProgressionEnabled: ${autoProgressionEnabled} (Setting: ${program.settings?.autoProgressionEnabled}, ApplyParam: ${applyAutoProgression})`);
 
@@ -381,7 +397,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             : 0;
         const timeDelta =
           metricType === 'time' && success
-            ? normalizeIncrement(exercise.autoIncrementSeconds)
+            ? normalizeIntIncrement(exercise.autoIncrementSeconds)
             : 0;
 
         if (success && (weightDelta > 0 || repsDelta > 0 || timeDelta > 0)) {
@@ -410,8 +426,8 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         if (canReuse) {
           const reused = successLog.setLogs.map((set: WorkoutSetLog, idx: number) => {
-            const value = Number.isFinite(set.actualReps)
-              ? Math.max(1, Math.round((set.actualReps ?? 0) as number))
+            const value = Number.isFinite(set.targetReps)
+              ? Math.max(1, Math.round((set.targetReps ?? 0) as number))
               : baseTargets[idx];
             return value ?? baseTargets[idx];
           });
@@ -419,6 +435,13 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (metricType === 'reps') {
             if (autoProgressionEnabled && progression.repsDelta > 0) {
               return reused.map((value) => value + progression.repsDelta);
+            }
+            return reused;
+          }
+
+          if (metricType === 'time') {
+            if (autoProgressionEnabled && progression.timeDelta > 0) {
+              return reused.map((value) => value + progression.timeDelta);
             }
             return reused;
           }
@@ -612,7 +635,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [updateSession]
   );
 
-  const syncWorkoutLogs = useCallback(async () => {
+  const syncWorkoutLogs = useCallback(async (targetIds?: string[]) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const userId = session?.user?.id;
@@ -621,7 +644,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const isPremium = await SyncService.checkPremiumStatus(userId);
       if (!isPremium) return;
 
-      await SyncService.syncTable('workout_logs', userId);
+      await SyncService.syncTable('workout_logs', userId, targetIds && targetIds.length > 0 ? { targetIds } : undefined);
       setSyncRevision((current) => current + 1);
     } catch (error) {
       console.error('[WorkoutLog] Failed to sync workout logs:', error);
@@ -632,7 +655,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     async (sessionId: string, endedAt?: number) => {
       await finishSession(sessionId, 'completed', endedAt);
       // Sync workout logs for premium users; fire-and-forget.
-      syncWorkoutLogs();
+      syncWorkoutLogs([sessionId]);
     },
     [finishSession, syncWorkoutLogs]
   );
@@ -663,21 +686,21 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const clearSessions = useCallback(() => {
     setSessions([]);
-    AppStorage.clearWorkoutSessions().catch(console.error);
-  }, []);
+    AppStorage.clearWorkoutSessions(userId).catch(console.error);
+  }, [userId]);
 
   const deleteSessionById = useCallback((sessionId: string) => {
     setSessions((current) => current.filter((session) => session.id !== sessionId));
     (async () => {
       try {
-        await AppStorage.deleteWorkoutSession(sessionId);
+        await AppStorage.deleteWorkoutSession(sessionId, userId);
         // 프리미엄 유저면 삭제도 클라우드에 전파 (fire-and-forget).
         await syncWorkoutLogs();
       } catch (error) {
         console.error('[WorkoutLog] Failed to delete/sync workout session:', error);
       }
     })();
-  }, [syncWorkoutLogs]);
+  }, [syncWorkoutLogs, userId]);
 
   const value = useMemo(
     () => ({

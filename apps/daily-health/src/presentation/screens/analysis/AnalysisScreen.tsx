@@ -88,8 +88,20 @@ export const AnalysisScreen: React.FC = () => {
                 <TrendChart data={metrics.dailyVolumeTrend} formatValue={formatVolume} />
               </SectionWrapper>
 
-              <SectionWrapper title="3대 중량 추세" helper="주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산)">
+              <SectionWrapper title="3대 중량 추세" helper="주간 3대 중량 합계 추이입니다. (각 주차별 최고 기록 합산, 1RM은 Epley 공식 적용)">
                 <TrendChart data={metrics.dailyThreeLiftTrend} formatValue={formatKg} yMaxHeadroomRatio={0.15} yMaxRoundStep="auto" />
+              </SectionWrapper>
+
+              <SectionWrapper title="스쿼트 1RM 추세" helper="주간 최고 1RM을 표시합니다. (Epley 공식)">
+                <TrendChart data={metrics.dailyThreeLiftByType.squat} formatValue={formatKg} yMaxHeadroomRatio={0.15} yMaxRoundStep="auto" />
+              </SectionWrapper>
+
+              <SectionWrapper title="벤치프레스 1RM 추세" helper="주간 최고 1RM을 표시합니다. (Epley 공식)">
+                <TrendChart data={metrics.dailyThreeLiftByType.bench} formatValue={formatKg} yMaxHeadroomRatio={0.15} yMaxRoundStep="auto" />
+              </SectionWrapper>
+
+              <SectionWrapper title="데드리프트 1RM 추세" helper="주간 최고 1RM을 표시합니다. (Epley 공식)">
+                <TrendChart data={metrics.dailyThreeLiftByType.deadlift} formatValue={formatKg} yMaxHeadroomRatio={0.15} yMaxRoundStep="auto" />
               </SectionWrapper>
             </>
           ) : (

@@ -1,5 +1,6 @@
 export type SupabaseProfile = {
   user_id: string;
+  email?: string | null;
   data: {
     nickname?: string | null;
     heightCm?: number | null;
@@ -20,6 +21,7 @@ export type SupabaseProfileSnapshot = {
 
 export type SupabaseProfileUpdate = {
   nickname?: string;
+  email?: string | null;
   isPremium?: boolean;
   premiumUntil?: string | null;
 };

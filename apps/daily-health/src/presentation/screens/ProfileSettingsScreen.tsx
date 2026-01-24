@@ -12,6 +12,8 @@ import { useProgramContext } from '../../application/contexts/ProgramContext';
 import { importGihoWorkoutLogsFromJson } from '../../dev/gihoHistoryImporter';
 import giho3SplitHistory from '../../../backups/giho-3split-history.json';
 import { RevenueCatService } from '@packages/lib/payment';
+import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
+import { derivePremiumStateFromCustomerInfo } from '../../application/services/premiumStatus';
 
 const ADMIN_HISTORY_UPLOAD_EMAIL = 'lasid84@gmail.com';
 const PREMIUM_PRICE_TEXT = '2,900';
@@ -78,15 +80,78 @@ export const ProfileSettingsScreen: React.FC = () => {
   const [downloadStatus, setDownloadStatus] = useState('');
   const [gihoUploadDone, setGihoUploadDone] = useState(false);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [blockedUserNicknames, setBlockedUserNicknames] = useState<Record<string, string>>({});
+
+  const parseRemoteUpdatedAt = useCallback((value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string') {
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
-    AppStorage.getBlockedUserIds().then(setBlockedUserIds);
+    const initBlockedData = async () => {
+      const ids = await AppStorage.getBlockedUserIds();
+      const nicknames = await AppStorage.getBlockedUserNicknames();
+      setBlockedUserIds(ids);
+      setBlockedUserNicknames(nicknames);
+    };
+    initBlockedData();
   }, []);
+
+  useEffect(() => {
+    const fetchNicknames = async () => {
+      // 로컬 맵에 이름이 없는 ID만 추출
+      const missingIds = blockedUserIds.filter(id => !blockedUserNicknames[id]);
+
+      // UUID 형시기 아닌 ID가 섞여있으면 Supabase 쿼리가 실패하므로 필터링 (22P02 에러 방지)
+      const validUUIDs = missingIds.filter(id =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+      );
+
+      if (validUUIDs.length === 0) {
+        return;
+      }
+
+      try {
+        const { data, error } = await (supabase as any)
+          .from('profiles')
+          .select('user_id, data')
+          .in('user_id', validUUIDs);
+
+        if (error) throw error;
+
+        if (data) {
+          setBlockedUserNicknames(prev => {
+            const next = { ...prev };
+            (data as any[]).forEach((item) => {
+              next[item.user_id] = item.data?.nickname || '알 수 없는 사용자';
+            });
+            return next;
+          });
+        }
+      } catch (e) {
+        console.warn('[Profile] Failed to fetch blocked nicknames:', e);
+      }
+    };
+
+    if (blockedUserIds.length > 0) {
+      fetchNicknames();
+    }
+  }, [blockedUserIds]);
 
   const handleUnblockUser = useCallback(async (targetId: string) => {
     await AppStorage.removeBlockedUserId(targetId);
-    const updated = await AppStorage.getBlockedUserIds();
-    setBlockedUserIds(updated);
+    setBlockedUserIds(prev => prev.filter(id => id !== targetId));
+    setBlockedUserNicknames(prev => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
     Alert.alert('차단 해제', '해당 사용자의 차단이 해제되었습니다. 커뮤니티에서 콘텐츠를 다시 볼 수 있습니다.');
   }, []);
   const [gihoUploading, setGihoUploading] = useState(false);
@@ -108,7 +173,7 @@ export const ProfileSettingsScreen: React.FC = () => {
         setNickname(saved);
       }
     }).catch(() => { });
-  }, [user]);
+  }, [user, isActivePremium, loadingPremium]);
 
 
   const loadUserProfile = async () => {
@@ -127,6 +192,67 @@ export const ProfileSettingsScreen: React.FC = () => {
 
       if (storedNickname) {
         setNickname(storedNickname);
+      }
+
+      const localProfileData = {
+        nickname: storedNickname ?? nickname.trim(),
+        heightCm: profile.heightCm ?? null,
+        weightKg: profile.weightKg ?? null,
+        bodyFatPercent: profile.bodyFatPercent ?? null,
+        restingHeartRate: profile.restingHeartRate ?? null,
+      };
+
+      if (!isActivePremium || loadingPremium) {
+        setRemoteProfileData(localProfileData);
+        setHeight(formatNumber(profile.heightCm));
+        setWeight(formatNumber(profile.weightKg));
+        setBodyFat(formatNumber(profile.bodyFatPercent));
+        return;
+      }
+
+      const snapshot = await SupabaseProfileService.fetchProfile();
+      const remoteProfile = snapshot.profile;
+      if (!remoteProfile) {
+        setRemoteProfileData(localProfileData);
+        return;
+      }
+
+      const remoteUpdatedAt = parseRemoteUpdatedAt(remoteProfile.updated_at);
+      const localUpdatedAt = profile.updatedAt ?? 0;
+      const remoteData = (remoteProfile.data ?? {}) as Record<string, unknown>;
+      const remoteNickname = typeof remoteData.nickname === 'string' ? remoteData.nickname : null;
+
+      if (!remoteUpdatedAt || localUpdatedAt >= remoteUpdatedAt) {
+        const merged = { ...remoteData, ...localProfileData };
+        try {
+          await SupabaseProfileService.upsertProfile(user.id, {
+            data: merged,
+            updated_at: localUpdatedAt,
+          });
+        } catch (syncErr) {
+          console.warn('[Profile] Local profile sync failed', syncErr);
+        }
+        setRemoteProfileData(merged);
+      } else {
+        const nextHeight = (remoteData.heightCm as number | null) ?? profile.heightCm ?? null;
+        const nextWeight = (remoteData.weightKg as number | null) ?? profile.weightKg ?? null;
+        const nextBodyFat = (remoteData.bodyFatPercent as number | null) ?? profile.bodyFatPercent ?? null;
+        const nextResting = (remoteData.restingHeartRate as number | null) ?? profile.restingHeartRate ?? null;
+
+        updateProfile({
+          heightCm: nextHeight,
+          weightKg: nextWeight,
+          bodyFatPercent: nextBodyFat,
+          restingHeartRate: nextResting,
+        });
+        if (remoteNickname) {
+          setNickname(remoteNickname);
+          await AppStorage.setPreference('nickname', remoteNickname);
+        }
+        setHeight(formatNumber(nextHeight));
+        setWeight(formatNumber(nextWeight));
+        setBodyFat(formatNumber(nextBodyFat));
+        setRemoteProfileData(remoteData);
       }
     } catch (e) {
       console.error('Error loading profile:', e);
@@ -150,43 +276,36 @@ export const ProfileSettingsScreen: React.FC = () => {
       bodyFatPercent: parseValue(bodyFat),
     };
     updateProfile(nextProfile);
-    // 프리미엄이면 Supabase에 바디 지표도 반영
-    if (isActivePremium) {
-      (async () => {
-        try {
-          const { data: { user: supaUser } } = await supabase.auth.getUser();
-          if (supaUser?.id) {
-            const payload = {
-              data: {
-                ...(remoteProfileData ?? {}),
-                nickname: nickname.trim(),
-                heightCm: nextProfile.heightCm,
-                weightKg: nextProfile.weightKg,
-                bodyFatPercent: nextProfile.bodyFatPercent,
-              },
+    // Supabase에 프로필 상시 반영 (프리미엄 여부와 상관없이 기본 정보 저장)
+    (async () => {
+      try {
+        const { data: { user: supaUser } } = await supabase.auth.getUser();
+        if (supaUser?.id) {
+          const nextRemote = {
+            ...(remoteProfileData ?? {}),
+            nickname: nickname.trim() || '사용자',
+            heightCm: nextProfile.heightCm,
+            weightKg: nextProfile.weightKg,
+            bodyFatPercent: nextProfile.bodyFatPercent,
+          };
+          try {
+            await SupabaseProfileService.upsertProfile(supaUser.id, {
+              data: nextRemote,
               updated_at: Date.now(),
-            };
-            const { error } = await (supabase as any)
-              .from('profiles')
-              .update(payload)
-              .eq('user_id', supaUser.id);
-            if (error) {
-              console.warn('Supabase body metrics update failed', error);
-            } else {
-              setRemoteProfileData((prev) => ({
-                ...(prev ?? {}),
-                nickname: nickname.trim(),
-                heightCm: nextProfile.heightCm,
-                weightKg: nextProfile.weightKg,
-                bodyFatPercent: nextProfile.bodyFatPercent,
-              }));
-            }
+            });
+            console.log('Supabase profile upsert success');
+            setRemoteProfileData((prev) => ({
+              ...(prev ?? {}),
+              ...nextRemote,
+            }));
+          } catch (error) {
+            console.warn('Supabase profile upsert failed', error);
           }
-        } catch (e) {
-          console.warn('Supabase body metrics update error', e);
         }
-      })();
-    }
+      } catch (e) {
+        console.warn('Supabase profile sync error', e);
+      }
+    })();
     Alert.alert('프로필 저장', '신체 지표 정보를 업데이트했어요.');
   }, [bodyFat, height, isActivePremium, nickname, parseValue, remoteProfileData, updateProfile, weight]);
 
@@ -209,28 +328,27 @@ export const ProfileSettingsScreen: React.FC = () => {
       // AuthContext 표시 이름 갱신
       signIn({ ...user, name: normalizedNickname });
 
-      // 프리미엄일 때만 Supabase 프로필도 업데이트 (닉네임만)
-      if (isActivePremium) {
-        try {
-          const { data: { user: supaUser } } = await supabase.auth.getUser();
-          if (supaUser?.id) {
-            const payload = {
-              data: { ...(remoteProfileData ?? {}), nickname: normalizedNickname },
-              updated_at: Date.now(),
-            };
-            const { error } = await (supabase as any)
-              .from('profiles')
-              .update(payload)
-              .eq('user_id', supaUser.id);
-            if (error) {
-              console.warn('Supabase nickname update failed', error);
-            } else {
-              setRemoteProfileData((prev) => ({ ...(prev ?? {}), nickname: normalizedNickname }));
-            }
+      // Supabase 프로필 상시 반영
+      try {
+        const { data: { user: supaUser } } = await supabase.auth.getUser();
+        if (supaUser?.id) {
+          const payload = {
+            user_id: supaUser.id,
+            data: { ...(remoteProfileData ?? {}), nickname: normalizedNickname },
+            updated_at: Date.now(),
+          };
+          const { error } = await (supabase as any)
+            .from('profiles')
+            .upsert(payload);
+          if (error) {
+            console.warn('Supabase nickname upsert failed', error);
+          } else {
+            console.log('Supabase nickname upsert success');
+            setRemoteProfileData((prev) => ({ ...(prev ?? {}), nickname: normalizedNickname }));
           }
-        } catch (syncErr) {
-          console.warn('Supabase nickname update error', syncErr);
         }
+      } catch (syncErr) {
+        console.warn('Supabase nickname update error', syncErr);
       }
 
       Alert.alert('닉네임 저장', '닉네임이 업데이트되었습니다.');
@@ -284,42 +402,82 @@ export const ProfileSettingsScreen: React.FC = () => {
               }
 
               // 결제 요청
+              console.log('[ProfileSettings] Requesting purchase for:', pkg.product.identifier);
               const customerInfo = await RevenueCatService.getInstance().purchasePackage(pkg);
+              console.log('[ProfileSettings] Purchase result entitlements:', Object.keys(customerInfo.entitlements.active));
 
               // 1. 권한(premium)이 있거나, 2. 방금 결제한 상품 목록에 우리 프리미엄 상품이 있는지 확인
-              const entitlement = customerInfo.entitlements.active['premium'];
-              const isConfirmedPurchase = !!entitlement || customerInfo.activeSubscriptions.some(id => id.startsWith('healthdog_premium_monthly'));
+              const { isPremium, expirationDate } = derivePremiumStateFromCustomerInfo(customerInfo);
 
-              if (isConfirmedPurchase) {
-                // 정확한 만료일 찾기: 특정 권한 정보가 없으면 전체 상품 중 가장 먼 만료일 사용
-                const expirationDate = entitlement?.expirationDate || customerInfo.latestExpirationDate;
+              if (isPremium) {
 
                 // 수파베이스 프로필 즉시 업데이트
                 try {
                   const { data: { user: supaUser } } = await supabase.auth.getUser();
                   if (supaUser?.id) {
-                    await (supabase as any)
-                      .from('profiles')
-                      .update({
-                        is_premium: true,
-                        premium_until: expirationDate, // 찾은 날짜 적용
-                        updated_at: Date.now(),
-                      })
-                      .eq('user_id', supaUser.id);
+                    const storedNickname = await AppStorage.getPreference('nickname');
+                    const resolvedNickname = nickname.trim() || storedNickname || user?.name || '사용자';
+                    if (supaUser.email) {
+                      try {
+                        await SupabaseProfileService.updateEmail(supaUser.id, supaUser.email);
+                      } catch (emailUpsertError) {
+                        console.warn('[ProfileSettings] Email upsert failed', emailUpsertError);
+                      }
+                    }
+                    await SupabaseProfileService.updatePremiumStatus(
+                      supaUser.id,
+                      true,
+                      expirationDate,
+                      { ...(remoteProfileData ?? {}), nickname: resolvedNickname }
+                    );
                   }
                 } catch (syncErr) {
                   console.warn('[ProfileSettings] Immediate Supabase sync failed', syncErr);
                 }
 
+                // 캐시 무효화 및 상태 동기화
+                await SyncService.invalidatePremiumCache();
                 await refreshPremium();
                 Alert.alert('구독 완료', '✨ 프리미엄 혜택이 활성화되었습니다!');
+              } else {
+                const hasActiveSubscription = customerInfo.activeSubscriptions?.some(id =>
+                  id.toLowerCase().includes('premium') || id.toLowerCase().includes('subscription')
+                ) || (customerInfo.activeSubscriptions?.length ?? 0) > 0;
+
+                if (hasActiveSubscription) {
+                  Alert.alert(
+                    '⛔️ 권한 활성화 실패',
+                    '결제 내역은 확인되나 프리미엄 권한을 가져오지 못했습니다.\n\n[원인]\n이 기기의 구글 계정으로 구매한 내역이 이미 다른 헬스독 계정(A)에 연결되어 있습니다.\n\n[해결 방법]\n1. 원래 사용하던 계정(A)으로 로그인해주세요.\n2. 혹은 다른 구글 플레이스토어 계정으로 결제를 다시 진행해주세요.'
+                  );
+                } else {
+                  Alert.alert('결제 확인 실패', '결제는 완료되었지만 프리미엄 권한을 확인하지 못했습니다. 잠시 후 구매 기록 복원을 시도해주세요.');
+                }
               }
 
               setSaving(false);
             } catch (e: any) {
               if (e.message !== 'USER_CANCELLED') {
                 console.error('Failed to request purchase:', e);
-                Alert.alert('결제 오류', `에러 내용: ${e.message}`);
+                const message = typeof e?.message === 'string' ? e.message : '';
+                if (
+                  message.includes('ReceiptAlreadyInUseError') ||
+                  message.includes('another active subscriber using the same receipt')
+                ) {
+                  Alert.alert(
+                    '권한 활성화 실패',
+                    '이 기기의 구글 플레이 결제 내역이 이미 다른 헬스독 계정에 연결되어 있어요.\n\n다음 중 하나를 선택해주세요.\n1) 결제에 사용한 계정으로 로그인\n2) 다른 구글 플레이 계정으로 결제'
+                  );
+                } else if (
+                  message.includes('ProductAlreadyPurchasedError') ||
+                  message.includes('ITEM_ALREADY_OWNED')
+                ) {
+                  Alert.alert(
+                    '이미 구독 중',
+                    '이 계정은 이미 구독이 활성화되어 있어요.\n[구매 기록 복원]을 눌러 상태를 동기화해주세요.'
+                  );
+                } else {
+                  Alert.alert('결제 오류', `에러 내용: ${e.message}`);
+                }
               }
               setSaving(false);
             }
@@ -334,43 +492,75 @@ export const ProfileSettingsScreen: React.FC = () => {
     try {
       // 복원 전 사용자 ID 다시 식별 (ID 불일치 방지)
       const { data: { user: supaUser } } = await supabase.auth.getUser();
-      if (supaUser?.id) {
-        await RevenueCatService.getInstance().logIn(supaUser.id);
+      if (!supaUser?.id) {
+        Alert.alert('로그인이 필요합니다.');
+        return;
       }
+      await RevenueCatService.getInstance().logIn(supaUser.id);
 
       const customerInfo = await RevenueCatService.getInstance().restorePurchases();
+      console.log('[ProfileSettings] Restore result - Active Entitlements:', Object.keys(customerInfo.entitlements.active));
+      console.log('[ProfileSettings] Restore result - All Entitlements:', Object.keys(customerInfo.entitlements.all));
 
-      if (customerInfo.entitlements.active['premium']) {
-        const entitlement = customerInfo.entitlements.active['premium'];
+      const { isPremium, expirationDate } = derivePremiumStateFromCustomerInfo(customerInfo);
+
+      console.log('[ProfileSettings] isActuallyPremium calculation:', {
+        result: isPremium
+      });
+
+      if (isPremium) {
 
         // Supabase 동기화 (복원 시에도 보장)
+        let restoredUserId: string | undefined;
         try {
           const { data: { user: supaUser } } = await supabase.auth.getUser();
           if (supaUser?.id) {
-            await (supabase as any)
-              .from('profiles')
-              .update({
-                is_premium: true,
-                premium_until: entitlement.expirationDate || null,
-                updated_at: Date.now(),
-              })
-              .eq('user_id', supaUser.id);
+            restoredUserId = supaUser.id;
+            const storedNickname = await AppStorage.getPreference('nickname');
+            const resolvedNickname = nickname.trim() || storedNickname || user?.name || '사용자';
+            if (supaUser.email) {
+              try {
+                await SupabaseProfileService.updateEmail(supaUser.id, supaUser.email);
+              } catch (emailUpsertError) {
+                console.warn('[ProfileSettings] Email upsert failed', emailUpsertError);
+              }
+            }
+            await SupabaseProfileService.updatePremiumStatus(
+              supaUser.id,
+              true,
+              expirationDate || null,
+              { ...(remoteProfileData ?? {}), nickname: resolvedNickname }
+            );
+            console.log('[ProfileSettings] Restore Upsert success');
           }
         } catch (syncErr) {
           console.warn('[ProfileSettings] Restore Supabase sync failed', syncErr);
         }
 
+        // 캐시 무효화 및 상태 동기화
+        await SyncService.invalidatePremiumCache(restoredUserId);
         await refreshPremium();
         Alert.alert('복원 완료', '구매 기록이 확인되어 프리미엄이 활성화되었습니다.');
       } else {
         Alert.alert(
           '기록 없음',
-          '활성화된 프리미엄 구독 정보를 찾을 수 없습니다.'
+          '활성화된 프리미엄 구독 정보를 찾을 수 없습니다. 만약 결제하셨다면 잠시 후 다시 복원을 시도해주세요.'
         );
       }
     } catch (e: any) {
       console.error('Failed to restore purchases:', e);
-      Alert.alert('복원 오류', `에러 내용: ${e.message}`);
+      const message = typeof e?.message === 'string' ? e.message : '';
+      if (
+        message.includes('ReceiptAlreadyInUseError') ||
+        message.includes('another active subscriber using the same receipt')
+      ) {
+        Alert.alert(
+          '복원 실패',
+          '이 기기의 구글 플레이 결제 내역이 이미 다른 헬스독 계정에 연결되어 있어요.\n\n결제에 사용한 계정으로 로그인하거나 다른 구글 플레이 계정으로 결제해주세요.'
+        );
+      } else {
+        Alert.alert('복원 오류', `에러 내용: ${e.message}`);
+      }
     } finally {
       setSaving(false);
     }
@@ -682,22 +872,26 @@ export const ProfileSettingsScreen: React.FC = () => {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      {/* Premium Status Card */}
       <View style={[styles.card, isActivePremium && styles.premiumCard]}>
         <View style={styles.premiumHeader}>
-          <Text style={styles.headerTitle}>
-            {isActivePremium ? '✨ 프리미엄 회원' : '무료 플랜'}
-          </Text>
+          <View>
+            <Text style={styles.headerTitle}>
+              {isActivePremium ? '✨ 프리미엄 회원' : '무료 플랜'}
+            </Text>
+            {isActivePremium ? (
+              <Text style={styles.headerHelper}>{premiumStatusText}</Text>
+            ) : null}
+          </View>
           {isActivePremium && <View style={styles.premiumBadge}>
             <Text style={styles.premiumBadgeText}>PREMIUM</Text>
           </View>}
         </View>
-        {/* <Text style={styles.headerHelper}>{premiumStatusText}</Text> */}
         <View style={styles.premiumBenefits}>
           <Text style={styles.premiumBenefitsTitle}>프리미엄 혜택</Text>
-          <Text style={styles.premiumBenefitItem}>- 운동 기록 클라우드 백업/복구</Text>
-          <Text style={styles.premiumBenefitItem}>- 캘린더: 선택한 월 동기화(하루 1회)</Text>
-          <Text style={styles.premiumBenefitItem}>- 캘린더: 전체 운동 기록 내려받기</Text>
+          <Text style={styles.premiumBenefitItem}>- 모든 광고 제거 (앱 전체)</Text>
+          <Text style={styles.premiumBenefitItem}>- 운동 기록 클라우드 무제한 자동 백업</Text>
+          <Text style={styles.premiumBenefitItem}>- 운동 완료 즉시 클라우드 동기화</Text>
+          <Text style={styles.premiumBenefitItem}>- 여러 기기에서 기록 실시간 동기화</Text>
           <Text style={styles.premiumBenefitsNote}>※ 월 동기화는 과도한 트래픽 방지를 위해 일일 1회 제한이 있어요.</Text>
         </View>
         {isActivePremium ? (
@@ -721,59 +915,23 @@ export const ProfileSettingsScreen: React.FC = () => {
               <Text style={styles.downloadHint}>클라우드에 저장된 모든 운동 기록을 내려받아요.</Text>
             )}
           </View>
-        ) : null}
-
-        {/*
-          관리자용 업로드 버튼(1회성)은 현재 사용하지 않으므로 숨김 처리.
-          필요 시 handleAdminUploadGihoHistory / handleAdminUploadGihoHistoryMissingRange 를 다시 노출하면 됨.
-        */}
-        {/* {user?.email?.toLowerCase() === ADMIN_HISTORY_UPLOAD_EMAIL ? (
+        ) : (
           <View style={styles.premiumDownloadSection}>
             <Pressable
-              style={[styles.primaryButton, styles.adminButton, gihoUploading && styles.disabledButton]}
-              onPress={handleAdminUploadGihoHistoryMissingRange}
-              disabled={gihoUploading}
+              style={[styles.premiumButton, saving && styles.disabledButton]}
+              onPress={handleSubscribePremium}
+              disabled={saving}
             >
-              {gihoUploading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>[관리자] 3분할 누락 구간 업로드(임시)</Text>
-              )}
+              <Text style={styles.premiumButtonText}>프리미엄 시작하기 (월 ₩{PREMIUM_PRICE_TEXT}원)</Text>
             </Pressable>
-            <Text style={styles.downloadHint}>
-              {gihoUploadStatus ||
-                `누락 구간(${GIHO_MISSING_RANGE_START} ~ ${GIHO_MISSING_RANGE_END})만 업로드합니다. (전체 업로드 완료 표시: ${gihoUploadDone ? '예' : '아니오'})`}
-            </Text>
             <Pressable
-              style={[styles.secondaryButton, styles.adminButton, gihoUploading && styles.disabledButton]}
-              onPress={handleAdminUploadGihoHistory}
-              disabled={gihoUploading}
+              style={[styles.secondaryButton, { paddingVertical: 10, borderRadius: 12, alignItems: 'center', marginTop: 8 }]}
+              onPress={handleRestorePurchase}
+              disabled={saving}
             >
-              <Text style={styles.secondaryButtonText}>[관리자] 전체 업로드(주의)</Text>
+              <Text style={styles.secondaryButtonText}>구매 기록 복원</Text>
             </Pressable>
           </View>
-        ) : null} */}
-        {!isActivePremium && (
-          <Pressable
-            style={[styles.primaryButton, styles.premiumButton, saving && styles.disabledButton]}
-            onPress={handleSubscribePremium}
-            disabled={saving}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color="#000000" />
-            ) : (
-              <Text style={styles.premiumButtonText}>✨ 프리미엄 구독 (₩{PREMIUM_PRICE_TEXT}/월)</Text>
-            )}
-          </Pressable>
-        )}
-        {!isActivePremium && (
-          <Pressable
-            style={[styles.secondaryButton, { marginTop: 4, borderRadius: 12 }]}
-            onPress={handleRestorePurchase}
-            disabled={saving}
-          >
-            <Text style={styles.secondaryButtonText}>이미 구독 중이신가요? (구매 복원)</Text>
-          </Pressable>
         )}
       </View>
 
@@ -830,8 +988,10 @@ export const ProfileSettingsScreen: React.FC = () => {
                 borderBottomColor: '#1F2937'
               }}>
                 <View>
-                  <Text style={{ color: '#E5E7EB', fontSize: 14 }}>차단된 사용자</Text>
-                  <Text style={{ color: '#6B7280', fontSize: 11 }}>{id}</Text>
+                  <Text style={{ color: '#E5E7EB', fontSize: 14 }}>
+                    {blockedUserNicknames[id] || '차단된 사용자'}
+                  </Text>
+                  <Text style={{ color: '#6B7280', fontSize: 11, marginTop: 2 }}>ID: {id.slice(0, 8)}...</Text>
                 </View>
                 <Pressable
                   onPress={() => handleUnblockUser(id)}
@@ -850,7 +1010,6 @@ export const ProfileSettingsScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Account Management Card */}
       <View style={[styles.card, styles.dangerCard, { marginTop: 24 }]}>
         <Text style={styles.headerTitle}>계정 및 데이터 관리</Text>
         <Text style={styles.headerHelper}>서버에 저장된 개인정보를 영구적으로 삭제하거나 계정을 탈퇴할 수 있습니다.</Text>

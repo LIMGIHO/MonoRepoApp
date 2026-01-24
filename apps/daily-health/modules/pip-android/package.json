@@ -1,0 +1,30 @@
+{
+    "name": "pip-android",
+    "version": "1.0.0",
+    "description": "Android Picture-in-Picture Local Module",
+    "main": "index.ts",
+    "scripts": {
+        "build": "expo-module build",
+        "clean": "expo-module clean",
+        "lint": "expo-module lint",
+        "test": "expo-module test",
+        "prepublishOnly": "expo-module prepublishOnly"
+    },
+    "keywords": [
+        "react-native",
+        "expo",
+        "pip",
+        "picture-in-picture",
+        "android"
+    ],
+    "author": "Limgiho",
+    "license": "MIT",
+    "peerDependencies": {
+        "expo": "*",
+        "react": "*",
+        "react-native": "*"
+    },
+    "devDependencies": {
+        "expo-module-scripts": "^2.0.0"
+    }
+}

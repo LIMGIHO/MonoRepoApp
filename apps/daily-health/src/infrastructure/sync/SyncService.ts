@@ -379,8 +379,21 @@ export const SyncService = {
     onProgramsSynced: null as (() => void) | null,
 
     /**
-     * 수동 동기화 가능 여부와 남은 쿨다운을 반환합니다.
+     * 프리미엄 상태 캐시를 무효화합니다. (결제 완료 후 호출)
      */
+    async invalidatePremiumCache(userId?: string): Promise<void> {
+        this._isPremium = null;
+        this._lastCheck = 0;
+        if (userId) {
+            console.log('[SyncService] Invalidating premium cache for user:', userId);
+            await AsyncStorage.removeItem(`${PREMIUM_CACHE_KEY}:${userId}`);
+            await AsyncStorage.removeItem(`premium_until:${userId}`);
+        } else {
+            console.log('[SyncService] Invalidating legacy premium cache');
+            await AsyncStorage.removeItem(PREMIUM_CACHE_KEY);
+            await AsyncStorage.removeItem('premium_until');
+        }
+    },
     async getManualSyncStatus() {
         return getManualSyncStatus();
     },
@@ -397,8 +410,9 @@ export const SyncService = {
         }
 
         // 2. AsyncStorage 캐시 확인 (앱 재실행 시)
+        const cacheKey = `${PREMIUM_CACHE_KEY}:${userId}`;
         try {
-            const cached = await AsyncStorage.getItem(PREMIUM_CACHE_KEY);
+            const cached = await AsyncStorage.getItem(cacheKey);
             if (cached) {
                 const payload = parsePremiumCachePayload(cached, now);
                 if (payload) {
@@ -415,9 +429,11 @@ export const SyncService = {
         try {
             const { data, error } = await supabase
                 .from('profiles')
-                .select('user_id, is_premium, premium_until')
+                .select('user_id, is_premium, premium_until, updated_at')
                 .eq('user_id', userId)
-                .single();
+                .order('updated_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
 
             if (error || !data) {
                 console.warn('[Sync] Failed to check premium status:', error);
@@ -434,7 +450,7 @@ export const SyncService = {
             this._isPremium = isPremium;
             this._lastCheck = now;
             await AsyncStorage.setItem(
-                PREMIUM_CACHE_KEY,
+                cacheKey,
                 JSON.stringify({ isPremium, timestamp: now, premiumUntilMs: premiumUntil ? premiumUntil.getTime() : null })
             );
 
@@ -528,7 +544,7 @@ export const SyncService = {
         };
     }> {
         const [localPrograms, remoteResult] = await Promise.all([
-            AppStorage.getPrograms(),
+            AppStorage.getPrograms(userId),
             supabase
                 .from('programs')
                 .select('id, data, updated_at, deleted_at')
@@ -679,7 +695,7 @@ export const SyncService = {
             updatedAt: row.updated_at,
             deletedAt: row.deleted_at,
         })).filter((row) => !isDefaultProgram(row.data));
-        await AppStorage.upsertFromSync('programs', rows);
+        await AppStorage.upsertFromSync('programs', rows, userId);
         if (this.onProgramsSynced) {
             this.onProgramsSynced();
         }
@@ -740,7 +756,7 @@ export const SyncService = {
     },
 
     async pushLocalChanges(table: TableName, userId: string, targetIds?: string[]): Promise<void> {
-        let unsyncedData = await AppStorage.getUnsyncedData(table);
+        let unsyncedData = await AppStorage.getUnsyncedData(table, userId);
 
         if (table === 'workout_logs') {
             unsyncedData = unsyncedData.filter((row: any) => isWithinSyncWindow(row.logDate));
@@ -761,7 +777,7 @@ export const SyncService = {
                 return !excluded;
             });
             if (excludedIds.length > 0) {
-                await AppStorage.markAsSynced('programs', excludedIds);
+                await AppStorage.markAsSynced('programs', excludedIds, userId);
             }
             unsyncedData = included;
         }
@@ -806,7 +822,7 @@ export const SyncService = {
                 if (error) throw error;
 
                 // 성공 시 로컬에 동기화 완료 표시
-                await AppStorage.markAsSynced(table, [row.id]);
+                await AppStorage.markAsSynced(table, [row.id], userId);
             } catch (e) {
                 console.error(`[Sync] Failed to push ${table} row ${row.id}:`, e);
             }
@@ -866,7 +882,7 @@ export const SyncService = {
                     deletedAt: row.deleted_at,
                 }));
 
-                await AppStorage.upsertFromSync('workout_logs', rowsToUpsert);
+                await AppStorage.upsertFromSync('workout_logs', rowsToUpsert, userId);
 
                 totalPulled += page.length;
                 offset += pageSize;
@@ -880,6 +896,10 @@ export const SyncService = {
                 }
             }
 
+            // Ensure current month logs are included even if pagination misses recent rows.
+            const { start, end } = getMonthBounds(new Date());
+            await this.pullWorkoutLogsForRange(userId, start, end);
+
             onProgress?.(1, '완료');
             return { ok: true, total: totalPulled };
         } catch (error) {
@@ -889,7 +909,7 @@ export const SyncService = {
     },
 
     async pushWorkoutLogsForRange(userId: string, startDate: string, endDate: string): Promise<void> {
-        let unsyncedData = await AppStorage.getUnsyncedData('workout_logs');
+        let unsyncedData = await AppStorage.getUnsyncedData('workout_logs', userId);
         unsyncedData = unsyncedData.filter((row: any) => row.logDate >= startDate && row.logDate < endDate);
         if (unsyncedData.length === 0) return;
 
@@ -909,7 +929,7 @@ export const SyncService = {
                 };
                 const { error } = await supabase.from('workout_logs').upsert(payload);
                 if (error) throw error;
-                await AppStorage.markAsSynced('workout_logs', [row.id]);
+                await AppStorage.markAsSynced('workout_logs', [row.id], userId);
             } catch (e) {
                 console.error(`[Sync] Failed to push workout_logs row ${row.id}:`, e);
             }
@@ -942,7 +962,7 @@ export const SyncService = {
             deletedAt: row.deleted_at,
         }));
 
-        await AppStorage.upsertFromSync('workout_logs', rowsToUpsert);
+        await AppStorage.upsertFromSync('workout_logs', rowsToUpsert, userId);
     },
 
     async pullRemoteChanges(table: TableName, userId: string): Promise<void> {
@@ -1004,7 +1024,7 @@ export const SyncService = {
         }).filter(Boolean);
 
         // 로컬 DB 업데이트
-        await AppStorage.upsertFromSync(table, rowsToUpsert);
+        await AppStorage.upsertFromSync(table, rowsToUpsert, userId);
 
         // 마지막 동기화 시간 업데이트 (가장 최신 updatedAt 사용)
         const maxUpdatedAt = Math.max(...data.map((d: any) => d.updated_at));
