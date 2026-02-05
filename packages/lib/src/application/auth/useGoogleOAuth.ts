@@ -393,75 +393,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                 ? sanitizedConfig.iosClientId
                 : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
 
-          let shouldRetryWithNewCode = false;
-
-          console.warn(
-            '[useGoogleOAuth] code exchange attempt',
-            JSON.stringify(
-              {
-                hasClientId: !!clientIdForExchange,
-                clientId: clientIdForExchange,
-                hasCodeVerifier: !!codeVerifier,
-                hasRedirectUri: !!redirectUri,
-                redirectUri,
-                platform: Platform.OS,
-                codePrefix: interaction.params.code?.substring(0, 12),
-              },
-              null,
-              2
-            )
-          );
-
-          if (clientIdForExchange && codeVerifier && redirectUri) {
-            try {
-              console.warn('[useGoogleOAuth] exchanging code...');
-              const exchanged = await AuthSession.exchangeCodeAsync(
-                {
-                  clientId: clientIdForExchange,
-                  code: interaction.params.code,
-                  redirectUri,
-                  extraParams: { code_verifier: codeVerifier },
-                },
-                Google.discovery
-              );
-              console.warn('[useGoogleOAuth] code exchange success', {
-                hasAccessToken: !!exchanged.accessToken,
-                hasRefreshToken: !!exchanged.refreshToken,
-              });
-              auth = exchanged;
-              refreshTokenFallback = exchanged.refreshToken ?? refreshTokenFallback;
-            } catch (exchangeError) {
-              const message = exchangeError instanceof Error ? exchangeError.message : String(exchangeError);
-              const isInvalidGrant = typeof message === 'string' && message.toLowerCase().includes('invalid');
-              console.error(
-                '[useGoogleOAuth] code exchange failed',
-                JSON.stringify(
-                  {
-                    message,
-                    clientId: clientIdForExchange,
-                    redirectUri,
-                    hasCodeVerifier: !!codeVerifier,
-                    codePrefix: interaction.params.code?.substring(0, 12),
-                    willRetry: isInvalidGrant && !retriedExchange,
-                  },
-                  null,
-                  2
-                )
-              );
-              if (isInvalidGrant && !retriedExchange) {
-                retriedExchange = true;
-                shouldRetryWithNewCode = true;
-              }
-              const err = createError('prompt_failed', exchangeError);
-              setError(err);
-              analytics?.track('auth_login_error', {
-                provider: 'google',
-                message: 'code_exchange_failed',
-              });
-              setLoading(false);
-              return null;
-            }
-          } else {
+          if (!clientIdForExchange || !codeVerifier || !redirectUri) {
             console.error('[useGoogleOAuth] code exchange unavailable', {
               hasClientId: !!clientIdForExchange,
               hasCodeVerifier: !!codeVerifier,
@@ -473,15 +405,85 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
             return null;
           }
 
-          if (shouldRetryWithNewCode) {
-            interaction = await promptAsync({ url: authUrl ?? undefined });
-            if (!interaction || interaction.type !== 'success') {
-              setLoading(false);
-              return null;
+          let currentCode = interaction.params.code;
+          while ((!auth || !auth.accessToken) && currentCode) {
+            console.warn(
+              '[useGoogleOAuth] code exchange attempt',
+              JSON.stringify(
+                {
+                  hasClientId: true,
+                  clientId: clientIdForExchange,
+                  hasCodeVerifier: true,
+                  hasRedirectUri: true,
+                  redirectUri,
+                  platform: Platform.OS,
+                  codePrefix: currentCode.substring(0, 12),
+                },
+                null,
+                2
+              )
+            );
+
+            try {
+              console.warn('[useGoogleOAuth] exchanging code...');
+              const exchanged = await AuthSession.exchangeCodeAsync(
+                {
+                  clientId: clientIdForExchange,
+                  code: currentCode,
+                  redirectUri,
+                  extraParams: { code_verifier: codeVerifier },
+                },
+                Google.discovery
+              );
+              console.warn('[useGoogleOAuth] code exchange success', {
+                hasAccessToken: !!exchanged.accessToken,
+                hasRefreshToken: !!exchanged.refreshToken,
+              });
+              auth = exchanged;
+              refreshTokenFallback = exchanged.refreshToken ?? refreshTokenFallback;
+              break;
+            } catch (exchangeError) {
+              const message = exchangeError instanceof Error ? exchangeError.message : String(exchangeError);
+              const isInvalidGrant = typeof message === 'string' && message.toLowerCase().includes('invalid');
+              const willRetry = isInvalidGrant && !retriedExchange;
+
+              console.error(
+                '[useGoogleOAuth] code exchange failed',
+                JSON.stringify(
+                  {
+                    message,
+                    clientId: clientIdForExchange,
+                    redirectUri,
+                    hasCodeVerifier: true,
+                    codePrefix: currentCode.substring(0, 12),
+                    willRetry,
+                  },
+                  null,
+                  2
+                )
+              );
+
+              if (!willRetry) {
+                const err = createError('prompt_failed', exchangeError);
+                setError(err);
+                analytics?.track('auth_login_error', {
+                  provider: 'google',
+                  message: 'code_exchange_failed',
+                });
+                setLoading(false);
+                return null;
+              }
+
+              retriedExchange = true;
+              interaction = await promptAsync({ url: authUrl ?? undefined });
+              if (!interaction || interaction.type !== 'success') {
+                setLoading(false);
+                return null;
+              }
+              auth = interaction.authentication;
+              refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
+              currentCode = interaction.params?.code;
             }
-            auth = interaction.authentication;
-            refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
-            // loop continues with updated interaction/auth
           }
         }
 

@@ -683,6 +683,9 @@ export const styles = StyleSheet.create({
     borderColor: '#27AE60',
     backgroundColor: '#052818',
   },
+  intensityChipDisabled: {
+    opacity: 0.45,
+  },
   intensityChipText: {
     color: '#E5E7EB',
     fontSize: 13,
@@ -690,6 +693,9 @@ export const styles = StyleSheet.create({
   },
   intensityChipTextSelected: {
     color: '#BBF7D0',
+  },
+  intensityChipTextDisabled: {
+    color: '#9CA3AF',
   },
   intensityHelper: {
     color: '#9CA3AF',
@@ -946,6 +952,9 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
+  addExerciseKeyboardAvoid: {
+    width: '100%',
+  },
   addExerciseBackdrop: {
     ...StyleSheet.absoluteFillObject,
   },
@@ -955,7 +964,22 @@ export const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1,
     borderColor: '#1E3A8A',
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+  },
+  addExerciseScroll: {
+    maxHeight: '100%',
+  },
+  addExerciseScrollContent: {
     gap: 14,
+    paddingBottom: 4,
+  },
+  addExerciseFooter: {
+    marginTop: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#1F2937',
   },
   addExerciseHeader: {
     flexDirection: 'row',
@@ -1077,6 +1101,11 @@ export const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  addExerciseSetChipRow: {
+    flexWrap: 'nowrap',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
   addExerciseChip: {
     borderRadius: 999,
     borderWidth: 1,
@@ -1094,6 +1123,16 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 13,
   },
+  addExerciseSetChip: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  addExerciseSetChipText: {
+    fontSize: 11,
+  },
   addExerciseChipTextActive: {
     color: '#BFDBFE',
   },
@@ -1101,7 +1140,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 10,
-    marginTop: 6,
+    marginTop: 0,
   },
   addExerciseCancel: {
     paddingVertical: 10,

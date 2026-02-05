@@ -306,6 +306,28 @@ const roundToStep = (value: number, step: number): number => {
   return Math.round(rounded * 100) / 100;
 };
 
+const normalizeRepsIncrementOnMetricChange = (value?: number | null): number => {
+  if (!Number.isFinite(value)) {
+    return 1;
+  }
+  const numeric = value as number;
+  if (!Number.isInteger(numeric) || numeric <= 0) {
+    return 1;
+  }
+  return numeric;
+};
+
+const normalizeWeightIncrementOnMetricChange = (
+  value: number | null | undefined,
+  minPlateWeight?: number
+): number => {
+  if (Number.isFinite(value) && (value as number) > 0) {
+    return Math.round((value as number) * 10) / 10;
+  }
+  const step = minPlateWeight && minPlateWeight > 0 ? minPlateWeight : 0.5;
+  return Math.max(step, Math.round(step * 2 * 10) / 10);
+};
+
 const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
   if (from === to || from < 0 || from >= items.length || to < 0 || to >= items.length) {
     return items;
@@ -575,6 +597,18 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               setWeights: weights,
             };
           }
+          if (field === 'autoIncrementKg' && (exercise.metricType ?? 'weight') === 'reps') {
+            return {
+              ...exercise,
+              autoIncrementKg: Math.max(0, Math.round(value)),
+            };
+          }
+          if (field === 'autoIncrementSeconds') {
+            return {
+              ...exercise,
+              autoIncrementSeconds: Math.max(0, Math.round(value)),
+            };
+          }
           return {
             ...exercise,
             [field]: value,
@@ -591,15 +625,30 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         ...day,
         exercises: day.exercises.map((exercise) =>
           exercise.id === exerciseId
-            ? {
-              ...exercise,
-              metricType,
-            }
+            ? metricType === 'reps'
+              ? {
+                ...exercise,
+                metricType,
+                autoIncrementKg: normalizeRepsIncrementOnMetricChange(exercise.autoIncrementKg),
+              }
+              : metricType === 'weight'
+                ? {
+                  ...exercise,
+                  metricType,
+                  autoIncrementKg: normalizeWeightIncrementOnMetricChange(
+                    exercise.autoIncrementKg,
+                    settings.equipment.minPlateWeight
+                  ),
+                }
+              : {
+                ...exercise,
+                metricType,
+              }
             : exercise
         ),
       }));
     },
-    [updateDay]
+    [settings.equipment.minPlateWeight, updateDay]
   );
 
   const handleMoveExercise = useCallback(

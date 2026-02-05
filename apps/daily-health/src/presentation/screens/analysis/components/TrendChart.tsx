@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Polyline } from 'react-native-svg';
+import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import type { ChartPoint } from '../useAnalysisMetrics';
 import { analysisStyles as styles } from '../styles';
@@ -57,14 +57,13 @@ export const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue, yMax,
   const chartHeight = 120;
   const dataMax = data.reduce((max, point) => Math.max(max, point.value), 0);
   const axisMax = computeYAxisMax(dataMax, { yMax, yMaxHeadroomRatio, yMaxRoundStep });
-  const horizontalStep = data.length > 1 ? chartWidth / (data.length - 1) : chartWidth;
-  const points = data
-    .map((point, index) => {
-      const x = index * horizontalStep;
-      const y = chartHeight - (point.value / axisMax) * chartHeight;
-      return `${x},${y}`;
-    })
-    .join(' ');
+  const horizontalStep = data.length > 1 ? chartWidth / (data.length - 1) : 0;
+  const pointCoordinates = data.map((point, index) => {
+    const x = data.length > 1 ? index * horizontalStep : chartWidth / 2;
+    const y = chartHeight - (point.value / axisMax) * chartHeight;
+    return { x, y };
+  });
+  const points = pointCoordinates.map((point) => `${point.x},${point.y}`).join(' ');
   const topLabel = formatValue ? formatValue(axisMax) : `${Math.round(axisMax)}`;
   const midLabel = formatValue ? formatValue(axisMax / 2) : `${Math.round(axisMax / 2)}`;
 
@@ -92,11 +91,16 @@ export const TrendChart: React.FC<TrendChartProps> = ({ data, formatValue, yMax,
         </View>
         <View style={styles.trendPlot}>
           <Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
-            <Polyline points={points} fill="none" stroke="#60A5FA" strokeWidth={3} strokeLinejoin="round" />
+            {data.length > 1 ? (
+              <Polyline points={points} fill="none" stroke="#60A5FA" strokeWidth={3} strokeLinejoin="round" />
+            ) : null}
+            {pointCoordinates.map((point, index) => (
+              <Circle key={`point-${index}`} cx={point.x} cy={point.y} r={3.5} fill="#93C5FD" />
+            ))}
           </Svg>
         </View>
       </View>
-      <View style={styles.trendLabelRow}>
+      <View style={[styles.trendLabelRow, labels.length === 1 && { justifyContent: 'center' }]}>
         {labels.map((label, index) => (
           <Text key={`${label}-${index}`} style={styles.trendLabel}>
             {label}

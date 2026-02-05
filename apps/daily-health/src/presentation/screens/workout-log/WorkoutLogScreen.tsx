@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -20,17 +21,19 @@ import {
 import PipAndroid from 'pip-android';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Audio } from 'expo-av';
 
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
 import { usePremiumContext } from '../../../application/contexts/PremiumContext';
-import type { ProgramDay } from '../../../domain/entities/program';
+import type { ExerciseMetricType, ProgramDay } from '../../../domain/entities/program';
 import type { PerceivedIntensity, WorkoutExerciseLog, WorkoutSessionLog, WorkoutSetLog } from '../../../domain/entities/workoutLog';
 import { RootStackParamList } from '../../navigation/types';
 import { createId } from '../../../utils/id';
 import DateSelector from './components/DateSelector';
 import ExerciseLogCard from './components/ExerciseLogCard';
 import IntensitySelector from './components/IntensitySelector';
+import { NumericStepper } from '../../components/NumericStepper';
 import RestTimerDock from './components/RestTimerDock';
 import SessionStats from './components/SessionStats';
 import DayPickerModal from './modals/DayPickerModal';
@@ -45,7 +48,7 @@ import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
-import { useNonPremiumInterstitial } from '../../../infrastructure/ads/useNonPremiumInterstitial';
+import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
@@ -63,10 +66,12 @@ type ActiveTimeSetState = {
   duration: number;
   isPreparing?: boolean;
 };
+type AddExerciseMetricMode = 'weight' | 'reps' | 'time';
 
 const CHIP_OPTIONS = {
   sets: [1, 2, 3, 4, 5],
   reps: [8, 10, 12, 15],
+  time: [10, 20, 30, 45, 60],
   weight: [0, 10, 20, 30, 40],
 };
 
@@ -149,8 +154,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const { programs, presets } = useProgramContext();
   const { sessions, startSession, updateSession, completeSession, resumeSession, abortSession, getSessionFor, deleteSessionById } =
     useWorkoutLogContext();
-  const { isActivePremium, loadingPremium } = usePremiumContext();
-  const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
+  const { isActivePremium } = usePremiumContext();
+  const { showIfEligible: showRewarded } = useNonPremiumRewarded();
   const routeProgramId = route.params?.programId ?? null;
   const routeDayId = route.params?.dayId ?? null;
   const routeDate = route.params?.date ?? null;
@@ -225,12 +230,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(true);
   const [editingSet, setEditingSet] = useState<EditingSetState>(null);
   const [selectedIntensity, setSelectedIntensity] = useState<PerceivedIntensity | null>(null);
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
   const [programPickerVisible, setProgramPickerVisible] = useState(false);
   const [dayPickerVisible, setDayPickerVisible] = useState(false);
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
   const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration);
   const completionPromptShownRef = useRef(false);
   const lastCompletionPromptTimeRef = useRef(0);
+  const isCompletingSessionRef = useRef(false);
   const pendingPromptShownRef = useRef<string | null>(null);
   const mismatchPromptShownRef = useRef(false);
   const warmupUsedSessionsRef = useRef<Record<string, boolean>>({});
@@ -240,6 +247,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [newExerciseSets, setNewExerciseSets] = useState(3);
   const [newExerciseReps, setNewExerciseReps] = useState(10);
   const [newExerciseWeight, setNewExerciseWeight] = useState(0);
+  const [newExerciseMetricType, setNewExerciseMetricType] = useState<AddExerciseMetricMode>('weight');
   const [activeTimeSet, setActiveTimeSet] = useState<ActiveTimeSetState | null>(null);
   const timeSetIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [coachVisible, setCoachVisible] = useState(false);
@@ -370,6 +378,27 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       .sort((a, b) => (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0))[0] ?? null;
   }, [selectedDay, selectedProgram, sessions]);
 
+  const playPrepBeep = useCallback(async () => {
+    try {
+      await Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+      const { sound } = await Audio.Sound.createAsync(
+        require('../../../../assets/rest-alarm.wav'),
+        { shouldPlay: true, volume: 0.35 }
+      );
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (!status.isLoaded || !status.didJustFinish) {
+          return;
+        }
+        sound.unloadAsync().catch(() => { });
+      });
+    } catch (error) {
+      console.warn('[WorkoutLog] Failed to play prep beep', error);
+    }
+  }, []);
+
   useEffect(() => {
     if (!activeTimeSet) {
       if (timeSetIntervalRef.current) {
@@ -407,6 +436,16 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }
     };
   }, [activeTimeSet?.exerciseId, activeTimeSet?.setId]);
+
+  useEffect(() => {
+    if (!activeTimeSet?.isPreparing) {
+      return;
+    }
+    if (![1, 2, 3].includes(activeTimeSet.remaining)) {
+      return;
+    }
+    void playPrepBeep();
+  }, [activeTimeSet?.exerciseId, activeTimeSet?.isPreparing, activeTimeSet?.remaining, activeTimeSet?.setId, playPrepBeep]);
 
 
 
@@ -623,12 +662,21 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const skipRestTimer = restTimer.skipRestTimer;
   const dismissRestMessage = restTimer.dismissRestMessage;
 
+  const resolveDefaultWeightIncrement = useCallback(() => {
+    const minPlateWeight = selectedProgram?.settings?.equipment?.minPlateWeight;
+    const baseStep = Number.isFinite(minPlateWeight) && (minPlateWeight as number) > 0
+      ? (minPlateWeight as number)
+      : 0.5;
+    return Math.round(baseStep * 2 * 10) / 10;
+  }, [selectedProgram?.settings?.equipment?.minPlateWeight]);
+
   const resetAddExerciseForm = useCallback(() => {
     setNewExerciseName('');
     setNewExerciseSets(3);
     setNewExerciseReps(10);
-    setNewExerciseWeight(0);
-  }, []);
+    setNewExerciseWeight(resolveDefaultWeightIncrement());
+    setNewExerciseMetricType('weight');
+  }, [resolveDefaultWeightIncrement]);
 
   const handleOpenAddExerciseModal = useCallback(() => {
     if (activeSession?.status === 'completed') {
@@ -642,6 +690,49 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleCloseAddExerciseModal = useCallback(() => {
     setAddExerciseVisible(false);
   }, []);
+
+  const resolveNewExerciseMetricMode = useCallback((name: string): AddExerciseMetricMode => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      return 'weight';
+    }
+    const matched = selectedProgram?.days
+      .flatMap((day) => day.exercises)
+      .find((exercise) => exercise.name === trimmed);
+    if (matched?.metricType === 'time') {
+      return 'time';
+    }
+    if (matched?.metricType === 'reps') {
+      return 'reps';
+    }
+    return 'weight';
+  }, [selectedProgram?.days]);
+
+  const handleChangeNewExerciseName = useCallback((value: string) => {
+    setNewExerciseName(value);
+    const nextMode = resolveNewExerciseMetricMode(value);
+    setNewExerciseMetricType(nextMode);
+    if (nextMode === 'weight') {
+      setNewExerciseWeight((prev) => (prev > 0 ? prev : resolveDefaultWeightIncrement()));
+      return;
+    }
+    if (nextMode === 'time' || nextMode === 'reps') {
+      setNewExerciseWeight(0);
+      return;
+    }
+  }, [resolveDefaultWeightIncrement, resolveNewExerciseMetricMode]);
+
+  const handleSelectNewExerciseMetricType = useCallback((value: AddExerciseMetricMode) => {
+    setNewExerciseMetricType(value);
+    if (value === 'weight') {
+      setNewExerciseWeight((prev) => (prev > 0 ? prev : resolveDefaultWeightIncrement()));
+      return;
+    }
+    if (value === 'time' || value === 'reps') {
+      setNewExerciseWeight(0);
+      return;
+    }
+  }, [resolveDefaultWeightIncrement]);
 
   const handleConfirmAddExercise = useCallback(() => {
     if (!sessionId) {
@@ -661,14 +752,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
     const parsedSets = Math.max(1, Math.min(10, newExerciseSets || 1));
-    const parsedReps = Math.max(1, Math.min(50, newExerciseReps || 10));
+    const parsedReps = Math.max(1, Math.min(newExerciseMetricType === 'time' ? 600 : 50, newExerciseReps || 10));
     const parsedWeight = Math.max(0, Math.round((newExerciseWeight || 0) * 10) / 10);
 
     // 이름이 일치하는 기존 운동(현재 프로그램) 또는 프리셋을 찾아서 아이콘/기록 기준을 복원한다.
     const templateFromProgram =
       selectedProgram?.days.flatMap((day) => day.exercises).find((ex) => ex.name === trimmedName) ?? null;
     const presetMatch = presets.find((preset) => preset.name === trimmedName) ?? null;
-    const metricType = templateFromProgram?.metricType ?? 'weight';
+    const metricType: ExerciseMetricType = newExerciseMetricType;
+    const shouldUseWeight = metricType === 'weight';
     const imageKey = templateFromProgram?.imageKey ?? (presetMatch ? resolveImageKeyFromPreset(presetMatch.id) : 'custom');
 
     updateSession(sessionId, (session: WorkoutSessionLog) => {
@@ -676,9 +768,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         id: createId('set'),
         setNumber: index + 1,
         targetReps: parsedReps,
-        targetWeightKg: parsedWeight,
+        targetWeightKg: shouldUseWeight ? parsedWeight : 0,
         actualReps: parsedReps,
-        actualWeightKg: parsedWeight,
+        actualWeightKg: shouldUseWeight ? parsedWeight : 0,
         status: 'pending',
         note: null,
       }));
@@ -702,6 +794,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     setAddExerciseVisible(false);
   }, [
     newExerciseName,
+    newExerciseMetricType,
     newExerciseReps,
     newExerciseSets,
     newExerciseWeight,
@@ -709,6 +802,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     resetAddExerciseForm,
     selectedProgram?.days,
     sessionId,
+    sessions,
     updateSession,
   ]);
 
@@ -953,12 +1047,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         latestInProgressSession &&
         (latestInProgressSession.dayId !== selectedDay.id || latestInProgressSession.date !== selectedDate)
       ) {
+        const inProgressDay = selectedProgram.days.find((day) => day.id === latestInProgressSession.dayId);
+        const inProgressDayLabel = inProgressDay?.title ?? '이전 분할';
+        const inProgressDateLabel = formatDisplayDate(latestInProgressSession.date);
         Alert.alert(
-          '이전 세션이 진행 중이에요',
-          '완료되지 않은 분할을 마무리하거나 새 날짜로 다시 시작할 수 있어요.',
+          '이전 운동이 아직 끝나지 않았어요',
+          `${inProgressDateLabel} · ${inProgressDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`,
           [
             {
-              text: '같은 분할 계속',
+              text: '이전 운동 이어서 하기',
               onPress: () => {
                 const continuedDay =
                   selectedProgram?.days.find((day) => day.id === latestInProgressSession.dayId) ?? null;
@@ -971,7 +1068,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               },
             },
             {
-              text: '기록 완료 후 새로 시작',
+              text: '이전 운동 완료 처리하고 오늘 운동 시작',
               onPress: () => {
                 completeSession(latestInProgressSession.id);
                 executeStart(undefined, selectedDate, true);
@@ -1175,6 +1272,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [activeSession, nextPendingTarget]);
 
   const pipScrollTargetRef = useRef<NextTarget>(null);
+  const pipNextSetThrottleRef = useRef(0);
   const pipAlarmThrottleRef = useRef(0);
 
   const pipRemainingSeconds = useMemo(() => {
@@ -1238,6 +1336,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
     const subscription = PipAndroid.addListener('onPipAction', (event: { action?: string } | undefined) => {
       if (event?.action === 'next-set') {
+        // PiP 리모컨 버튼 연속 탭으로 인한 중복 완료를 방지한다.
+        const now = Date.now();
+        if (now - pipNextSetThrottleRef.current < 1000) {
+          return;
+        }
+        pipNextSetThrottleRef.current = now;
         if (nextPendingTarget) {
           pipScrollTargetRef.current = nextPendingTarget;
         }
@@ -1291,17 +1395,21 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               if (set.id !== editingSet.setId) {
                 return set;
               }
+              const isCompletedSet = set.status === 'completed';
               if (field === 'actualWeightKg') {
-                // 무게를 조정하면 목표/실제 무게를 함께 반영해 원판 계산/표시가 즉시 갱신되도록 한다.
-                return { ...set, actualWeightKg: value, targetWeightKg: value };
+                return isCompletedSet
+                  ? { ...set, actualWeightKg: value }
+                  : { ...set, actualWeightKg: value, targetWeightKg: value };
               }
-              return { ...set, actualReps: value };
+              return isCompletedSet
+                ? { ...set, actualReps: value }
+                : { ...set, actualReps: value, targetReps: value };
             }),
           };
         }),
       }));
     },
-    [editingSet, sessionId, updateSession]
+    [editingSet, sessionId, sessions, updateSession]
   );
 
   const handleApplyProgression = useCallback(
@@ -1457,22 +1565,38 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [sessionId, updateSession]
   );
 
+  useEffect(() => {
+    isCompletingSessionRef.current = isCompletingSession;
+  }, [isCompletingSession]);
+
   const performCompletion = useCallback(async (timestamp?: number) => {
     if (!sessionId) return;
-    skipRestTimer();
-    dismissRestMessage();
-    // 로딩 중이라도 isActivePremium이 false라면 광고 노출 (기본값으로 비프리미엄 처리)
-    if (!isActivePremium) {
-      const result = await showInterstitial({ timeoutMs: 15000 });
-      if (!result.shown) {
-        console.warn('[Ads] Workout completion interstitial skipped', result);
-      }
+    if (isCompletingSessionRef.current) {
+      return;
     }
-    completeSession(sessionId, timestamp);
-  }, [completeSession, dismissRestMessage, isActivePremium, sessionId, showInterstitial, skipRestTimer]);
+    isCompletingSessionRef.current = true;
+    setIsCompletingSession(true);
+    try {
+      skipRestTimer();
+      dismissRestMessage();
+      if (!isActivePremium) {
+        const result = await showRewarded({ timeoutMs: 15000, settleTimeoutMs: 18000 });
+        if (!(result.shown && result.earned)) {
+          console.warn('[Ads] Workout completion rewarded not earned', result);
+          Alert.alert('광고 시청 필요', '광고를 끝까지 시청해야 운동 완료 처리됩니다.');
+          return;
+        }
+      }
+      completeSession(sessionId, timestamp);
+    } finally {
+      isCompletingSessionRef.current = false;
+      setIsCompletingSession(false);
+    }
+  }, [completeSession, dismissRestMessage, isActivePremium, sessionId, showRewarded, skipRestTimer]);
 
   const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean }) => {
     if (!sessionId) return;
+    if (isCompletingSessionRef.current) return;
     if (options?.skipTimePrompt) {
       performCompletion();
       return;
@@ -1525,6 +1649,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       completionPromptShownRef.current = false;
       return;
     }
+    if (isCompletingSession) {
+      return;
+    }
     if (!hasPendingSets && !completionPromptShownRef.current) {
       const now = Date.now();
       // 중복 팝업 방지 (최근 3초 이내에 팝업이 뜬 적이 없어야 함)
@@ -1538,7 +1665,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (hasPendingSets) {
       completionPromptShownRef.current = false;
     }
-  }, [activeSession, hasPendingSets, handleComplete]);
+  }, [activeSession, hasPendingSets, handleComplete, isCompletingSession]);
 
   const handleUndoCompletion = useCallback(() => {
     if (!sessionId || !activeSession || activeSession.status !== 'completed') {
@@ -1604,6 +1731,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         ...session,
         perceivedIntensity: value,
       }));
+      if (isCompletingSessionRef.current) {
+        return;
+      }
       // 세션이 진행 중인 경우 강도 선택 시 완료 여부 확인 (중복 방지 로직 포함)
       // activeSession.endedAt 체크 추가로 이미 완료된 세션에서 중복 팝업 방지
       if (activeSession.status === 'in-progress' && !activeSession.endedAt) {
@@ -1648,16 +1778,19 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
     pendingPromptShownRef.current = pendingPastSession.id;
-    Alert.alert('이전 세션이 완료되지 않았어요', '해당 분할을 마무리하거나 다음 분할로 넘어갈 수 있어요.', [
+    const pendingDay = selectedProgram.days.find((day) => day.id === pendingPastSession.dayId);
+    const pendingDayLabel = pendingDay?.title ?? '이전 분할';
+    const pendingDateLabel = formatDisplayDate(pendingPastSession.date);
+    Alert.alert('이전 운동이 아직 끝나지 않았어요', `${pendingDateLabel} · ${pendingDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`, [
       {
-        text: '같은 분할 계속',
+        text: '이전 운동 이어서 하기',
         onPress: () => {
           setSelectedDayId(pendingPastSession.dayId);
           setSelectedDate(pendingPastSession.date);
         },
       },
       {
-        text: '기록 완료 후 다음 분할',
+        text: '이전 운동 완료 처리하고 다음 분할로 이동',
         onPress: () => {
           completeSession(pendingPastSession.id);
           const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
@@ -1917,6 +2050,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   selected={selectedIntensity}
                   onSelect={handleSelectIntensity}
                   helper={intensityHelperText}
+                  disabled={isCompletingSession || activeSession.status !== 'in-progress'}
                 />
               ) : null}
               <View style={styles.section}>
@@ -2037,10 +2171,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       <AddExerciseModal
         visible={addExerciseVisible}
         name={newExerciseName}
+        metricType={newExerciseMetricType}
         sets={newExerciseSets}
         reps={newExerciseReps}
         weight={newExerciseWeight}
-        onChangeName={setNewExerciseName}
+        onChangeName={handleChangeNewExerciseName}
+        onSelectMetricType={handleSelectNewExerciseMetricType}
         onSelectSets={setNewExerciseSets}
         onSelectReps={setNewExerciseReps}
         onSelectWeight={setNewExerciseWeight}
@@ -2117,10 +2253,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 type AddExerciseModalProps = {
   visible: boolean;
   name: string;
+  metricType: AddExerciseMetricMode;
   sets: number;
   reps: number;
   weight: number;
   onChangeName: (value: string) => void;
+  onSelectMetricType: (value: AddExerciseMetricMode) => void;
   onSelectSets: (value: number) => void;
   onSelectReps: (value: number) => void;
   onSelectWeight: (value: number) => void;
@@ -2132,10 +2270,12 @@ type AddExerciseModalProps = {
 const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   visible,
   name,
+  metricType,
   sets,
   reps,
   weight,
   onChangeName,
+  onSelectMetricType,
   onSelectSets,
   onSelectReps,
   onSelectWeight,
@@ -2143,122 +2283,246 @@ const AddExerciseModal: React.FC<AddExerciseModalProps> = ({
   onSubmit,
   recommendedExercises,
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
   if (!visible) {
     return null;
   }
+  const maxModalHeight = Math.max(420, Math.min(windowHeight - 48, 760));
   const canSubmit = name.trim().length > 0;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.addExerciseOverlay}>
         <Pressable style={styles.addExerciseBackdrop} onPress={onClose} />
-        <View style={styles.addExerciseCard}>
-          <Text style={styles.addExerciseTitle}>자유 운동 추가</Text>
-          <Text style={styles.addExerciseSubtitle}>필요한 세트 구성을 입력해 오늘 기록에 추가하세요.</Text>
-
-          <View style={styles.addExerciseField}>
-            <Text style={styles.addExerciseLabel}>운동 이름</Text>
-            <TextInput
-              style={styles.addExerciseInput}
-              placeholder="예: 플랭크"
-              placeholderTextColor="#6B7280"
-              value={name}
-              onChangeText={onChangeName}
-              autoFocus
-            />
-          </View>
-
-          <View style={styles.addExerciseField}>
-            <Text style={styles.addExerciseLabel}>세트 수</Text>
-            <View style={styles.addExerciseChipRow}>
-              {CHIP_OPTIONS.sets.map((option) => (
-                <Pressable
-                  key={option}
-                  style={[
-                    styles.addExerciseChip,
-                    sets === option && styles.addExerciseChipActive,
-                  ]}
-                  onPress={() => onSelectSets(option)}
-                >
-                  <Text
-                    style={[
-                      styles.addExerciseChipText,
-                      sets === option && styles.addExerciseChipTextActive,
-                    ]}
-                  >
-                    {option}세트
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <View style={styles.addExerciseField}>
-            <Text style={styles.addExerciseLabel}>반복 횟수</Text>
-            <View style={styles.addExerciseChipRow}>
-              {CHIP_OPTIONS.reps.map((option) => (
-                <Pressable
-                  key={option}
-                  style={[
-                    styles.addExerciseChip,
-                    reps === option && styles.addExerciseChipActive,
-                  ]}
-                  onPress={() => onSelectReps(option)}
-                >
-                  <Text
-                    style={[
-                      styles.addExerciseChipText,
-                      reps === option && styles.addExerciseChipTextActive,
-                    ]}
-                  >
-                    {option}회
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <View style={styles.addExerciseField}>
-            <Text style={styles.addExerciseLabel}>중량</Text>
-            <View style={styles.addExerciseChipRow}>
-              {CHIP_OPTIONS.weight.map((option) => (
-                <Pressable
-                  key={option}
-                  style={[
-                    styles.addExerciseChip,
-                    Math.abs(weight - option) < 0.01 && styles.addExerciseChipActive,
-                  ]}
-                  onPress={() => onSelectWeight(option)}
-                >
-                  <Text
-                    style={[
-                      styles.addExerciseChipText,
-                      Math.abs(weight - option) < 0.01 && styles.addExerciseChipTextActive,
-                    ]}
-                  >
-                    {option}kg
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <View style={styles.addExerciseActions}>
-            <Pressable style={styles.addExerciseCancel} onPress={onClose}>
-              <Text style={styles.addExerciseCancelText}>취소</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.addExerciseSubmit, !canSubmit && styles.addExerciseSubmitDisabled]}
-              onPress={onSubmit}
-              disabled={!canSubmit}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.addExerciseKeyboardAvoid}
+        >
+          <View style={[styles.addExerciseCard, { maxHeight: maxModalHeight }]}>
+            <ScrollView
+              style={styles.addExerciseScroll}
+              contentContainerStyle={styles.addExerciseScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              <Text
-                style={[
-                  styles.addExerciseSubmitText,
-                  !canSubmit && styles.addExerciseSubmitTextDisabled,
-                ]}
-              >
-                추가
-              </Text>
-            </Pressable>
+              <Text style={styles.addExerciseTitle}>자유 운동 추가</Text>
+              <Text style={styles.addExerciseSubtitle}>필요한 세트 구성을 입력해 오늘 기록에 추가하세요.</Text>
+
+              <View style={styles.addExerciseField}>
+                <Text style={styles.addExerciseLabel}>운동 이름</Text>
+                <TextInput
+                  style={styles.addExerciseInput}
+                  placeholder="예: 플랭크"
+                  placeholderTextColor="#6B7280"
+                  value={name}
+                  onChangeText={onChangeName}
+                  autoFocus
+                />
+                {recommendedExercises.length > 0 ? (
+                  <View style={styles.addExerciseChipRow}>
+                    {recommendedExercises.slice(0, 8).map((exerciseName) => (
+                      <Pressable
+                        key={exerciseName}
+                        style={[
+                          styles.addExerciseChip,
+                          name === exerciseName && styles.addExerciseChipActive,
+                        ]}
+                        onPress={() => onChangeName(exerciseName)}
+                      >
+                        <Text
+                          style={[
+                            styles.addExerciseChipText,
+                            name === exerciseName && styles.addExerciseChipTextActive,
+                          ]}
+                        >
+                          {exerciseName}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.addExerciseField}>
+                <Text style={styles.addExerciseLabel}>운동 타입</Text>
+                <View style={styles.addExerciseChipRow}>
+                  <Pressable
+                    style={[
+                      styles.addExerciseChip,
+                      metricType === 'weight' && styles.addExerciseChipActive,
+                    ]}
+                    onPress={() => onSelectMetricType('weight')}
+                  >
+                    <Text
+                      style={[
+                        styles.addExerciseChipText,
+                        metricType === 'weight' && styles.addExerciseChipTextActive,
+                      ]}
+                    >
+                      무게형
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.addExerciseChip,
+                      metricType === 'reps' && styles.addExerciseChipActive,
+                    ]}
+                    onPress={() => onSelectMetricType('reps')}
+                  >
+                    <Text
+                      style={[
+                        styles.addExerciseChipText,
+                        metricType === 'reps' && styles.addExerciseChipTextActive,
+                      ]}
+                    >
+                      반복형
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.addExerciseChip,
+                      metricType === 'time' && styles.addExerciseChipActive,
+                    ]}
+                    onPress={() => onSelectMetricType('time')}
+                  >
+                    <Text
+                      style={[
+                        styles.addExerciseChipText,
+                        metricType === 'time' && styles.addExerciseChipTextActive,
+                      ]}
+                    >
+                      시간형
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.addExerciseField}>
+                <Text style={styles.addExerciseLabel}>세트 수</Text>
+                <NumericStepper
+                  value={sets}
+                  min={1}
+                  max={12}
+                  step={1}
+                  onChange={onSelectSets}
+                  orientation="horizontal"
+                  size="compact"
+                />
+                <View style={[styles.addExerciseChipRow, styles.addExerciseSetChipRow]}>
+                  {CHIP_OPTIONS.sets.map((option) => (
+                    <Pressable
+                      key={option}
+                      style={[
+                        styles.addExerciseChip,
+                        styles.addExerciseSetChip,
+                        sets === option && styles.addExerciseChipActive,
+                      ]}
+                      onPress={() => onSelectSets(option)}
+                    >
+                      <Text
+                        style={[
+                          styles.addExerciseChipText,
+                          styles.addExerciseSetChipText,
+                          sets === option && styles.addExerciseChipTextActive,
+                        ]}
+                      >
+                        {option}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              <View style={styles.addExerciseField}>
+                <Text style={styles.addExerciseLabel}>{metricType === 'time' ? '시간(초)' : '반복 횟수'}</Text>
+                <NumericStepper
+                  value={reps}
+                  min={1}
+                  max={metricType === 'time' ? 600 : 50}
+                  step={1}
+                  onChange={onSelectReps}
+                  orientation="horizontal"
+                  size="compact"
+                />
+                <View style={styles.addExerciseChipRow}>
+                  {(metricType === 'time' ? CHIP_OPTIONS.time : CHIP_OPTIONS.reps).map((option) => (
+                    <Pressable
+                      key={option}
+                      style={[
+                        styles.addExerciseChip,
+                        reps === option && styles.addExerciseChipActive,
+                      ]}
+                      onPress={() => onSelectReps(option)}
+                    >
+                      <Text
+                        style={[
+                          styles.addExerciseChipText,
+                          reps === option && styles.addExerciseChipTextActive,
+                        ]}
+                      >
+                        {metricType === 'time' ? `${option}초` : `${option}회`}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+              {metricType === 'weight' ? (
+                <View style={styles.addExerciseField}>
+                  <Text style={styles.addExerciseLabel}>중량</Text>
+                  <NumericStepper
+                    value={weight}
+                    min={0}
+                    max={300}
+                    step={2.5}
+                    onChange={onSelectWeight}
+                    orientation="horizontal"
+                    size="compact"
+                  />
+                  <View style={styles.addExerciseChipRow}>
+                    {CHIP_OPTIONS.weight.map((option) => (
+                      <Pressable
+                        key={option}
+                        style={[
+                          styles.addExerciseChip,
+                          Math.abs(weight - option) < 0.01 && styles.addExerciseChipActive,
+                        ]}
+                        onPress={() => onSelectWeight(option)}
+                      >
+                        <Text
+                          style={[
+                            styles.addExerciseChipText,
+                            Math.abs(weight - option) < 0.01 && styles.addExerciseChipTextActive,
+                          ]}
+                        >
+                          {option}kg
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+            <View style={styles.addExerciseFooter}>
+              <View style={styles.addExerciseActions}>
+                <Pressable style={styles.addExerciseCancel} onPress={onClose}>
+                  <Text style={styles.addExerciseCancelText}>취소</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.addExerciseSubmit, !canSubmit && styles.addExerciseSubmitDisabled]}
+                  onPress={onSubmit}
+                  disabled={!canSubmit}
+                >
+                  <Text
+                    style={[
+                      styles.addExerciseSubmitText,
+                      !canSubmit && styles.addExerciseSubmitTextDisabled,
+                    ]}
+                  >
+                    추가
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
