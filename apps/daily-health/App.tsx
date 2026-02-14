@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Pressable, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -33,6 +34,7 @@ import { ProgramSharingProvider } from './src/application/contexts/ProgramSharin
 import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
 import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
 import { PremiumProvider } from './src/application/contexts/PremiumContext';
+import { communityTabButtonRef } from './src/presentation/navigation/tabButtonRefs';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -158,6 +160,13 @@ const MainTabNavigator: React.FC = () => (
       options={{
         title: '커뮤니티',
         tabBarIcon: ({ color }) => <TabIcon name="users" color={color} />,
+        tabBarButton: (props) => (
+          <Pressable
+            {...props}
+            ref={communityTabButtonRef as React.Ref<View>}
+            collapsable={false}
+          />
+        ),
       }}
     />
   </Tab.Navigator>

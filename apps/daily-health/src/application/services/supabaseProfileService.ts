@@ -165,7 +165,7 @@ export const SupabaseProfileService = {
 
   async updateEmail(userId: string, email: string): Promise<void> {
     const tryUpdate = async (column: 'user_id' | 'id'): Promise<void> => {
-      const { error } = await supabase
+      const { error } = await (supabase as any)
         .from('profiles')
         .update({ email, updated_at: Date.now() })
         .eq(column, userId);

@@ -1,4 +1,4 @@
-import type { ExerciseMetricType } from './program';
+import type { ExerciseMetricType, ExerciseReference } from './program';
 
 export type WorkoutSetLogStatus = 'pending' | 'completed' | 'failed' | 'skipped';
 
@@ -20,6 +20,8 @@ export type WorkoutExerciseLog = {
   programExerciseId: string;
   name: string;
   notes?: string | null;
+  offlineNotes?: string | null;
+  referenceResources?: ExerciseReference[];
   restSeconds: number;
   weightIncrementKg?: number | null;
   repsIncrement?: number | null;

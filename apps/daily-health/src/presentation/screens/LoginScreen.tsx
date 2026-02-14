@@ -34,6 +34,12 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   user_info_failed: 'Google 사용자 정보를 불러오지 못했습니다.',
 };
 
+const debugLog = (...args: unknown[]) => {
+  if (__DEV__) {
+    console.log(...args);
+  }
+};
+
 const GoogleGIcon = ({ size = 18 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 533.5 544.3">
     <Path
@@ -182,8 +188,7 @@ export const LoginScreen: React.FC = () => {
       const googleUid = result.user.id;
       let supabaseUid: string | null = null;
       const idToken = result.tokens.idToken ?? null;
-      console.log('[LoginScreen] Google sign-in success', {
-        googleUid,
+      debugLog('[LoginScreen] Google sign-in success', {
         hasIdToken: Boolean(idToken),
         hasAccessToken: Boolean(result.tokens.accessToken),
       });
@@ -237,7 +242,7 @@ export const LoginScreen: React.FC = () => {
             const { data: sessionData } = await supabase.auth.getSession();
             const sessionUid = sessionData.session?.user?.id ?? null;
             if (!sessionUid || (supabaseUid && sessionUid !== supabaseUid)) {
-              console.warn('[LoginScreen] Supabase session mismatch', { supabaseUid, sessionUid });
+              console.warn('[LoginScreen] Supabase session mismatch');
               await supabase.auth.signOut().catch(() => { });
               Alert.alert('로그인 오류', '세션 확인에 실패했습니다. 다시 로그인해주세요.');
               setUiLocked(false);
@@ -247,7 +252,7 @@ export const LoginScreen: React.FC = () => {
             if (supabaseUid) {
               try {
                 await RevenueCatService.getInstance().initialize(REVENUECAT_API_KEY, supabaseUid);
-                console.log('[LoginScreen] RevenueCat initialized with user', supabaseUid);
+                debugLog('[LoginScreen] RevenueCat initialized');
               } catch (rcError) {
                 console.warn('[LoginScreen] RevenueCat initialize failed', rcError);
               }
@@ -264,7 +269,7 @@ export const LoginScreen: React.FC = () => {
                   (premiumUntilMillis == null || premiumUntilMillis > Date.now());
 
                 if (!snapshot.exists && supabaseUid) {
-                  console.log('[LoginScreen] Profile not found, creating initial profile');
+                  debugLog('[LoginScreen] Profile not found, creating initial profile');
                   await SupabaseProfileService.ensureProfile(resolvedNickname ?? result.user.name ?? '사용자');
                 }
 
@@ -324,14 +329,14 @@ export const LoginScreen: React.FC = () => {
           console.warn('[LoginScreen] Firebase sign-in skipped: missing idToken');
         } else {
           const accessToken = result.tokens.accessToken ?? undefined;
-          console.log('[LoginScreen] Firebase credential attempt', {
+          debugLog('[LoginScreen] Firebase credential attempt', {
             hasIdToken: Boolean(idToken),
             hasAccessToken: Boolean(accessToken),
           });
           const credential = firebase.GoogleAuthProvider.credential(idToken, accessToken);
           const fbResult = await firebase.firebaseSignInWithCredential(credential);
-          console.log('[LoginScreen] Firebase sign-in success', {
-            uid: fbResult.user?.uid,
+          debugLog('[LoginScreen] Firebase sign-in success', {
+            hasUid: Boolean(fbResult.user?.uid),
             providerData: fbResult.user?.providerData?.map((p) => p?.providerId),
           });
         }

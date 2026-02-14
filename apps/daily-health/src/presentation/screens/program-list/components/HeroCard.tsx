@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 interface HeroCardProps {
   userName?: string | null;
@@ -11,6 +11,8 @@ interface HeroCardProps {
   onStart: () => void;
   onSubscribe?: (() => void) | null;
   showSubscribe?: boolean;
+  actionRef?: React.RefObject<View | null>;
+  statsRef?: React.RefObject<View | null>;
 }
 
 export const HeroCard: React.FC<HeroCardProps> = ({
@@ -23,38 +25,68 @@ export const HeroCard: React.FC<HeroCardProps> = ({
   onStart,
   onSubscribe,
   showSubscribe,
-}) => (
-  <View style={styles.heroCard}>
-    <View style={styles.heroTextGroup}>
-      <Text style={styles.heroEyebrow}>DAILY HEALTH</Text>
-      <Text style={styles.greeting}>{userName ? `${userName}님의 루틴을` : '오늘 루틴을'} 한눈에</Text>
-      <Text style={styles.subGreeting}>프로그램을 만들어 분할·일자별 운동을 구성해보세요.</Text>
-      <View style={styles.heroActions}>
-        <Pressable style={styles.primaryCta} onPress={onStart}>
-          <Text style={styles.primaryCtaText}>운동 시작</Text>
-        </Pressable>
-        {showSubscribe && onSubscribe ? (
-          <Pressable style={styles.subscribeCta} onPress={onSubscribe}>
-            <Text style={styles.subscribeCtaText}>✨ 프리미엄 구독</Text>
+  actionRef,
+  statsRef,
+}) => {
+  const { width } = useWindowDimensions();
+  const isCompact = width <= 390;
+  const isTiny = width <= 350;
+
+  const trimmedName = useMemo(() => {
+    const safeName = userName?.trim();
+    if (!safeName) return null;
+    return safeName.length > 10 ? `${safeName.slice(0, 10)}…` : safeName;
+  }, [userName]);
+
+  return (
+    <View style={[styles.heroCard, isCompact && styles.heroCardCompact, isTiny && styles.heroCardTiny]}>
+      <View style={styles.heroTextGroup}>
+        <Text style={styles.heroEyebrow}>DAILY HEALTH</Text>
+        <Text
+          style={[styles.greeting, isCompact && styles.greetingCompact, isTiny && styles.greetingTiny]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {trimmedName ? `${trimmedName}님의 루틴을` : '오늘 루틴을'} 한눈에
+        </Text>
+        <Text style={[styles.subGreeting, isCompact && styles.subGreetingCompact]}>
+          프로그램을 만들어 분할·일자별 운동을 구성해보세요.
+        </Text>
+        <View style={styles.heroActions} ref={actionRef as React.Ref<View>} collapsable={false}>
+          <Pressable style={[styles.primaryCta, isCompact && styles.primaryCtaCompact]} onPress={onStart}>
+            <Text style={[styles.primaryCtaText, isCompact && styles.primaryCtaTextCompact]}>운동 시작</Text>
           </Pressable>
-        ) : null}
+          {showSubscribe && onSubscribe ? (
+            <Pressable style={[styles.subscribeCta, isCompact && styles.subscribeCtaCompact]} onPress={onSubscribe}>
+              <Text style={[styles.subscribeCtaText, isCompact && styles.subscribeCtaTextCompact]}>✨ 프리미엄 구독</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      <View style={[styles.heroStats, isCompact && styles.heroStatsCompact]} ref={statsRef as React.Ref<View>} collapsable={false}>
+        <Text style={styles.recentEyebrow}>RECENT WORKOUT</Text>
+        <Text style={[styles.recentProgram, isCompact && styles.recentProgramCompact]} numberOfLines={1} ellipsizeMode="tail">
+          {recentWorkoutName}
+        </Text>
+        <Text style={styles.recentDayText} numberOfLines={1} ellipsizeMode="tail">
+          {recentDayDescriptor}
+        </Text>
+        <View style={styles.recentMetaCard}>
+          <Text style={styles.recentMetaLabel}>마지막 운동</Text>
+          <Text style={styles.recentMetaValue} numberOfLines={1} ellipsizeMode="tail">
+            {recentDateLabel}
+          </Text>
+        </View>
+        <View style={styles.recentMetaCard}>
+          <Text style={styles.recentMetaLabel}>{nextMetaLabel ?? '오늘 예정'}</Text>
+          <Text style={styles.recentMetaValue} numberOfLines={1} ellipsizeMode="tail">
+            {nextDayDescriptor}
+          </Text>
+        </View>
       </View>
     </View>
-    <View style={styles.heroStats}>
-      <Text style={styles.recentEyebrow}>RECENT WORKOUT</Text>
-      <Text style={styles.recentProgram}>{recentWorkoutName}</Text>
-      <Text style={styles.recentDayText}>{recentDayDescriptor}</Text>
-      <View style={styles.recentMetaCard}>
-        <Text style={styles.recentMetaLabel}>마지막 운동</Text>
-        <Text style={styles.recentMetaValue}>{recentDateLabel}</Text>
-      </View>
-      <View style={styles.recentMetaCard}>
-        <Text style={styles.recentMetaLabel}>{nextMetaLabel ?? '오늘 예정'}</Text>
-        <Text style={styles.recentMetaValue}>{nextDayDescriptor}</Text>
-      </View>
-    </View>
-  </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   heroCard: {
@@ -68,6 +100,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: 12,
+  },
+  heroCardCompact: {
+    borderRadius: 20,
+    padding: 16,
+    flexDirection: 'column',
+    gap: 10,
+  },
+  heroCardTiny: {
+    padding: 14,
   },
   heroTextGroup: {
     flex: 1,
@@ -84,10 +125,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  greetingCompact: {
+    fontSize: 22,
+  },
+  greetingTiny: {
+    fontSize: 20,
+  },
   subGreeting: {
     marginTop: 6,
     color: '#8F9BB3',
     fontSize: 14,
+  },
+  subGreetingCompact: {
+    fontSize: 13,
   },
   heroActions: {
     marginTop: 16,
@@ -100,10 +150,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
+  primaryCtaCompact: {
+    paddingVertical: 10,
+  },
   primaryCtaText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
+  },
+  primaryCtaTextCompact: {
+    fontSize: 14,
   },
   subscribeCta: {
     alignSelf: 'stretch',
@@ -120,10 +176,17 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  subscribeCtaCompact: {
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+  },
   subscribeCtaText: {
     color: '#000000',
     fontSize: 14,
     fontWeight: '800',
+  },
+  subscribeCtaTextCompact: {
+    fontSize: 13,
   },
   heroStats: {
     width: 190,
@@ -135,6 +198,11 @@ const styles = StyleSheet.create({
     gap: 10,
     justifyContent: 'center',
     position: 'relative',
+  },
+  heroStatsCompact: {
+    width: '100%',
+    padding: 14,
+    gap: 8,
   },
   settingsButton: {
     paddingHorizontal: 10,
@@ -159,6 +227,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '700',
+  },
+  recentProgramCompact: {
+    fontSize: 16,
   },
   recentDayText: {
     color: '#CBD5F5',

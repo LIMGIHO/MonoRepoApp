@@ -748,6 +748,15 @@ export const SyncService = {
      * 특정 테이블을 양방향 동기화합니다.
      */
     async syncTable(table: TableName, userId: string, options?: { targetIds?: string[] }): Promise<void> {
+        if (table === 'workout_logs') {
+            // workout_logs는 클라우드 JSON을 우선 반영한 뒤 로컬 변경을 푸시합니다.
+            await this.pullRemoteChanges(table, userId);
+            await this.pushLocalChanges(table, userId, options?.targetIds);
+            // 푸시로 생긴 서버 상태를 다시 수렴시켜 로컬/원격을 일치시킵니다.
+            await this.pullRemoteChanges(table, userId);
+            return;
+        }
+
         // 1. Push: 로컬 변경사항을 서버로 업로드
         await this.pushLocalChanges(table, userId, options?.targetIds);
 
@@ -804,6 +813,10 @@ export const SyncService = {
                 if (table === 'programs') {
                     payload.id = row.id;
                 } else if (table === 'workout_logs') {
+                    payload.data = {
+                        ...(payload.data && typeof payload.data === 'object' ? payload.data : {}),
+                        date: row.logDate,
+                    };
                     payload.id = row.id;
                     payload.program_id = row.programId;
                     payload.day_id = row.dayId;
@@ -927,6 +940,10 @@ export const SyncService = {
                     log_date: row.logDate,
                     status: row.status,
                 };
+                payload.data = {
+                    ...(payload.data && typeof payload.data === 'object' ? payload.data : {}),
+                    date: row.logDate,
+                };
                 const { error } = await supabase.from('workout_logs').upsert(payload);
                 if (error) throw error;
                 await AppStorage.markAsSynced('workout_logs', [row.id], userId);
@@ -977,13 +994,15 @@ export const SyncService = {
         let query = supabase
             .from(remoteTableName)
             .select('*')
-            .eq('user_id', userId)
-            .gt('updated_at', lastSyncTime); // updated_at은 bigint(milliseconds) 가정
+            .eq('user_id', userId);
 
         if (table === 'workout_logs') {
+            // workout_logs는 클라우드 JSON이 진실 소스가 되도록 최근 동기화 윈도우를 매번 가져옵니다.
             query = query.gte('log_date', getSyncCutoffDateString()).is('deleted_at', null);
         } else if (table === 'programs') {
-            query = query.is('deleted_at', null);
+            query = query.gt('updated_at', lastSyncTime).is('deleted_at', null);
+        } else {
+            query = query.gt('updated_at', lastSyncTime);
         }
 
         const { data, error } = await query;

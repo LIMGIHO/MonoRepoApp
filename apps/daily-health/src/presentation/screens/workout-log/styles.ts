@@ -1001,7 +1001,8 @@ export const styles = StyleSheet.create({
     fontSize: 13,
   },
   addExerciseField: {
-    gap: 6,
+    gap: 4,
+    marginBottom: 12,
   },
   addExerciseSection: {
     gap: 8,
@@ -1104,14 +1105,14 @@ export const styles = StyleSheet.create({
   addExerciseSetChipRow: {
     flexWrap: 'nowrap',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
   },
   addExerciseChip: {
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#1F2937',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     backgroundColor: '#111827',
   },
   addExerciseChipActive: {
@@ -1121,14 +1122,14 @@ export const styles = StyleSheet.create({
   addExerciseChipText: {
     color: '#E5E7EB',
     fontWeight: '600',
-    fontSize: 13,
+    fontSize: 12,
   },
   addExerciseSetChip: {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
   addExerciseSetChipText: {
     fontSize: 11,
@@ -1139,12 +1140,12 @@ export const styles = StyleSheet.create({
   addExerciseActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: 10,
+    gap: 8,
     marginTop: 0,
   },
   addExerciseCancel: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#1F2937',
@@ -1154,8 +1155,8 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   addExerciseSubmit: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 10,
     backgroundColor: '#2563EB',
   },

@@ -5,16 +5,29 @@ interface ProgramListHeaderProps {
   onCloneBackup: () => void;
   onCreate: () => void;
   isGuest: boolean;
+  onReplayTutorial?: () => void;
+  createButtonRef?: React.RefObject<View | null>;
 }
 
-export const ProgramListHeader: React.FC<ProgramListHeaderProps> = ({ onCloneBackup, onCreate, isGuest }) => (
+export const ProgramListHeader: React.FC<ProgramListHeaderProps> = ({ onCloneBackup, onCreate, isGuest, onReplayTutorial, createButtonRef }) => (
   <View style={styles.listHeader}>
     <Text style={styles.listTitle}>내 프로그램</Text>
     <View style={styles.listHeaderActions}>
       {/* <Pressable style={styles.ghostButton} onPress={onCloneBackup}>
         <Text style={styles.ghostButtonText}>백업 불러오기</Text>
       </Pressable> */}
-      <Pressable style={[styles.ghostButton, isGuest && styles.ghostButtonDisabled]} onPress={onCreate} disabled={isGuest}>
+      {onReplayTutorial ? (
+        <Pressable style={styles.ghostButton} onPress={onReplayTutorial}>
+          <Text style={styles.ghostButtonText}>튜토리얼</Text>
+        </Pressable>
+      ) : null}
+      <Pressable
+        style={[styles.ghostButton, isGuest && styles.ghostButtonDisabled]}
+        onPress={onCreate}
+        disabled={isGuest}
+        ref={createButtonRef as React.Ref<View>}
+        collapsable={false}
+      >
         <Text style={styles.ghostButtonText}>＋ 새 프로그램</Text>
       </Pressable>
     </View>

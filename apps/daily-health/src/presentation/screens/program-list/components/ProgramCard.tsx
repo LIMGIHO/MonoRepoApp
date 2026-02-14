@@ -11,9 +11,10 @@ interface ProgramCardProps {
   onDuplicate: () => void;
   onDelete?: () => void;
   onLog: () => void;
+  cardRef?: React.RefObject<View | null>;
 }
 
-export const ProgramCard: React.FC<ProgramCardProps> = ({ program, onPress, onDuplicate, onDelete, onLog }) => {
+export const ProgramCard: React.FC<ProgramCardProps> = ({ program, onPress, onDuplicate, onDelete, onLog, cardRef }) => {
   const updatedText = useMemo(() => new Date(program.updatedAt).toLocaleDateString(), [program.updatedAt]);
   const actions = useMemo(
     () =>
@@ -26,7 +27,7 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program, onPress, onDu
   );
 
   return (
-    <Pressable style={styles.programCard} onPress={onPress}>
+    <Pressable style={styles.programCard} onPress={onPress} ref={cardRef as React.Ref<View>} collapsable={false}>
       <View style={styles.programCardHeader}>
         <View style={styles.programTitle}>
           <Text style={styles.programName}>{program.name}</Text>

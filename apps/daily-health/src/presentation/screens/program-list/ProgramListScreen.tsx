@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -25,6 +26,8 @@ import { supabase } from '../../../infrastructure/supabase/supabase';
 import { SyncService } from '../../../infrastructure/sync/SyncService';
 import { usePremiumContext } from '../../../application/contexts/PremiumContext';
 import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
+import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
+import { communityTabButtonRef } from '../../navigation/tabButtonRefs';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -38,6 +41,8 @@ const getTodayKey = () => {
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+const HOME_COACH_KEY = 'daily-health/home-coach-seen';
 
 const resolveDefaultProgramTemplate = (): WorkoutProgram => {
   const moduleValue = defaultProgramTemplate as WorkoutProgram & { default?: WorkoutProgram };
@@ -66,10 +71,20 @@ export const ProgramListScreen: React.FC = () => {
   const { isActivePremium, loadingPremium } = usePremiumContext();
   const { showIfEligible: showRewarded } = useNonPremiumRewarded();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactWidth = width <= 390;
   const [isDuplicating, setIsDuplicating] = useState(false);
   const [logPickerVisible, setLogPickerVisible] = useState(false);
   const isGuest = __DEV__ ? false : user?.provider === 'guest';
   const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
+  const [homeCoachVisible, setHomeCoachVisible] = useState(false);
+  const [homeCoachIndex, setHomeCoachIndex] = useState(0);
+
+  const headerActionsRef = useRef<View | null>(null);
+  const heroActionsRef = useRef<View | null>(null);
+  const heroStatsRef = useRef<View | null>(null);
+  const createProgramButtonRef = useRef<View | null>(null);
+  const firstProgramCardRef = useRef<View | null>(null);
 
   const [programSyncPrompted, setProgramSyncPrompted] = useState(false);
   const [programSyncModal, setProgramSyncModal] = useState<{
@@ -104,7 +119,7 @@ export const ProgramListScreen: React.FC = () => {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <View style={styles.headerActions}>
+        <View style={styles.headerActions} ref={headerActionsRef} collapsable={false}>
           <Pressable
             style={styles.headerIconButton}
             onPress={() => navigation.navigate('ProfileSettings')}
@@ -417,6 +432,101 @@ export const ProgramListScreen: React.FC = () => {
     return nextDayDescriptor;
   }, [nextDayDescriptor, programs, todayInProgressSession]);
 
+  const showSubscribeCta = !loadingPremium && !isActivePremiumMemo && !isGuest;
+
+  const homeCoachSteps = useMemo<CoachMarkStep[]>(() => {
+    const programTargetRef = sortedPrograms.length > 0 ? firstProgramCardRef : createProgramButtonRef;
+    return [
+      {
+        id: 'profile-logout',
+        title: '프로필 / 로그아웃',
+        description: '오른쪽 상단에서 프로필 설정으로 이동하거나 로그아웃할 수 있어요.',
+        targetRef: headerActionsRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'start-premium',
+        title: '운동 시작 / 프리미엄',
+        description: showSubscribeCta
+          ? '운동 시작으로 오늘 기록 화면으로 이동하고, 프리미엄에서 구독을 관리할 수 있어요.'
+          : '운동 시작으로 오늘 기록 화면으로 바로 이동할 수 있어요.',
+        targetRef: heroActionsRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'recent-workout',
+        title: 'Recent Workout',
+        description: '최근 운동과 다음 예정 분할을 이 카드에서 빠르게 확인할 수 있어요.',
+        targetRef: heroStatsRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'new-program',
+        title: '새 프로그램 만들기',
+        description: '＋ 새 프로그램 버튼에서 나만의 운동 루틴을 만들 수 있어요.',
+        targetRef: createProgramButtonRef as React.RefObject<View>,
+        placement: 'bottom',
+      },
+      {
+        id: 'community-tab',
+        title: '커뮤니티 활용',
+        description: '하단 커뮤니티 탭에서 다른 사람의 운동 프로그램을 내려받아 바로 적용할 수 있어요.',
+        targetRef: communityTabButtonRef as React.RefObject<View>,
+        placement: 'top',
+      },
+      {
+        id: 'program-cards',
+        title: '내 프로그램 관리',
+        description:
+          sortedPrograms.length > 0
+            ? '프로그램 카드를 누르면 세부 구성으로 이동해 내용을 수정할 수 있어요.'
+            : '프로그램을 만들면 이 영역에 카드가 표시되고, 카드 선택 후 수정할 수 있어요.',
+        targetRef: programTargetRef as React.RefObject<View>,
+        placement: 'top',
+      },
+    ];
+  }, [showSubscribeCta, sortedPrograms.length]);
+
+  const markHomeCoachSeen = useCallback(() => {
+    AsyncStorage.setItem(HOME_COACH_KEY, '1').catch(console.error);
+  }, []);
+
+  const handleHomeCoachNext = useCallback(() => {
+    if (homeCoachIndex < homeCoachSteps.length - 1) {
+      setHomeCoachIndex((prev) => prev + 1);
+      return;
+    }
+    setHomeCoachVisible(false);
+    markHomeCoachSeen();
+  }, [homeCoachIndex, homeCoachSteps.length, markHomeCoachSeen]);
+
+  const handleHomeCoachSkip = useCallback(() => {
+    setHomeCoachVisible(false);
+    markHomeCoachSeen();
+  }, [markHomeCoachSeen]);
+
+  const handleReplayHomeCoach = useCallback(() => {
+    AsyncStorage.removeItem(HOME_COACH_KEY).catch(console.error);
+    setHomeCoachIndex(0);
+    setHomeCoachVisible(true);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      if (!active || programSyncModal) return;
+      const seen = await AsyncStorage.getItem(HOME_COACH_KEY);
+      if (seen || !homeCoachSteps.length) return;
+      setHomeCoachIndex(0);
+      setHomeCoachVisible(true);
+    }, 650);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [homeCoachSteps.length, programSyncModal]);
+
   const handleOpenWorkoutLog = useCallback(
     (programId?: string, dayId?: string, options?: { autoStart?: boolean; date?: string }) => {
       setLogPickerVisible(false);
@@ -537,15 +647,29 @@ export const ProgramListScreen: React.FC = () => {
     setProgramSyncModal(null);
   }, []);
 
-  const handleApplyProgramSync = useCallback(async () => {
+  const handleSyncDownload = useCallback(async () => {
     if (!programSyncModal) return;
     const { userId } = programSyncModal;
     setProgramSyncModal(null);
     try {
       await SyncService.applyRemotePrograms(userId);
+      Alert.alert('동기화 완료', '클라우드 데이터를 로컬에 적용했습니다.');
     } catch (error) {
       console.warn('[ProgramList] Failed to apply remote programs', error);
-      Alert.alert('동기화 오류', '클라우드 프로그램을 적용하지 못했습니다. 잠시 후 다시 시도해주세요.');
+      Alert.alert('동기화 오류', '클라우드 데이터를 가져오지 못했습니다.');
+    }
+  }, [programSyncModal]);
+
+  const handleSyncUpload = useCallback(async () => {
+    if (!programSyncModal) return;
+    const { userId } = programSyncModal;
+    setProgramSyncModal(null);
+    try {
+      await SyncService.pushLocalChanges('programs', userId);
+      Alert.alert('동기화 완료', '로컬 데이터를 클라우드에 업로드했습니다.');
+    } catch (error) {
+      console.warn('[ProgramList] Failed to push local programs', error);
+      Alert.alert('동기화 오류', '데이터를 업로드하지 못했습니다.');
     }
   }, [programSyncModal]);
 
@@ -555,12 +679,12 @@ export const ProgramListScreen: React.FC = () => {
 
   return (
     <SwipeableTabContainer currentTab="Home" navigation={tabNavigation}>
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+      <SafeAreaView edges={['left', 'right']} style={[styles.safeArea, isCompactWidth && styles.safeAreaCompact]}>
         {/* Premium Status Banner */}
         {isActivePremiumMemo && (
-          <View style={[styles.premiumBanner, { paddingTop: Math.max(8, insets.top) }]}>
-            <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
-            <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
+          <View style={[styles.premiumBanner, isCompactWidth && styles.premiumBannerCompact, { paddingTop: Math.max(8, insets.top) }]}>
+            <Text style={[styles.premiumBannerText, isCompactWidth && styles.premiumBannerTextCompact]}>✨ 프리미엄 회원</Text>
+            <Text style={[styles.premiumBannerSubtext, isCompactWidth && styles.premiumBannerSubtextCompact]}>클라우드 백업 활성화</Text>
           </View>
         )}
 
@@ -572,14 +696,18 @@ export const ProgramListScreen: React.FC = () => {
           nextMetaLabel={todayMetaLabel}
           nextDayDescriptor={todayMetaValue}
           onStart={handleOpenLogPicker}
-          showSubscribe={!loadingPremium && !isActivePremiumMemo && !isGuest}
+          showSubscribe={showSubscribeCta}
           onSubscribe={handleOpenSubscribe}
+          actionRef={heroActionsRef}
+          statsRef={heroStatsRef}
         />
 
         <ProgramListHeader
           onCloneBackup={handleCloneBackupProgram}
           onCreate={handleCreate}
           isGuest={isGuest}
+          onReplayTutorial={handleReplayHomeCoach}
+          createButtonRef={createProgramButtonRef}
         />
 
         {sortedPrograms.length === 0 ? (
@@ -591,6 +719,7 @@ export const ProgramListScreen: React.FC = () => {
             onDuplicate={handleDuplicate}
             onDelete={handleRemove}
             onLog={handleOpenWorkoutLog}
+            firstCardRef={firstProgramCardRef}
           />
         )}
 
@@ -616,15 +745,25 @@ export const ProgramListScreen: React.FC = () => {
               </ScrollView>
               <View style={styles.syncActions}>
                 <Pressable style={[styles.syncButton, styles.syncButtonSecondary]} onPress={handleDismissProgramSyncModal}>
-                  <Text style={styles.syncButtonText}>로컬 유지</Text>
+                  <Text style={styles.syncButtonText}>취소</Text>
                 </Pressable>
-                <Pressable style={[styles.syncButton, styles.syncButtonPrimary]} onPress={handleApplyProgramSync}>
-                  <Text style={styles.syncButtonText}>반영하기</Text>
+                <Pressable style={[styles.syncButton, styles.syncButtonPrimary]} onPress={handleSyncDownload}>
+                  <Text style={styles.syncButtonText}>클라우드 받기</Text>
+                </Pressable>
+                <Pressable style={[styles.syncButton, styles.syncButtonPrimary]} onPress={handleSyncUpload}>
+                  <Text style={styles.syncButtonText}>로컬 업로드</Text>
                 </Pressable>
               </View>
             </View>
           </View>
         </Modal>
+        <CoachMarksOverlay
+          visible={homeCoachVisible && homeCoachSteps.length > 0 && !programSyncModal}
+          steps={homeCoachSteps}
+          currentIndex={homeCoachIndex}
+          onNext={handleHomeCoachNext}
+          onSkip={handleHomeCoachSkip}
+        />
       </SafeAreaView>
     </SwipeableTabContainer>
   );
@@ -641,6 +780,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#050607',
     paddingHorizontal: 20,
+  },
+  safeAreaCompact: {
+    paddingHorizontal: 14,
   },
   syncOverlay: {
     flex: 1,
@@ -681,14 +823,14 @@ const styles = StyleSheet.create({
   },
   syncActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     justifyContent: 'flex-end',
     marginTop: 12,
   },
   syncButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#1F2937',
   },
@@ -701,7 +843,7 @@ const styles = StyleSheet.create({
   },
   syncButtonText: {
     color: '#F9FAFB',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   premiumBanner: {
@@ -716,14 +858,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
+  premiumBannerCompact: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
   premiumBannerText: {
     color: '#FFD700',
     fontSize: 14,
     fontWeight: '700',
   },
+  premiumBannerTextCompact: {
+    fontSize: 13,
+  },
   premiumBannerSubtext: {
     color: '#9CA3AF',
     fontSize: 12,
+  },
+  premiumBannerSubtextCompact: {
+    fontSize: 11,
   },
   headerLogoutButton: {
     marginRight: 12,

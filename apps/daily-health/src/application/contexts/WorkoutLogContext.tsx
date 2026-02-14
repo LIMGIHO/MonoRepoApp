@@ -130,6 +130,8 @@ const createExerciseLog = (
     programExerciseId: exercise.id,
     name: exercise.name,
     notes: exercise.notes ?? null,
+    offlineNotes: exercise.offlineNotes ?? null,
+    referenceResources: exercise.referenceResources ?? [],
     restSeconds: exercise.restSeconds,
     weightIncrementKg: metricType === 'weight' ? normalizeIncrement(exercise.autoIncrementKg) : null,
     repsIncrement: metricType === 'reps' ? normalizeIntIncrement(exercise.autoIncrementKg) : null,
@@ -212,6 +214,8 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
         : null,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: (exercise as any).presetId }),
     metricType: exercise.metricType ?? 'weight',
+    offlineNotes: exercise.offlineNotes ?? null,
+    referenceResources: exercise.referenceResources ?? [],
     setLogs: exercise.setLogs.map((set) => ({
       ...set,
       note: set.note ?? null,

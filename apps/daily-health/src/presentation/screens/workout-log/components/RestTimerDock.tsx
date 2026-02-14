@@ -19,6 +19,8 @@ type Props = {
   vibrationDurationMs: number;
   vibrationOptions: readonly number[];
   onSelectVibrationDuration: (value: number) => void;
+  defaultRestSeconds: number;
+  onAdjustDefaultRestSeconds: (delta: number) => void;
   settingsRef?: React.Ref<View>;
 };
 
@@ -36,6 +38,8 @@ export const RestTimerDock: React.FC<Props> = ({
   vibrationDurationMs,
   vibrationOptions,
   onSelectVibrationDuration,
+  defaultRestSeconds,
+  onAdjustDefaultRestSeconds,
   settingsRef,
 }) => {
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -106,6 +110,21 @@ export const RestTimerDock: React.FC<Props> = ({
                     </Text>
                   </Pressable>
                 ))}
+              </View>
+            </View>
+
+            <View style={styles.timerSettingsSection}>
+              <Text style={styles.timerSettingsLabel}>기본 휴식 시간</Text>
+              <View style={styles.vibrationChips}>
+                <Pressable style={styles.vibrationChip} onPress={() => onAdjustDefaultRestSeconds(-15)}>
+                  <Text style={styles.vibrationChipLabel}>-15s</Text>
+                </Pressable>
+                <View style={[styles.vibrationChip, styles.vibrationChipActive]}>
+                  <Text style={[styles.vibrationChipLabel, styles.vibrationChipLabelActive]}>{defaultRestSeconds}s</Text>
+                </View>
+                <Pressable style={styles.vibrationChip} onPress={() => onAdjustDefaultRestSeconds(15)}>
+                  <Text style={styles.vibrationChipLabel}>+15s</Text>
+                </Pressable>
               </View>
             </View>
 

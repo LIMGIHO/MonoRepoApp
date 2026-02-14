@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
@@ -31,6 +31,8 @@ type ExerciseLogCardProps = {
   onRemoveExercise?: (exerciseId: string) => void;
   barbellWeight?: number;
   availablePlates?: number[];
+  firstSetButtonRef?: React.Ref<View>;
+  firstSetWeightRef?: React.Ref<View>;
 };
 
 export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((props, ref) => {
@@ -50,6 +52,8 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     onRemoveExercise,
     barbellWeight = 20,
     availablePlates,
+    firstSetButtonRef,
+    firstSetWeightRef,
   } = props;
   const metricType = exercise.metricType ?? 'weight';
   const weightEditable = metricType !== 'time';
@@ -179,6 +183,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                 ) : null}
 
                 <Pressable
+                  ref={setIndex === 0 ? firstSetButtonRef : undefined}
                   style={[
                     styles.setCircleButton,
                     {
@@ -225,6 +230,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
               </View>
 
               <Pressable
+                ref={setIndex === 0 ? firstSetWeightRef : undefined}
                 style={[
                   styles.setCircleWeightPill,
                   weightEditable ? styles.setCircleWeightEditable : styles.setCircleWeightStatic,

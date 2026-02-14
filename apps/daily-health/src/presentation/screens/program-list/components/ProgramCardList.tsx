@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, StyleSheet } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 
 import type { WorkoutProgram } from '../../../../domain/entities/program';
 import { ProgramCard } from './ProgramCard';
@@ -10,6 +10,7 @@ interface ProgramCardListProps {
   onDuplicate: (program: WorkoutProgram) => void;
   onDelete: (programId: string) => void;
   onLog: (programId: string) => void;
+  firstCardRef?: React.RefObject<View | null>;
 }
 
 export const ProgramCardList: React.FC<ProgramCardListProps> = ({
@@ -18,18 +19,20 @@ export const ProgramCardList: React.FC<ProgramCardListProps> = ({
   onDuplicate,
   onDelete,
   onLog,
+  firstCardRef,
 }) => (
   <FlatList
     data={programs}
     keyExtractor={(item) => item.id}
     contentContainerStyle={styles.listContent}
-    renderItem={({ item }) => (
+    renderItem={({ item, index }) => (
       <ProgramCard
         program={item}
         onPress={() => onOpenProgram(item)}
         onDuplicate={() => onDuplicate(item)}
         onDelete={item.isDefault ? undefined : () => onDelete(item.id)}
         onLog={() => onLog(item.id)}
+        cardRef={index === 0 ? firstCardRef : undefined}
       />
     )}
   />

@@ -12,9 +12,10 @@ type Props = {
     onSuccess: () => void;
     programOptions: { label: string; value: string; program: WorkoutProgram }[];
     initialType?: CommunityPostType;
+    initialProgramId?: string;
 };
 
-export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOptions, initialType = 'workout' }) => {
+export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOptions, initialType = 'workout', initialProgramId }) => {
     const { createPost } = useCommunityFeedContext();
     const { isActivePremium, loadingPremium } = usePremiumContext();
     const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
@@ -24,7 +25,7 @@ export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOp
     const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner');
     const [submitting, setSubmitting] = useState(false);
     const [programPickerVisible, setProgramPickerVisible] = useState(false);
-    const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
+    const [selectedProgramId, setSelectedProgramId] = useState<string | null>(initialProgramId ?? null);
     const [error, setError] = useState<string | null>(null);
 
     const isWorkoutPost = postType === 'workout';
@@ -132,12 +133,12 @@ export const CreatePostModal: React.FC<Props> = ({ onClose, onSuccess, programOp
                     <Pressable
                         style={[styles.typeOption, postType === 'question' && styles.typeOptionActive]}
                         onPress={() => {
-                        setPostType('question');
-                        setSelectedProgramId(null);
-                        setProgramPickerVisible(false);
-                        setError(null);
-                    }}
-                >
+                            setPostType('question');
+                            setSelectedProgramId(null);
+                            setProgramPickerVisible(false);
+                            setError(null);
+                        }}
+                    >
                         <Text style={[styles.typeOptionText, postType === 'question' && styles.typeOptionTextActive]}>
                             질문/요청
                         </Text>

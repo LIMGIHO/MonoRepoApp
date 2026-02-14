@@ -263,7 +263,7 @@ export const AppStorage = {
         ...parsed,
         programId: parsed.programId ?? row.programId,
         dayId: parsed.dayId ?? row.dayId,
-        date: typeof parsed.date === 'string' ? parsed.date.slice(0, 10) : normalizedDate,
+        date: normalizedDate,
         status: (parsed.status as any) ?? row.status,
       };
     });
@@ -328,7 +328,17 @@ export const AppStorage = {
         : `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND deletedAt IS NULL ORDER BY logDate DESC`,
       userId ? [programId, userId] : [programId]
     );
-    return rows.map((row) => JSON.parse(row.data) as WorkoutSessionLog);
+    return rows.map((row) => {
+      const parsed = JSON.parse(row.data) as WorkoutSessionLog;
+      const normalizedDate = typeof row.logDate === 'string' ? row.logDate.slice(0, 10) : row.logDate;
+      return {
+        ...parsed,
+        programId: parsed.programId ?? row.programId,
+        dayId: parsed.dayId ?? row.dayId,
+        date: normalizedDate,
+        status: (parsed.status as any) ?? row.status,
+      };
+    });
   },
 
   async getWorkoutSessionByDate(
@@ -349,7 +359,18 @@ export const AppStorage = {
         : `SELECT * FROM ${WORKOUT_LOG_TABLE} WHERE programId = ? AND dayId = ? AND logDate = ? AND deletedAt IS NULL LIMIT 1`,
       userId ? [programId, dayId, logDate, userId] : [programId, dayId, logDate]
     );
-    return row ? (JSON.parse(row.data) as WorkoutSessionLog) : null;
+    if (!row) {
+      return null;
+    }
+    const parsed = JSON.parse(row.data) as WorkoutSessionLog;
+    const normalizedDate = typeof row.logDate === 'string' ? row.logDate.slice(0, 10) : row.logDate;
+    return {
+      ...parsed,
+      programId: parsed.programId ?? row.programId,
+      dayId: parsed.dayId ?? row.dayId,
+      date: normalizedDate,
+      status: (parsed.status as any) ?? row.status,
+    };
   },
 
   async clearWorkoutSessions(userId?: string | null): Promise<void> {
@@ -458,6 +479,17 @@ export const AppStorage = {
           [profileId, userId ?? row.userId ?? null, JSON.stringify(row.data), row.deletedAt]
         );
       } else if (table === 'workout_logs') {
+        const normalizedLogDate =
+          typeof row.logDate === 'string' ? row.logDate.slice(0, 10) : row.logDate;
+        const rawData = row.data && typeof row.data === 'object' ? row.data : {};
+        const normalizedData = {
+          ...rawData,
+          id: row.id ?? (rawData as any).id,
+          programId: row.programId ?? (rawData as any).programId,
+          dayId: row.dayId ?? (rawData as any).dayId,
+          date: normalizedLogDate,
+          status: row.status ?? (rawData as any).status,
+        };
         await getDb().runAsync(
           `INSERT OR REPLACE INTO ${WORKOUT_LOG_TABLE} (id, userId, programId, dayId, logDate, status, updatedAt, data, isSynced, deletedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
           [
@@ -465,10 +497,10 @@ export const AppStorage = {
             userId ?? row.userId ?? null,
             row.programId,
             row.dayId,
-            row.logDate,
+            normalizedLogDate,
             row.status,
             row.updatedAt,
-            JSON.stringify(row.data),
+            JSON.stringify(normalizedData),
             row.deletedAt,
           ]
         );

@@ -75,6 +75,18 @@ const buildUser = (payload: { sub: string; email: string; name: string; picture?
   avatar: payload.picture ?? null,
 });
 
+const debugWarn = (...args: unknown[]) => {
+  if (__DEV__) {
+    console.warn(...args);
+  }
+};
+
+const debugError = (...args: unknown[]) => {
+  if (__DEV__) {
+    console.error(...args);
+  }
+};
+
 const buildTokens = (
   response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'> & { idToken?: string | null },
   fallbackRefreshToken?: string | null
@@ -331,22 +343,14 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
       // Build the auth URL first to force PKCE code/challenge generation and log actual request params.
       const authUrl = request.makeAuthUrlAsync ? await request.makeAuthUrlAsync(Google.discovery) : request.url;
-      console.warn(
-        '[useGoogleOAuth] auth url',
-        JSON.stringify(
-          {
-            hasCodeVerifier: !!request.codeVerifier,
-            codeVerifier: request.codeVerifier,
-            codeChallenge: request.codeChallenge,
-            responseType: request.responseType,
-            usePKCE: request.usePKCE,
-            redirectUri: request.redirectUri,
-            url: authUrl,
-          },
-          null,
-          2
-        )
-      );
+      debugWarn('[useGoogleOAuth] auth url prepared', {
+        hasCodeVerifier: !!request.codeVerifier,
+        hasCodeChallenge: !!request.codeChallenge,
+        responseType: request.responseType,
+        usePKCE: request.usePKCE,
+        hasRedirectUri: Boolean(request.redirectUri),
+        hasUrl: Boolean(authUrl),
+      });
 
       let interaction = await promptAsync({ url: authUrl ?? undefined });
       let retriedExchange = false;
@@ -376,7 +380,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         let auth = interaction.authentication;
         let refreshTokenFallback = auth?.refreshToken ?? storedRefreshToken ?? null;
 
-        console.warn('[useGoogleOAuth] interaction', {
+        debugWarn('[useGoogleOAuth] interaction', {
           type: interaction.type,
           hasAuth: !!auth,
           hasAccessToken: !!auth?.accessToken,
@@ -394,7 +398,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                 : sanitizedConfig.webClientId ?? sanitizedConfig.expoClientId;
 
           if (!clientIdForExchange || !codeVerifier || !redirectUri) {
-            console.error('[useGoogleOAuth] code exchange unavailable', {
+            debugError('[useGoogleOAuth] code exchange unavailable', {
               hasClientId: !!clientIdForExchange,
               hasCodeVerifier: !!codeVerifier,
               hasRedirectUri: !!redirectUri,
@@ -407,25 +411,15 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
 
           let currentCode = interaction.params.code;
           while ((!auth || !auth.accessToken) && currentCode) {
-            console.warn(
-              '[useGoogleOAuth] code exchange attempt',
-              JSON.stringify(
-                {
-                  hasClientId: true,
-                  clientId: clientIdForExchange,
-                  hasCodeVerifier: true,
-                  hasRedirectUri: true,
-                  redirectUri,
-                  platform: Platform.OS,
-                  codePrefix: currentCode.substring(0, 12),
-                },
-                null,
-                2
-              )
-            );
+            debugWarn('[useGoogleOAuth] code exchange attempt', {
+              hasClientId: true,
+              hasCodeVerifier: true,
+              hasRedirectUri: true,
+              platform: Platform.OS,
+            });
 
             try {
-              console.warn('[useGoogleOAuth] exchanging code...');
+              debugWarn('[useGoogleOAuth] exchanging code...');
               const exchanged = await AuthSession.exchangeCodeAsync(
                 {
                   clientId: clientIdForExchange,
@@ -435,7 +429,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
                 },
                 Google.discovery
               );
-              console.warn('[useGoogleOAuth] code exchange success', {
+              debugWarn('[useGoogleOAuth] code exchange success', {
                 hasAccessToken: !!exchanged.accessToken,
                 hasRefreshToken: !!exchanged.refreshToken,
               });
@@ -447,21 +441,13 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
               const isInvalidGrant = typeof message === 'string' && message.toLowerCase().includes('invalid');
               const willRetry = isInvalidGrant && !retriedExchange;
 
-              console.error(
-                '[useGoogleOAuth] code exchange failed',
-                JSON.stringify(
-                  {
-                    message,
-                    clientId: clientIdForExchange,
-                    redirectUri,
-                    hasCodeVerifier: true,
-                    codePrefix: currentCode.substring(0, 12),
-                    willRetry,
-                  },
-                  null,
-                  2
-                )
-              );
+              debugError('[useGoogleOAuth] code exchange failed', {
+                message,
+                hasClientId: Boolean(clientIdForExchange),
+                hasRedirectUri: Boolean(redirectUri),
+                hasCodeVerifier: true,
+                willRetry,
+              });
 
               if (!willRetry) {
                 const err = createError('prompt_failed', exchangeError);

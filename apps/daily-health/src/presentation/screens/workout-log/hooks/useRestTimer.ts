@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
-import { Platform, Vibration } from 'react-native';
+import { AppState, Platform, Vibration } from 'react-native';
 import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 // @ts-ignore
 import PipAndroid from 'pip-android';
@@ -9,7 +9,12 @@ import type { WorkoutExerciseLog } from '../../../../domain/entities/workoutLog'
 import type { RestTimerState } from '../types';
 
 const COMPLETE_MESSAGE = '휴식이 끝났어요! 다음 세트를 진행하세요.';
+const RETRY_PENDING_MESSAGE = '휴식 종료 알림 재생 대기 중… 앱으로 돌아오면 다시 알림합니다.';
 const REST_TIMER_STORAGE_KEY = 'daily-health/rest-timer-state';
+const ALARM_RETRY_DELAY_MS = 1200;
+const ALARM_RETRY_WINDOW_MS = 120000;
+const REST_ALARM_ASSET = require('../../../../../assets/rest-alarm-whistle.wav');
+type AlarmRetryCause = 'audio_interrupted' | 'play_failed';
 
 let persistedRestTimer: RestTimerState | null = null;
 
@@ -59,6 +64,10 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   const [restTimerState, setRestTimerState] = useState<RestTimerState | null>(() => restorePersistedRestTimer());
   const [restCompleteMessage, setRestCompleteMessage] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const alarmRetryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const alarmStopTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingAlarmDeadlineRef = useRef<number | null>(null);
+  const pendingAlarmCauseRef = useRef<AlarmRetryCause | null>(null);
 
   const setRestTimer = useCallback((value: SetStateAction<RestTimerState | null>) => {
     setRestTimerState((current) => {
@@ -76,7 +85,126 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+    if (alarmRetryTimeoutRef.current) {
+      clearTimeout(alarmRetryTimeoutRef.current);
+      alarmRetryTimeoutRef.current = null;
+    }
+    if (alarmStopTimeoutRef.current) {
+      clearTimeout(alarmStopTimeoutRef.current);
+      alarmStopTimeoutRef.current = null;
+    }
   }, []);
+
+  const playAlarmSound = useCallback(async (): Promise<boolean> => {
+    try {
+      if (alarmStopTimeoutRef.current) {
+        clearTimeout(alarmStopTimeoutRef.current);
+        alarmStopTimeoutRef.current = null;
+      }
+
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+        interruptionModeIOS: InterruptionModeIOS.MixWithOthers,
+        interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+        shouldDuckAndroid: true,
+      });
+
+      const { sound } = await Audio.Sound.createAsync(REST_ALARM_ASSET, {
+        shouldPlay: true,
+        isLooping: true,
+        volume: 0.95,
+      });
+
+      const playbackMs = Math.max(1200, vibrationDurationMs);
+      alarmStopTimeoutRef.current = setTimeout(() => {
+        alarmStopTimeoutRef.current = null;
+        sound.stopAsync()
+          .catch(() => { })
+          .finally(() => {
+            sound.unloadAsync().catch(() => { });
+          });
+      }, playbackMs);
+      return true;
+    } catch (error) {
+      console.warn('[RestTimer] Failed to play alarm sound', error);
+      return false;
+    }
+  }, [vibrationDurationMs]);
+
+  const clearPendingAlarmRetry = useCallback(() => {
+    pendingAlarmDeadlineRef.current = null;
+    pendingAlarmCauseRef.current = null;
+    if (alarmRetryTimeoutRef.current) {
+      clearTimeout(alarmRetryTimeoutRef.current);
+      alarmRetryTimeoutRef.current = null;
+    }
+    if (alarmStopTimeoutRef.current) {
+      clearTimeout(alarmStopTimeoutRef.current);
+      alarmStopTimeoutRef.current = null;
+    }
+  }, []);
+
+  const showRestCompleteMessage = useCallback((message: string, durationMs = 4000) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    setRestCompleteMessage(message);
+    timeoutRef.current = setTimeout(() => {
+      setRestCompleteMessage(null);
+      timeoutRef.current = null;
+    }, durationMs);
+  }, []);
+
+  const queueAlarmRetry = useCallback(() => {
+    if (!pendingAlarmDeadlineRef.current) {
+      return;
+    }
+    if (alarmRetryTimeoutRef.current) {
+      clearTimeout(alarmRetryTimeoutRef.current);
+    }
+    alarmRetryTimeoutRef.current = setTimeout(() => {
+      alarmRetryTimeoutRef.current = null;
+      void attemptPendingAlarmRetry();
+    }, ALARM_RETRY_DELAY_MS);
+  }, []);
+
+  const attemptPendingAlarmRetry = useCallback(async () => {
+    const deadline = pendingAlarmDeadlineRef.current;
+    if (!deadline) {
+      return;
+    }
+    if (Date.now() > deadline) {
+      clearPendingAlarmRetry();
+      return;
+    }
+    const played = await playAlarmSound();
+    if (played) {
+      clearPendingAlarmRetry();
+      showRestCompleteMessage(COMPLETE_MESSAGE);
+      return;
+    }
+    queueAlarmRetry();
+  }, [clearPendingAlarmRetry, playAlarmSound, queueAlarmRetry, showRestCompleteMessage]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' || !pendingAlarmDeadlineRef.current) {
+        return;
+      }
+      if (alarmRetryTimeoutRef.current) {
+        clearTimeout(alarmRetryTimeoutRef.current);
+        alarmRetryTimeoutRef.current = null;
+      }
+      // 앱으로 복귀하면 지연 없이 재시도한다.
+      void attemptPendingAlarmRetry();
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [attemptPendingAlarmRetry]);
 
   useEffect(() => {
     if (!restTimer) {
@@ -96,33 +224,6 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     }, 500);
     return () => clearInterval(interval);
   }, [restTimer?.exerciseId, restTimer?.setId, restTimer?.expiresAt, setRestTimer]);
-
-  const playAlarmSound = useCallback(async () => {
-    try {
-      // Set audio mode for playback (required for simulator/emulator)
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
-      });
-
-      const { sound } = await Audio.Sound.createAsync(
-        require('../../../../../assets/rest-alarm.wav'),
-        { shouldPlay: true }
-      );
-
-      // 두 번 재생: 첫 번째 후 1초 쉬고 재생
-      setTimeout(() => {
-        sound.replayAsync().catch(() => { });
-      }, 1000);
-
-      // Unload sound after the second playback should have finished
-      setTimeout(() => {
-        sound.unloadAsync().catch(() => { });
-      }, 3000);
-    } catch (error) {
-      console.warn('[RestTimer] Failed to play alarm sound', error);
-    }
-  }, []);
 
   useEffect(() => {
     if (!restTimer || restTimer.secondsRemaining !== 0) {
@@ -145,41 +246,57 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
         return;
       }
       if (!skipAlarm) {
+        let played = true;
         if (alarmSoundEnabled) {
-          playAlarmSound();
+          played = await playAlarmSound();
         }
         const vibrationPattern = buildVibrationPattern(vibrationDurationMs);
         Vibration.vibrate(vibrationPattern);
+        if (alarmSoundEnabled && !played) {
+          pendingAlarmCauseRef.current =
+            AppState.currentState === 'active' ? 'play_failed' : 'audio_interrupted';
+          pendingAlarmDeadlineRef.current = Date.now() + ALARM_RETRY_WINDOW_MS;
+          showRestCompleteMessage(RETRY_PENDING_MESSAGE, 6000);
+          queueAlarmRetry();
+          return;
+        }
       }
     })();
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-    }
-    setRestCompleteMessage(COMPLETE_MESSAGE);
-    timeoutRef.current = setTimeout(() => {
-      setRestCompleteMessage(null);
-      timeoutRef.current = null;
-    }, 4000);
+    showRestCompleteMessage(COMPLETE_MESSAGE);
     setRestTimer(null);
     return () => {
       cancelled = true;
     };
-  }, [alarmSoundEnabled, playAlarmSound, restTimer, setRestTimer, vibrationDurationMs]);
+  }, [
+    alarmSoundEnabled,
+    playAlarmSound,
+    queueAlarmRetry,
+    restTimer,
+    setRestTimer,
+    showRestCompleteMessage,
+    vibrationDurationMs,
+  ]);
 
-  const startRestTimer = useCallback((exercise: WorkoutExerciseLog, setId: string) => {
-    if (!exercise.restSeconds || exercise.restSeconds <= 0) {
+  const startRestTimer = useCallback((exercise: WorkoutExerciseLog, setId: string, defaultRestSeconds?: number) => {
+    const resolvedRestSeconds =
+      Number.isFinite(defaultRestSeconds) && (defaultRestSeconds ?? 0) > 0
+        ? Math.max(1, Math.round(defaultRestSeconds as number))
+        : exercise.restSeconds;
+
+    if (!resolvedRestSeconds || resolvedRestSeconds <= 0) {
       return;
     }
-    const expiresAt = Date.now() + exercise.restSeconds * 1000;
+    clearPendingAlarmRetry();
+    const expiresAt = Date.now() + resolvedRestSeconds * 1000;
     setRestTimer({
       exerciseId: exercise.id,
       setId,
       exerciseName: exercise.name,
-      duration: exercise.restSeconds,
-      secondsRemaining: exercise.restSeconds,
+      duration: resolvedRestSeconds,
+      secondsRemaining: resolvedRestSeconds,
       expiresAt,
     });
-  }, []);
+  }, [clearPendingAlarmRetry]);
 
   const adjustRestTimer = useCallback((delta: number) => {
     setRestTimer((current) => {
@@ -194,6 +311,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   }, []);
 
   const restartRestTimer = useCallback(() => {
+    clearPendingAlarmRetry();
     setRestTimer((current) => {
       if (!current) {
         return current;
@@ -201,20 +319,22 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       const now = Date.now();
       return { ...current, secondsRemaining: current.duration, expiresAt: now + current.duration * 1000 };
     });
-  }, []);
+  }, [clearPendingAlarmRetry]);
 
   const skipRestTimer = useCallback(() => {
+    clearPendingAlarmRetry();
     setRestTimer(null);
-  }, []);
+  }, [clearPendingAlarmRetry]);
 
   const dismissRestMessage = useCallback(() => {
+    clearPendingAlarmRetry();
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
     Vibration.cancel();
     setRestCompleteMessage(null);
-  }, []);
+  }, [clearPendingAlarmRetry]);
 
   useEffect(() => {
     if (restTimerState) {

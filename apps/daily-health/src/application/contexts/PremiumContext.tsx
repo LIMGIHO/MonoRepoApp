@@ -23,6 +23,29 @@ type PremiumContextValue = {
 };
 
 const PremiumContext = createContext<PremiumContextValue | undefined>(undefined);
+const PREMIUM_GRACE_MS = 12 * 60 * 60 * 1000;
+
+const debugLog = (...args: unknown[]) => {
+  if (__DEV__) {
+    console.log(...args);
+  }
+};
+
+const safeWarn = (message: string, error?: unknown) => {
+  if (__DEV__ && error) {
+    console.warn(message, error);
+    return;
+  }
+  console.warn(message);
+};
+
+const safeError = (message: string, error?: unknown) => {
+  if (__DEV__ && error) {
+    console.error(message, error);
+    return;
+  }
+  console.error(message);
+};
 
 const parsePremiumUntil = (value: unknown): Date | null => {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
@@ -55,10 +78,10 @@ const computeIsActivePremium = (state: Pick<PremiumState, 'isPremiumFlag' | 'pre
   if (!state.premiumUntil) {
     return true;
   }
-  // [Optimistic Premium] 만료 시간이 조금 지났더라도(10분), 서버 확인(Polling) 중일 수 있으므로
-  // 즉시 비프리미엄으로 전환하지 않고 잠시 유예(Grace Buffer)를 줍니다.
+  // [Grace Buffer] 실제 배포 기준: 만료 시간 + 12시간 유예.
+  // 만료 직후 서버/스토어 동기화 지연으로 인한 오판을 줄입니다.
   // 실제 갱신 실패 시에는 isPremiumFlag가 false가 되거나, Polling이 중단되어 결국 비프리미엄이 됩니다.
-  return state.premiumUntil.getTime() > Date.now() - 600000;
+  return state.premiumUntil.getTime() + PREMIUM_GRACE_MS > Date.now();
 };
 
 export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -101,33 +124,26 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const snapshot = await SupabaseProfileService.fetchProfile();
         let fetchedFlag = snapshot.profile ? Boolean(snapshot.profile.is_premium) : false;
         let fetchedUntil = snapshot.profile ? parsePremiumUntil(snapshot.profile.premium_until) : null;
-        if (snapshot.profile) {
-          console.log('[PremiumContext] Supabase profile snapshot', {
-            user_id: snapshot.profile.user_id,
-            is_premium: snapshot.profile.is_premium,
-            premium_until: snapshot.profile.premium_until,
-            updated_at: snapshot.profile.updated_at,
-          });
-        } else {
-          console.log('[PremiumContext] Supabase profile snapshot: none');
-        }
+        debugLog('[PremiumContext] Supabase profile snapshot', {
+          hasProfile: Boolean(snapshot.profile),
+          isPremium: snapshot.profile ? Boolean(snapshot.profile.is_premium) : false,
+          hasPremiumUntil: Boolean(snapshot.profile?.premium_until),
+        });
 
         if (user) {
           try {
-            console.log('[PremiumContext] Checking RevenueCat for user:', user.id);
+            debugLog('[PremiumContext] Checking RevenueCat');
             try {
               await RevenueCatService.getInstance().logIn(user.id);
             } catch (loginError) {
-              console.warn('[PremiumContext] RC logIn failed before sync', loginError);
+              safeWarn('[PremiumContext] RC logIn failed before sync', loginError);
             }
             const rcInfo = await RevenueCatService.getInstance().getCustomerInfo();
-            console.log('[PremiumContext] RC CustomerInfo', {
-              appUserId: rcInfo.appUserId,
-              originalAppUserId: rcInfo.originalAppUserId,
+            debugLog('[PremiumContext] RC CustomerInfo', {
+              hasOriginalAppUserId: Boolean(rcInfo.originalAppUserId),
               activeEntitlements: Object.keys(rcInfo.entitlements.active),
               activeSubscriptions: rcInfo.activeSubscriptions,
               latestExpirationDate: rcInfo.latestExpirationDate,
-              allExpirationDates: rcInfo.allExpirationDates,
             });
             const { isPremium: isActuallyPremium, expirationDate: rawRcUntilStr } = derivePremiumStateFromCustomerInfo(rcInfo);
 
@@ -137,10 +153,10 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
             // [Grace Period] 화면/로컬 판단용으로만 사용하고, DB에는 저장하지 않습니다.
             const graceUntil =
               isActuallyPremium && finalRcUntil && finalRcUntil.getTime() <= Date.now()
-                ? new Date(Date.now() + 300000)
+                ? new Date(Date.now() + PREMIUM_GRACE_MS)
                 : null;
             if (graceUntil) {
-              console.log('[PremiumContext] Active but expired (Grace Period). Local-only extend by 5 mins.');
+              debugLog('[PremiumContext] Active but expired (Grace Period). Local-only extension applied.');
             }
 
             const isDbExpired = fetchedFlag && fetchedUntil && fetchedUntil.getTime() < Date.now();
@@ -148,7 +164,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
             if (isActuallyPremium) {
               // DB가 만료되었거나, 새로운(연장된) 만료일이 DB보다 최신인 경우 동기화
               if (!fetchedFlag || isDbExpired || (finalRcUntil && (!fetchedUntil || finalRcUntil.getTime() > fetchedUntil.getTime()))) {
-                console.log('[PremiumContext] Syncing premium status from RC to DB (until:', finalRcUntilStr, ')');
+                debugLog('[PremiumContext] Syncing premium status from RC to DB', { hasUntil: Boolean(finalRcUntilStr) });
                 try {
                   await SupabaseProfileService.updatePremiumStatus(
                     user.id,
@@ -156,16 +172,16 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     finalRcUntilStr, // 연장된 날짜 사용
                     snapshot.profile?.data || { nickname: '사용자' }
                   );
-                  console.log('[PremiumContext] RC Sync Upsert success');
+                  debugLog('[PremiumContext] RC Sync Upsert success');
                 } catch (upsertError) {
-                  console.error('[PremiumContext] RC Sync Upsert failed:', upsertError);
+                  safeError('[PremiumContext] RC Sync Upsert failed', upsertError);
                 }
               }
               fetchedFlag = true;
               fetchedUntil = graceUntil ?? finalRcUntil;
             }
           } catch (rcErr) {
-            console.warn('[PremiumContext] RC sync check failed', rcErr);
+            safeWarn('[PremiumContext] RC sync check failed', rcErr);
           }
         }
 
@@ -178,7 +194,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await AppStorage.setPreference(premiumKeyToSet, active ? 'true' : 'false');
         await AppStorage.setPreference(untilKeyToSet, active && fetchedUntil ? fetchedUntil.toISOString() : '');
 
-        console.log('[PremiumContext] Premium resolved', {
+        debugLog('[PremiumContext] Premium resolved', {
           fetchedFlag,
           fetchedUntil: fetchedUntil ? fetchedUntil.toISOString() : null,
           isActivePremium: active,
@@ -186,7 +202,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         setState({ isPremiumFlag: fetchedFlag, premiumUntil: fetchedUntil, loading: false });
       } catch (error) {
-        console.warn('[PremiumContext] refreshPremium failed', error);
+        safeWarn('[PremiumContext] refreshPremium failed', error);
         setState((current) => ({ ...current, loading: false }));
       } finally {
         refreshInFlightRef.current = null;
@@ -204,7 +220,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
       try {
         await RevenueCatService.getInstance().initialize(REVENUECAT_API_KEY, user?.id);
       } catch (err) {
-        console.warn('[PremiumContext] RC init failed', err);
+        safeWarn('[PremiumContext] RC init failed', err);
       }
     };
     initRC();
@@ -213,7 +229,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // RevenueCat 실시간 상태 변화 감지 리스너
   useEffect(() => {
     const handleCustomerInfoUpdate = (info: any) => {
-      console.log('[PremiumContext] CustomerInfo updated via Listener. Refreshing premium status...');
+      debugLog('[PremiumContext] CustomerInfo updated via listener. Refreshing premium status...');
       refreshPremium().catch(console.error);
     };
     RevenueCatService.getInstance().addCustomerInfoUpdateListener(handleCustomerInfoUpdate);
@@ -240,7 +256,7 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!state.premiumUntil) {
       return;
     }
-    const remainingMs = state.premiumUntil.getTime() - Date.now();
+    const remainingMs = state.premiumUntil.getTime() + PREMIUM_GRACE_MS - Date.now();
     if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
       return;
     }
@@ -254,9 +270,9 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!state.isPremiumFlag || !state.premiumUntil || user?.provider === 'guest') return;
     const timeUntilExpiry = state.premiumUntil.getTime() - Date.now();
 
-    // 만료 10분 후까지만 갱신 여부를 주기적으로 확인 (네트워크 낭비 방지)
+    // 만료 + 12시간 유예 구간까지만 갱신 여부를 주기적으로 확인 (네트워크 낭비 방지)
     // 만료 전이면 만료 시점+2초에 시도, 만료 후면 1분마다 재시도
-    if (timeUntilExpiry > -600000) { // -10 minutes limit
+    if (timeUntilExpiry > -PREMIUM_GRACE_MS) {
       let delay = 30000;
       if (timeUntilExpiry > 0) {
         // 만료 전: 만료 시점 바로 뒤
@@ -266,15 +282,17 @@ export const PremiumProvider: React.FC<{ children: React.ReactNode }> = ({ child
         delay = 60000;
       }
 
-      console.log(`[PremiumContext] Expiry re-verification scheduled in ${Math.round(delay / 1000)}s (remaining: ${Math.round(timeUntilExpiry / 1000)}s)`);
+      debugLog(
+        `[PremiumContext] Expiry re-verification scheduled in ${Math.round(delay / 1000)}s (remaining: ${Math.round(timeUntilExpiry / 1000)}s)`
+      );
       const timer = setTimeout(() => {
-        console.log('[PremiumContext] Expiry reached/passed, re-verifying with RevenueCat...');
+        debugLog('[PremiumContext] Expiry reached/passed, re-verifying with RevenueCat...');
         refreshPremium();
       }, delay);
       return () => clearTimeout(timer);
     } else {
-      // 10분 이상 지났으면 더 이상 자동 확인하지 않음 (수동 갱신 필요)
-      console.log('[PremiumContext] Expiry polling stopped (expired > 10m).');
+      // 유예 구간을 지나면 더 이상 자동 확인하지 않음 (수동 갱신 필요)
+      debugLog('[PremiumContext] Expiry polling stopped (expired beyond grace window).');
     }
   }, [state.isPremiumFlag, state.premiumUntil, refreshPremium, user?.provider]);
 

@@ -140,6 +140,15 @@ export class MockCommunityRepository implements CommunityRepository {
     async getLikedPostIds(userId: string): Promise<string[]> {
         return Promise.resolve([]);
     }
+
+    async reportPost(postId: string, reporterId: string, reason: string, additionalReason?: string): Promise<void> {
+        console.log('[MockCommunityRepository] reportPost', {
+            postId,
+            reporterId,
+            reason,
+            additionalReason: additionalReason ?? null,
+        });
+    }
 }
 
 export const createCommunityRepository = (): CommunityRepository => {

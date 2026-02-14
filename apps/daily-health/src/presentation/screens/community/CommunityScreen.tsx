@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 
 import type { CommunityPost } from '../../../domain/entities/community';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
@@ -40,7 +40,20 @@ const CommunityScreenContent: React.FC = () => {
     return nav;
   };
   const tabNavigation = resolveTabNavigation(navigation as any);
+  const route = useRoute();
+  const params = (route.params as any) || {};
+
   const [createPostVisible, setCreatePostVisible] = useState(false);
+  const [initialProgramId, setInitialProgramId] = useState<string | undefined>(undefined);
+
+  React.useEffect(() => {
+    if (params.initialProgramId) {
+      setInitialProgramId(params.initialProgramId);
+      setCreatePostVisible(true);
+      // Clear params to avoid reopening on re-focus
+      navigation.setParams({ initialProgramId: undefined } as any);
+    }
+  }, [params.initialProgramId, navigation]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<CommunityPostType>('workout');
@@ -208,9 +221,16 @@ const CommunityScreenContent: React.FC = () => {
               <View style={styles.publishCard}>
                 <CreatePostModal
                   programOptions={programOptions}
-                  onClose={() => setCreatePostVisible(false)}
-                  onSuccess={() => setCreatePostVisible(false)}
+                  onClose={() => {
+                    setCreatePostVisible(false);
+                    setInitialProgramId(undefined);
+                  }}
+                  onSuccess={() => {
+                    setCreatePostVisible(false);
+                    setInitialProgramId(undefined);
+                  }}
                   initialType={selectedCategory}
+                  initialProgramId={initialProgramId}
                 />
               </View>
             </View>
