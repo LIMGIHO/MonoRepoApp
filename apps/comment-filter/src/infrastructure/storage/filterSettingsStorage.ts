@@ -29,21 +29,24 @@ export async function loadFilterSettingsFromStorage(): Promise<FilterSettings> {
       }
     }
 
-    let legacyFavorites: unknown[] = [];
+    const toStringArray = (value: unknown): string[] =>
+      Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+    let legacyFavorites: string[] = [];
     if (rawFavorites) {
       try {
         const parsed = JSON.parse(rawFavorites);
-        if (Array.isArray(parsed)) legacyFavorites = parsed;
+        legacyFavorites = toStringArray(parsed);
       } catch {
         legacyFavorites = [];
       }
     }
 
-    let legacyBlocked: unknown[] = [];
+    let legacyBlocked: string[] = [];
     if (rawBlocked) {
       try {
         const parsed = JSON.parse(rawBlocked);
-        if (Array.isArray(parsed)) legacyBlocked = parsed;
+        legacyBlocked = toStringArray(parsed);
       } catch {
         legacyBlocked = [];
       }

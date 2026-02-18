@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as Speech from 'expo-speech';
 import {
   View,
   StyleSheet,
@@ -117,6 +118,153 @@ const TITLE_PROBE_IIFE = `(function(){
   }catch(e){}
 })();true;`;
 
+const POST_CONTENT_EXTRACT_IIFE = `(function(){
+  try{
+    function normalize(s){ return String(s || '').replace(/[ \\t\\f\\v]+/g,' ').trim(); }
+    function stripUrls(s){ return String(s || '').replace(/https?:\\/\\/[^\\s]+/gi, '').trim(); }
+    function isLikelyRelatedLinkBlock(node, text){
+      if (!node) return false;
+      var anchors = node.querySelectorAll ? node.querySelectorAll('a[href]') : [];
+      if (!anchors || anchors.length === 0) return false;
+
+      var lowerText = String(text || '').toLowerCase();
+      if (/관련|이전|포스팅|이 글|바로가기|더보기|추천/.test(lowerText)) return true;
+
+      var hasBlogPostLink = false;
+      for (var i = 0; i < anchors.length; i++) {
+        var href = String(anchors[i].getAttribute('href') || anchors[i].href || '');
+        if (!href) continue;
+        if (/blog\\.naver\\.com|m\\.blog\\.naver\\.com/i.test(href) && /\\/(\\d{6,})($|[?#/])/i.test(href)) {
+          hasBlogPostLink = true;
+          break;
+        }
+      }
+
+      if (hasBlogPostLink && String(text || '').length <= 120) return true;
+
+      // 링크 중심 카드/요약 블록은 본문보다 링크 텍스트 비중이 큼
+      if (anchors.length >= 1 && String(text || '').length <= 80) return true;
+      return false;
+    }
+    function lineLooksLikeNoise(s){
+      if (!s) return true;
+      if (s.length < 2) return true;
+      if (/^https?:\\/\\//i.test(s)) return true;
+      if (/^(공감|댓글|공유|목록|더보기|접기|열기)$/i.test(s)) return true;
+      if (/이웃추가|본문 기타 기능|폰트 크기|사진 출처|\\[출처\\]|출처\\]|관련글|관련 글|이전 포스팅|태그|저작권|저작\\s*권|무단|공감\\d*|댓글\\d*|all\\s*rights\\s*reserved|copyright|logo|로고|source\\s*[:：]|출처\\s*[:：]|ⓒ|©/i.test(s)) return true;
+      return false;
+    }
+    function pickRoot(){
+      var cands = [
+        document.querySelector('.se-main-container'),
+        document.querySelector('#postViewArea'),
+        document.querySelector('.post-view'),
+        document.querySelector('.post_content'),
+        document.querySelector('.post_ct'),
+        document.querySelector('article')
+      ].filter(Boolean);
+      if (!cands.length) return null;
+      var best = cands[0], bestScore = 0;
+      for (var i=0;i<cands.length;i++){
+        var n = cands[i];
+        var score = (n.querySelectorAll('p, .se-text-paragraph, .se_paragraph, li, h2, h3, blockquote').length * 10)
+          + normalize(n.textContent || '').length;
+        if (score > bestScore){ best = n; bestScore = score; }
+      }
+      return best;
+    }
+
+    var root = pickRoot();
+    var text = '';
+
+    if (root){
+      var clone = root.cloneNode(true);
+      var killSel = [
+        'script','style','noscript','iframe',
+        '.blog_btnArea','.btn_area','.btn_area__XbELo','.writer_area',
+        '.se_toolbar','.se_component_wrap_smarteditor',
+        '.se-oglink','.se-module-oglink','.se-module-image-link',
+        '.post_footer','.post_tag','.tag_area','.related_post','.post_recommend'
+      ].join(',');
+      var killers = clone.querySelectorAll(killSel);
+      for (var k=0;k<killers.length;k++){
+        if (killers[k] && killers[k].remove) killers[k].remove();
+      }
+
+      var blocks = clone.querySelectorAll('.se-text-paragraph, .se_paragraph, p, li, h2, h3, blockquote');
+      var lines = [];
+      var seen = Object.create(null);
+      for (var i=0;i<blocks.length;i++){
+        var blockNode = blocks[i];
+        var t = stripUrls(normalize(blockNode.textContent || ''));
+        if (isLikelyRelatedLinkBlock(blockNode, t)) continue;
+        if (lineLooksLikeNoise(t)) continue;
+        if (t.length < 8) continue;
+        if (seen[t]) continue;
+        seen[t] = true;
+        lines.push(t);
+      }
+
+      if (!lines.length){
+        var fallbackLines = normalize(clone.innerText || '').split(/\\n+/);
+        for (var j=0;j<fallbackLines.length;j++){
+          var f = stripUrls(normalize(fallbackLines[j]));
+          if (lineLooksLikeNoise(f)) continue;
+          if (f.length < 12) continue;
+          if (seen[f]) continue;
+          seen[f] = true;
+          lines.push(f);
+        }
+      }
+
+      text = lines.join('\\n\\n');
+    }
+
+    if (!text){
+      var meta = document.querySelector('meta[property="og:description"], meta[name="description"]');
+      text = normalize(meta && meta.content ? String(meta.content) : '');
+    }
+
+    text = String(text || '')
+      .replace(/\\r/g, '')
+      .replace(/[ \\t]+\\n/g, '\\n')
+      .replace(/\\n[ \\t]+/g, '\\n')
+      .replace(/[ \\t]{2,}/g, ' ')
+      .replace(/\\n{3,}/g, '\\n\\n')
+      .trim();
+    if (text.length > 6000) text = text.slice(0, 6000);
+
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'POST_CONTENT_TEXT',
+      text: text,
+      href: location.href
+    }));
+  }catch(e){
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+      type:'POST_CONTENT_TEXT',
+      text:'',
+      error: String(e)
+    }));
+  }
+})();true;`;
+
+function isPostDetailUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    const path = u.pathname || '';
+    if (/CommentList\.naver/i.test(path)) return false;
+    if (/postview\.naver/i.test(path)) return true;
+    if (/^m\.blog\.naver\.com$/i.test(u.hostname)) {
+      const seg = path.split('/').filter(Boolean);
+      if (seg.length >= 2 && /^\d{6,}$/.test(seg[seg.length - 1])) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export default function ReaderWebViewScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -141,6 +289,97 @@ export default function ReaderWebViewScreen() {
   const [canGoBack, setCanGoBack] = React.useState(false);
   const [currentUrl, setCurrentUrl] = React.useState(initialUrl);
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
+  const [isPostPage, setIsPostPage] = React.useState<boolean>(isPostDetailUrl(initialUrl));
+  const [isReadingPost, setIsReadingPost] = React.useState(false);
+  const [speechSpeedLevel, setSpeechSpeedLevel] = React.useState<1 | 2 | 3>(2);
+  const [speechVoiceId, setSpeechVoiceId] = React.useState<string | undefined>(undefined);
+  const speechRateRef = React.useRef(0.95);
+  const speechSpeedLevelRef = React.useRef<1 | 2 | 3>(2);
+  const speechQueueRef = React.useRef<Array<{ text: string; pauseType: 'line' | 'paragraph' }>>([]);
+  const speechPauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechStoppingRef = React.useRef(false);
+
+  const normalizeLineForSpeech = React.useCallback((line: string) => {
+    let text = String(line || '').trim();
+    // 한글 뒤 괄호 한자 표기는 중복 낭독되므로 제거
+    text = text.replace(/[（(]\s*[\u2E80-\u2EFF\u3400-\u9FFF\uF900-\uFAFF\s·ㆍ]+\s*[)）]/g, '');
+    // "1. 1990년" 형태를 소수점으로 읽지 않도록 번호 표기 점만 제거
+    text = text.replace(/^(\d{1,3})\.\s+(?=\d)/, '$1 ');
+    // "1 1500년"처럼 번호와 연도가 붙어 한 숫자로 읽히는 것을 방지
+    text = text.replace(/^(\d{1,3})\s+(\d{3,4}\s*년\b)/, '$1, $2');
+    return text.replace(/\s{2,}/g, ' ').trim();
+  }, []);
+
+  const speechRate = React.useMemo(() => {
+    if (speechSpeedLevel === 1) return 0.85;
+    if (speechSpeedLevel === 3) return 1.08;
+    return 0.95;
+  }, [speechSpeedLevel]);
+
+  React.useEffect(() => {
+    speechRateRef.current = speechRate;
+  }, [speechRate]);
+  React.useEffect(() => {
+    speechSpeedLevelRef.current = speechSpeedLevel;
+  }, [speechSpeedLevel]);
+
+  const cycleSpeechSpeed = React.useCallback(() => {
+    setSpeechSpeedLevel((prev) => {
+      const next = prev === 3 ? 1 : ((prev + 1) as 2 | 3);
+      speechSpeedLevelRef.current = next;
+      speechRateRef.current = next === 1 ? 0.85 : next === 3 ? 1.08 : 0.95;
+      return next;
+    });
+  }, []);
+
+  const getPauseMs = React.useCallback((pauseType: 'line' | 'paragraph') => {
+    const level = speechSpeedLevelRef.current;
+    if (pauseType === 'paragraph') {
+      if (level === 1) return 560;
+      if (level === 3) return 300;
+      return 420;
+    }
+    if (level === 1) return 300;
+    if (level === 3) return 150;
+    return 220;
+  }, []);
+
+  const pickDefaultMaleVoice = React.useCallback(async () => {
+    try {
+      const voices = await Speech.getAvailableVoicesAsync();
+      if (!voices || voices.length === 0) return;
+
+      const koVoices = voices.filter((v) =>
+        String(v.language || '')
+          .toLowerCase()
+          .startsWith('ko')
+      );
+      const pool = koVoices.length > 0 ? koVoices : voices;
+      const maleHints = ['male', 'man', '남', '남성', 'masculine'];
+      const femaleHints = ['female', 'woman', '여', '여성'];
+
+      const score = (v: { identifier?: string; name?: string; language?: string; quality?: string }) => {
+        const hay = `${v.name || ''} ${v.identifier || ''}`.toLowerCase();
+        let s = 0;
+        if (String(v.language || '').toLowerCase().startsWith('ko')) s += 20;
+        maleHints.forEach((k) => {
+          if (hay.includes(k)) s += 30;
+        });
+        femaleHints.forEach((k) => {
+          if (hay.includes(k)) s -= 20;
+        });
+        if (String(v.quality || '').toLowerCase().includes('enhanced')) s += 5;
+        return s;
+      };
+
+      const best = [...pool].sort((a, b) => score(b) - score(a))[0];
+      if (best?.identifier) {
+        setSpeechVoiceId(best.identifier);
+      }
+    } catch {
+      // keep platform default
+    }
+  }, []);
 
   const palette = React.useMemo(
     () => ({
@@ -312,20 +551,92 @@ export default function ReaderWebViewScreen() {
         }
 
         if (msg?.type === 'PAGE_INFO') {
-          if (msg.isPost && msg.title) {
+          const href = String(msg.href || '');
+          const detailPost = isPostDetailUrl(href);
+          setIsPostPage(detailPost);
+
+          if (detailPost && msg.title) {
             const title = (msg.title || '').toString().trim();
             if (!title.startsWith('댓글 : ')) {
               setHeaderTitle(title);
             }
-          } else if (!msg.isPost) {
+          } else {
             setHeaderTitle('');
           }
+        }
+
+        if (msg?.type === 'POST_CONTENT_TEXT') {
+          const content = String(msg.text || '').trim();
+          if (!content) {
+            setIsReadingPost(false);
+            Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+            return;
+          }
+          const paragraphs = content
+            .split(/\n{2,}/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          const queue: Array<{ text: string; pauseType: 'line' | 'paragraph' }> = [];
+          paragraphs.forEach((paragraph) => {
+            const lines = paragraph
+              .split(/\n+/)
+              .map((line) => normalizeLineForSpeech(line))
+              .filter((line) => line.length > 0);
+            lines.forEach((line, idx) => {
+              queue.push({
+                text: line,
+                pauseType: idx === lines.length - 1 ? 'paragraph' : 'line',
+              });
+            });
+          });
+
+          if (!queue.length) {
+            setIsReadingPost(false);
+            Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+            return;
+          }
+
+          speechStoppingRef.current = false;
+          speechQueueRef.current = queue;
+          setIsReadingPost(true);
+          Speech.stop();
+          const speakFromQueue = () => {
+            if (speechStoppingRef.current) {
+              setIsReadingPost(false);
+              return;
+            }
+            const current = speechQueueRef.current.shift();
+            if (!current) {
+              setIsReadingPost(false);
+              return;
+            }
+            Speech.speak(current.text, {
+              language: 'ko-KR',
+              rate: speechRateRef.current,
+              pitch: 0.9,
+              voice: speechVoiceId,
+              onDone: () => {
+                if (speechStoppingRef.current) {
+                  setIsReadingPost(false);
+                  return;
+                }
+                if (speechPauseTimerRef.current) clearTimeout(speechPauseTimerRef.current);
+                speechPauseTimerRef.current = setTimeout(() => {
+                  speechPauseTimerRef.current = null;
+                  speakFromQueue();
+                }, getPauseMs(current.pauseType));
+              },
+              onStopped: () => setIsReadingPost(false),
+              onError: () => setIsReadingPost(false),
+            });
+          };
+          speakFromQueue();
         }
       } catch (err) {
         console.error('Error handling WebView message:', err);
       }
     },
-    [applyRulesToWeb, handleAuthorLongPress]
+    [applyRulesToWeb, getPauseMs, handleAuthorLongPress, normalizeLineForSpeech, speechVoiceId]
   );
 
   // 5) URL/히스토리 추적 (로그인 리디렉션 등도 캐치)
@@ -337,11 +648,56 @@ export default function ReaderWebViewScreen() {
         if (!/postview\.naver|CommentList\.naver/i.test(new URL(s.url).pathname)) {
           setHeaderTitle('');
         }
+        setIsPostPage(isPostDetailUrl(s.url));
       }
     } catch {
       // ignore parse errors
     }
   };
+
+  const handleReadPost = React.useCallback(() => {
+    if (isReadingPost) {
+      speechStoppingRef.current = true;
+      speechQueueRef.current = [];
+      if (speechPauseTimerRef.current) {
+        clearTimeout(speechPauseTimerRef.current);
+        speechPauseTimerRef.current = null;
+      }
+      Speech.stop();
+      setIsReadingPost(false);
+      return;
+    }
+    webRef.current?.injectJavaScript(POST_CONTENT_EXTRACT_IIFE);
+  }, [isReadingPost]);
+
+  React.useEffect(() => {
+    return () => {
+      speechStoppingRef.current = true;
+      speechQueueRef.current = [];
+      if (speechPauseTimerRef.current) {
+        clearTimeout(speechPauseTimerRef.current);
+        speechPauseTimerRef.current = null;
+      }
+      Speech.stop();
+    };
+  }, []);
+
+  React.useEffect(() => {
+    void pickDefaultMaleVoice();
+  }, [pickDefaultMaleVoice]);
+
+  React.useEffect(() => {
+    if (!isPostPage && isReadingPost) {
+      speechStoppingRef.current = true;
+      speechQueueRef.current = [];
+      if (speechPauseTimerRef.current) {
+        clearTimeout(speechPauseTimerRef.current);
+        speechPauseTimerRef.current = null;
+      }
+      Speech.stop();
+      setIsReadingPost(false);
+    }
+  }, [isPostPage, isReadingPost]);
 
   // 6) 메인으로 복귀
   const goToInitialScreen = React.useCallback(() => {
@@ -437,6 +793,22 @@ export default function ReaderWebViewScreen() {
         </Text>
 
         <View style={S.sideRight}>
+          {isPostPage && (
+            <Pressable
+              onPress={handleReadPost}
+              style={[
+                S.reqBtn,
+                {
+                  borderColor: palette.buttonBorder,
+                  backgroundColor: palette.buttonBackground,
+                },
+              ]}
+            >
+              <Text style={[S.reqText, { color: palette.textPrimary }]}>
+                {isReadingPost ? '중지' : '읽기'}
+              </Text>
+            </Pressable>
+          )}
           <HeaderFilterButton
             activeCount={activeCount}
             onPress={() => setShow(true)}
@@ -483,6 +855,16 @@ export default function ReaderWebViewScreen() {
         style={[S.web, { backgroundColor: palette.background }]}
       />
 
+      {isReadingPost && (
+        <Pressable
+          onPress={cycleSpeechSpeed}
+          style={S.speedFab}
+          android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+        >
+          <Text style={S.speedFabText}>{speechSpeedLevel}단계</Text>
+        </Pressable>
+      )}
+
       <FilterModal
         visible={show}
         onClose={() => setShow(false)}
@@ -526,5 +908,23 @@ const S = StyleSheet.create({
   },
   reqText: {
     fontWeight: '600',
+  },
+  speedFab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 28,
+    minWidth: 72,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    elevation: 5,
+  },
+  speedFabText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
