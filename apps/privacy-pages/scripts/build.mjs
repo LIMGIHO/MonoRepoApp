@@ -38,15 +38,42 @@ function getExpoVersion(appJsonPath) {
   return version.trim();
 }
 
+function resolveLatestVersion({ appJsonPath, appKey, currentPolicy, currentGlobalAndroid }) {
+  if (existsSync(appJsonPath)) {
+    return getExpoVersion(appJsonPath);
+  }
+
+  const fallbackVersion =
+    (typeof currentPolicy.latestVersion === 'string' && currentPolicy.latestVersion.trim()) ||
+    (typeof currentGlobalAndroid.latestVersion === 'string' && currentGlobalAndroid.latestVersion.trim()) ||
+    null;
+
+  if (!fallbackVersion) {
+    throw new Error(`Cannot resolve latestVersion for ${appKey}: missing app.json and no fallback version`);
+  }
+
+  console.warn(
+    `[privacy-pages] app.json not found for ${appKey} (${appJsonPath}). Using fallback latestVersion=${fallbackVersion}`
+  );
+  return fallbackVersion;
+}
+
 const updatedAt = new Date().toISOString().slice(0, 10);
 const globalVersionPath = resolve(distDir, 'version.json');
 const globalVersion = existsSync(globalVersionPath) ? readJson(globalVersionPath) : { updatedAt, apps: {} };
 
 for (const target of VERSION_TARGETS) {
   const appJsonPath = resolve(repoRoot, target.appJsonPath);
-  const appVersion = getExpoVersion(appJsonPath);
   const appVersionJsonPath = resolve(distDir, target.appKey, 'version.json');
   const currentPolicy = existsSync(appVersionJsonPath) ? readJson(appVersionJsonPath) : {};
+  const currentGlobalApp = (globalVersion.apps?.[target.appKey] ?? {});
+  const currentGlobalAndroid = (currentGlobalApp.android ?? {});
+  const appVersion = resolveLatestVersion({
+    appJsonPath,
+    appKey: target.appKey,
+    currentPolicy,
+    currentGlobalAndroid,
+  });
 
   const nextPolicy = {
     ...currentPolicy,
@@ -62,8 +89,6 @@ for (const target of VERSION_TARGETS) {
 
   writeJson(appVersionJsonPath, nextPolicy);
 
-  const currentGlobalApp = (globalVersion.apps?.[target.appKey] ?? {});
-  const currentGlobalAndroid = (currentGlobalApp.android ?? {});
   globalVersion.apps = globalVersion.apps ?? {};
   globalVersion.apps[target.appKey] = {
     ...currentGlobalApp,
