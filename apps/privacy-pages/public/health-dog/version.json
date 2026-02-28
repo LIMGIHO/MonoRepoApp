@@ -1,8 +1,8 @@
 {
   "app": "health-dog",
   "platform": "android",
-  "minimumVersion": "1.0.0",
-  "latestVersion": "1.0.0",
+  "minimumVersion": "0.2.2",
+  "latestVersion": "0.2.1",
   "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app",
   "storeUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app",
   "title": "업데이트 안내",
