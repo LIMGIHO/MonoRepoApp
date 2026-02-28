@@ -8,7 +8,9 @@ import RootNavigator from './src/interfaces/navigation/rootNavigator';
 
 export default function App() {
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  const policyUrl = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl : undefined;
+  const defaultUpdatePolicyUrl = 'https://limgiho.github.io/privacy-pages/comment-filter/version.json';
+  const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
+  const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
   const currentVersion = Constants.expoConfig?.version ?? '0.0.0';
 
   update.useUpdatePrompt({
