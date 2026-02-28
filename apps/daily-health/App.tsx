@@ -223,7 +223,7 @@ export default function App(): React.ReactElement {
   }, []);
 
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
-  const defaultUpdatePolicyUrl = 'https://limgiho.github.io/healthdog-privacy/version.json';
+  const defaultUpdatePolicyUrl = 'https://limgiho.github.io/privacy-pages/health-dog/version.json';
   const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
   const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
   const currentVersion = Constants.expoConfig?.version ?? '0.0.0';

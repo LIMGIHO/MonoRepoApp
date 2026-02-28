@@ -32,12 +32,12 @@ jobs:
       - name: Build privacy pages
         run: pnpm --filter @apps/privacy-pages build
 
-      - name: Deploy to LIMGIHO/healthdog-privacy
+      - name: Deploy to LIMGIHO/privacy-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           personal_token: ${{ secrets.HEALTHDOG_PRIVACY_PAGES_TOKEN }}
-          external_repository: LIMGIHO/healthdog-privacy
+          external_repository: LIMGIHO/privacy-pages
           publish_branch: main
-          publish_dir: apps/privacy-pages/dist/health-dog
+          publish_dir: apps/privacy-pages/dist
           force_orphan: true
-          commit_message: 'chore: deploy health-dog privacy page from monorepo'
+          commit_message: 'chore: deploy privacy pages from monorepo'
