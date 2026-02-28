@@ -24,6 +24,10 @@
       "import": "./src/support/index.ts",
       "default": "./src/support/index.ts"
     },
+    "./update": {
+      "import": "./src/update/index.ts",
+      "default": "./src/update/index.ts"
+    },
     "./ads/banner": {
       "import": "./src/ads/banner.ts",
       "default": "./src/ads/banner.ts"

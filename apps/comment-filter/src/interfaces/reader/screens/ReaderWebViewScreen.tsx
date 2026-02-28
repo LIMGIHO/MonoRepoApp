@@ -47,6 +47,12 @@ import HeaderFilterButton from '../components/HeaderFilterButton';
 import FilterModal from '../components/FilterModal';
 
 type RouteParams = { initialUrl: string };
+type DeviceSpeechVoice = {
+  identifier?: string;
+  name?: string;
+  language?: string;
+  quality?: string;
+};
 
 // 제목 프로브(IIFE) – 포스트 및 댓글 페이지에서 제목을 RN으로 전송
 const TITLE_PROBE_IIFE = `(function(){
@@ -295,6 +301,8 @@ export default function ReaderWebViewScreen() {
   const [speechVoiceId, setSpeechVoiceId] = React.useState<string | undefined>(undefined);
   const speechRateRef = React.useRef(0.95);
   const speechSpeedLevelRef = React.useRef<1 | 2 | 3>(2);
+  const speechVoiceIdRef = React.useRef<string | undefined>(undefined);
+  const availableVoicesRef = React.useRef<DeviceSpeechVoice[]>([]);
   const speechQueueRef = React.useRef<Array<{ text: string; pauseType: 'line' | 'paragraph' }>>([]);
   const speechPauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechStoppingRef = React.useRef(false);
@@ -303,10 +311,15 @@ export default function ReaderWebViewScreen() {
     let text = String(line || '').trim();
     // 한글 뒤 괄호 한자 표기는 중복 낭독되므로 제거
     text = text.replace(/[（(]\s*[\u2E80-\u2EFF\u3400-\u9FFF\uF900-\uFAFF\s·ㆍ]+\s*[)）]/g, '');
-    // "1. 1990년" 형태를 소수점으로 읽지 않도록 번호 표기 점만 제거
-    text = text.replace(/^(\d{1,3})\.\s+(?=\d)/, '$1 ');
-    // "1 1500년"처럼 번호와 연도가 붙어 한 숫자로 읽히는 것을 방지
-    text = text.replace(/^(\d{1,3})\s+(\d{3,4}\s*년\b)/, '$1, $2');
+    // "1. 1990년", "1) 25개"처럼 넘버링 뒤 숫자가 오면 쉼표를 넣어 끊어 읽게 함
+    const numberingMatch = text.match(/^(\d{1,3})(?:[.)])?\s+(.+)$/);
+    if (numberingMatch) {
+      const [, order, restRaw] = numberingMatch;
+      const rest = restRaw.trimStart();
+      if (/^\d/.test(rest)) {
+        text = `${order}, ${rest}`;
+      }
+    }
     return text.replace(/\s{2,}/g, ' ').trim();
   }, []);
 
@@ -322,6 +335,9 @@ export default function ReaderWebViewScreen() {
   React.useEffect(() => {
     speechSpeedLevelRef.current = speechSpeedLevel;
   }, [speechSpeedLevel]);
+  React.useEffect(() => {
+    speechVoiceIdRef.current = speechVoiceId;
+  }, [speechVoiceId]);
 
   const cycleSpeechSpeed = React.useCallback(() => {
     setSpeechSpeedLevel((prev) => {
@@ -344,10 +360,11 @@ export default function ReaderWebViewScreen() {
     return 220;
   }, []);
 
-  const pickDefaultMaleVoice = React.useCallback(async () => {
+  const pickPreferredVoice = React.useCallback(async () => {
     try {
       const voices = await Speech.getAvailableVoicesAsync();
       if (!voices || voices.length === 0) return;
+      availableVoicesRef.current = voices;
 
       const koVoices = voices.filter((v) =>
         String(v.language || '')
@@ -362,6 +379,7 @@ export default function ReaderWebViewScreen() {
         const hay = `${v.name || ''} ${v.identifier || ''}`.toLowerCase();
         let s = 0;
         if (String(v.language || '').toLowerCase().startsWith('ko')) s += 20;
+        if (/enhanced|premium|high|neural/.test(String(v.quality || '').toLowerCase())) s += 10;
         maleHints.forEach((k) => {
           if (hay.includes(k)) s += 30;
         });
@@ -372,8 +390,13 @@ export default function ReaderWebViewScreen() {
         return s;
       };
 
+      const selected = speechVoiceIdRef.current;
+      const hasSelected =
+        !!selected && voices.some((voice) => String(voice.identifier || '') === String(selected));
+      if (hasSelected) return;
+
       const best = [...pool].sort((a, b) => score(b) - score(a))[0];
-      if (best?.identifier) {
+      if (best?.identifier && best.identifier !== selected) {
         setSpeechVoiceId(best.identifier);
       }
     } catch {
@@ -610,11 +633,18 @@ export default function ReaderWebViewScreen() {
               setIsReadingPost(false);
               return;
             }
+            const selectedVoice = speechVoiceIdRef.current;
+            const hasSelectedVoice =
+              !!selectedVoice &&
+              availableVoicesRef.current.some(
+                (voice) => String(voice.identifier || '') === String(selectedVoice)
+              );
+            const voiceToUse = hasSelectedVoice ? selectedVoice : undefined;
             Speech.speak(current.text, {
               language: 'ko-KR',
               rate: speechRateRef.current,
               pitch: 0.9,
-              voice: speechVoiceId,
+              voice: voiceToUse,
               onDone: () => {
                 if (speechStoppingRef.current) {
                   setIsReadingPost(false);
@@ -627,7 +657,19 @@ export default function ReaderWebViewScreen() {
                 }, getPauseMs(current.pauseType));
               },
               onStopped: () => setIsReadingPost(false),
-              onError: () => setIsReadingPost(false),
+              onError: () => {
+                if (voiceToUse) {
+                  setSpeechVoiceId(undefined);
+                  speechQueueRef.current.unshift(current);
+                  if (speechPauseTimerRef.current) clearTimeout(speechPauseTimerRef.current);
+                  speechPauseTimerRef.current = setTimeout(() => {
+                    speechPauseTimerRef.current = null;
+                    speakFromQueue();
+                  }, 0);
+                  return;
+                }
+                setIsReadingPost(false);
+              },
             });
           };
           speakFromQueue();
@@ -636,7 +678,7 @@ export default function ReaderWebViewScreen() {
         console.error('Error handling WebView message:', err);
       }
     },
-    [applyRulesToWeb, getPauseMs, handleAuthorLongPress, normalizeLineForSpeech, speechVoiceId]
+    [applyRulesToWeb, getPauseMs, handleAuthorLongPress, normalizeLineForSpeech]
   );
 
   // 5) URL/히스토리 추적 (로그인 리디렉션 등도 캐치)
@@ -683,8 +725,8 @@ export default function ReaderWebViewScreen() {
   }, []);
 
   React.useEffect(() => {
-    void pickDefaultMaleVoice();
-  }, [pickDefaultMaleVoice]);
+    void pickPreferredVoice();
+  }, [pickPreferredVoice]);
 
   React.useEffect(() => {
     if (!isPostPage && isReadingPost) {

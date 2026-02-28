@@ -278,10 +278,15 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   ]);
 
   const startRestTimer = useCallback((exercise: WorkoutExerciseLog, setId: string, defaultRestSeconds?: number) => {
-    const resolvedRestSeconds =
+    const exerciseRestSeconds =
+      Number.isFinite(exercise.restSeconds) && (exercise.restSeconds ?? 0) > 0
+        ? Math.max(1, Math.round(exercise.restSeconds as number))
+        : 0;
+    const fallbackRestSeconds =
       Number.isFinite(defaultRestSeconds) && (defaultRestSeconds ?? 0) > 0
         ? Math.max(1, Math.round(defaultRestSeconds as number))
-        : exercise.restSeconds;
+        : 0;
+    const resolvedRestSeconds = exerciseRestSeconds || fallbackRestSeconds;
 
     if (!resolvedRestSeconds || resolvedRestSeconds <= 0) {
       return;

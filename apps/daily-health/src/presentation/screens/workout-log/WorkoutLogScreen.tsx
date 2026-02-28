@@ -787,14 +787,18 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const startRestTimer = useCallback(
     (exercise: WorkoutExerciseLog, setId: string) => {
-      restTimer.startRestTimer(exercise, setId, defaultRestSeconds);
+      restTimer.startRestTimer(exercise, setId);
     },
-    [defaultRestSeconds, restTimer]
+    [restTimer]
   );
   const adjustRestTimer = restTimer.adjustRestTimer;
   const restartRestTimer = restTimer.restartRestTimer;
   const skipRestTimer = restTimer.skipRestTimer;
   const dismissRestMessage = restTimer.dismissRestMessage;
+  const clearRestNotifications = useCallback(() => {
+    skipRestTimer();
+    dismissRestMessage();
+  }, [dismissRestMessage, skipRestTimer]);
 
   const resolveDefaultWeightIncrement = useCallback(() => {
     const minPlateWeight = selectedProgram?.settings?.equipment?.minPlateWeight;
@@ -913,7 +917,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         programExerciseId: createId('adhoc-exercise'),
         name: trimmedName,
         notes: null,
-        restSeconds: 90,
+        restSeconds: Math.max(1, Math.round(defaultRestSeconds)),
         weightIncrementKg: null,
         imageKey,
         metricType,
@@ -938,6 +942,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     sessionId,
     sessions,
     updateSession,
+    defaultRestSeconds,
   ]);
 
   const finalizeTimeSet = useCallback(
@@ -1204,6 +1209,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
             {
               text: '이전 운동 완료 처리하고 오늘 운동 시작',
               onPress: () => {
+                clearRestNotifications();
                 completeSession(latestInProgressSession.id);
                 executeStart(undefined, selectedDate, true);
               },
@@ -1731,14 +1737,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           return;
         }
       }
-      skipRestTimer();
-      dismissRestMessage();
+      clearRestNotifications();
       completeSession(sessionId, timestamp);
     } finally {
       isCompletingSessionRef.current = false;
       setIsCompletingSession(false);
     }
-  }, [completeSession, dismissRestMessage, isActivePremium, sessionId, showRewarded, skipRestTimer]);
+  }, [clearRestNotifications, completeSession, isActivePremium, sessionId, showRewarded]);
 
   const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean }) => {
     if (!sessionId) return;
@@ -1938,6 +1943,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       {
         text: '이전 운동 완료 처리하고 다음 분할로 이동',
         onPress: () => {
+          clearRestNotifications();
           completeSession(pendingPastSession.id);
           const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
           setSelectedDayId(nextTarget);
@@ -1946,7 +1952,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       },
       { text: '나중에', style: 'cancel' },
     ]);
-  }, [completeSession, latestCompletedSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
+  }, [clearRestNotifications, completeSession, latestCompletedSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
 
   const handleSelectProgramFromPicker = useCallback(
     (programId: string) => {

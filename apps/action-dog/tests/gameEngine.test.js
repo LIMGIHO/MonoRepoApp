@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+
+import { createInitialGameState, restartGame, stepGame, tapLane } from '../src/application/gameEngine';
+import { BOARD_ROWS, LANE_COUNT, ROW_GENERATE_INTERVAL_MS, SCORE_PER_BLOCK } from '../src/domain/gameConstants';
+
+const makeEmptyBoard = () =>
+  Array.from({ length: BOARD_ROWS }, () => Array.from({ length: LANE_COUNT }).fill(null));
+
+const laneHeight = (board, lane) => {
+  let count = 0;
+  for (let row = 0; row < BOARD_ROWS; row += 1) {
+    if (board[row][lane] === null) {
+      break;
+    }
+    count += 1;
+  }
+  return count;
+};
+
+describe('action-dog game engine (엄마의 3단정리 룰)', () => {
+  it('재시작 시 시작 줄이 생성된다', () => {
+    const state = restartGame(() => 0);
+
+    for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+      expect(laneHeight(state.board, lane)).toBe(4);
+    }
+
+    expect(state.phase).toBe('playing');
+    expect(state.selectedLane).toBeNull();
+  });
+
+  it('주기마다 한 줄(3블록)이 내려온다', () => {
+    const state = restartGame(() => 0.3);
+    const next = stepGame(state, ROW_GENERATE_INTERVAL_MS, () => 0.3);
+
+    for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+      expect(laneHeight(next.board, lane)).toBe(5);
+    }
+  });
+
+  it('행 생성 시 동일 열 상단 2개와 같은 색의 3연속은 피한다', () => {
+    const board = makeEmptyBoard();
+    board[0][0] = 'red';
+    board[1][0] = 'red';
+
+    const base = {
+      ...createInitialGameState(),
+      board,
+      rowAccumulatorMs: ROW_GENERATE_INTERVAL_MS,
+    };
+
+    const next = stepGame(base, 0, () => 0);
+
+    expect(next.board[0][0]).not.toBe('red');
+  });
+
+  it('첫 탭은 열 선택, 두 번째 탭은 이동으로 동작한다', () => {
+    const board = makeEmptyBoard();
+    board[0][0] = 'red';
+    board[1][0] = 'blue';
+    board[0][1] = 'yellow';
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+    };
+
+    const selected = tapLane(state, 0);
+    expect(selected.selectedLane).toBe(0);
+
+    const moved = tapLane(selected, 1);
+    expect(moved.selectedLane).toBeNull();
+    expect(moved.board[1][1]).toBe('blue');
+    expect(moved.board[1][0]).toBeNull();
+  });
+
+  it('이동 후 하단 3개가 같으면 제거되고 점수/콤보가 반영된다', () => {
+    const board = makeEmptyBoard();
+    board[0][0] = 'green';
+    board[0][1] = 'green';
+    board[1][1] = 'green';
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+    };
+
+    const selected = tapLane(state, 0);
+    const cleared = tapLane(selected, 1);
+
+    expect(cleared.board[0][1]).toBeNull();
+    expect(cleared.board[1][1]).toBeNull();
+    expect(cleared.board[2][1]).toBeNull();
+    expect(cleared.removedBlocks).toBe(3);
+    expect(cleared.combo).toBe(1);
+    expect(cleared.score).toBe(3 * SCORE_PER_BLOCK);
+  });
+
+  it('열이 가득 찬 상태에서 다음 생성 타이밍이 오면 게임오버 된다', () => {
+    const board = makeEmptyBoard();
+    for (let row = 0; row < BOARD_ROWS; row += 1) {
+      board[row][2] = 'purple';
+    }
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+      rowAccumulatorMs: ROW_GENERATE_INTERVAL_MS,
+    };
+
+    const next = stepGame(state, 0, () => 0.5);
+
+    expect(next.phase).toBe('game_over');
+    expect(next.gameOverReason).toBe('danger_line');
+  });
+});

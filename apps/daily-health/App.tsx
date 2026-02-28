@@ -2,6 +2,7 @@ import 'react-native-gesture-handler';
 
 import React, { useEffect, useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import Constants from 'expo-constants';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -35,6 +36,7 @@ import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogConte
 import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
 import { PremiumProvider } from './src/application/contexts/PremiumContext';
 import { communityTabButtonRef } from './src/presentation/navigation/tabButtonRefs';
+import { update } from '@packages/lib';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -219,6 +221,27 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     console.log('[App] __DEV__', __DEV__);
   }, []);
+
+  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
+  const defaultUpdatePolicyUrl = 'https://limgiho.github.io/healthdog-privacy/health-dog/version.json';
+  const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
+  const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
+  const currentVersion = Constants.expoConfig?.version ?? '0.0.0';
+
+  update.useUpdatePrompt({
+    currentVersion,
+    policyUrl,
+    fallbackPolicy: {
+      storeUrl: 'https://play.google.com/store/apps/details?id=com.healthdog.app',
+      title: '업데이트 안내',
+      optionalMessage: '새 버전이 있습니다. 업데이트 후 더 안정적으로 사용할 수 있어요.',
+      forceMessage: '계속 사용하려면 최신 버전으로 업데이트해 주세요.',
+    },
+    requiredOpenStrategy: 'immediate',
+    onError: (error) => {
+      console.warn('[UpdatePrompt] check failed', error);
+    },
+  });
 
   const navigationTheme = useMemo(
     () => ({
