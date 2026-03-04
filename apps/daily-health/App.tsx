@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -272,6 +272,9 @@ export default function App(): React.ReactElement {
                         <StatusBar style="light" backgroundColor="#050607" translucent={false} />
                         <RootNavigator />
                       </NavigationContainer>
+                      <View pointerEvents="none" style={styles.versionBadge}>
+                        <Text style={styles.versionText}>v{currentVersion}</Text>
+                      </View>
                     </WorkoutLogProvider>
                   </ProgramSharingProvider>
                 </ProgramProvider>
@@ -283,3 +286,20 @@ export default function App(): React.ReactElement {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  versionBadge: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  versionText: {
+    color: '#C7D2FE',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+});

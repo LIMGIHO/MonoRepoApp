@@ -68,6 +68,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   const alarmStopTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pendingAlarmDeadlineRef = useRef<number | null>(null);
   const pendingAlarmCauseRef = useRef<AlarmRetryCause | null>(null);
+  const activeAlarmSoundRef = useRef<Audio.Sound | null>(null);
 
   const setRestTimer = useCallback((value: SetStateAction<RestTimerState | null>) => {
     setRestTimerState((current) => {
@@ -79,6 +80,24 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
   }, []);
 
   const restTimer = restTimerState;
+
+  const stopActiveAlarmSound = useCallback(async () => {
+    const sound = activeAlarmSoundRef.current;
+    activeAlarmSoundRef.current = null;
+    if (!sound) {
+      return;
+    }
+    try {
+      await sound.stopAsync();
+    } catch {
+      // ignore
+    }
+    try {
+      await sound.unloadAsync();
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => () => {
     if (timeoutRef.current) {
@@ -93,10 +112,12 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       clearTimeout(alarmStopTimeoutRef.current);
       alarmStopTimeoutRef.current = null;
     }
+    void stopActiveAlarmSound();
   }, []);
 
   const playAlarmSound = useCallback(async (): Promise<boolean> => {
     try {
+      await stopActiveAlarmSound();
       if (alarmStopTimeoutRef.current) {
         clearTimeout(alarmStopTimeoutRef.current);
         alarmStopTimeoutRef.current = null;
@@ -116,22 +137,19 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
         isLooping: true,
         volume: 0.95,
       });
+      activeAlarmSoundRef.current = sound;
 
       const playbackMs = Math.max(1200, vibrationDurationMs);
       alarmStopTimeoutRef.current = setTimeout(() => {
         alarmStopTimeoutRef.current = null;
-        sound.stopAsync()
-          .catch(() => { })
-          .finally(() => {
-            sound.unloadAsync().catch(() => { });
-          });
+        void stopActiveAlarmSound();
       }, playbackMs);
       return true;
     } catch (error) {
       console.warn('[RestTimer] Failed to play alarm sound', error);
       return false;
     }
-  }, [vibrationDurationMs]);
+  }, [stopActiveAlarmSound, vibrationDurationMs]);
 
   const clearPendingAlarmRetry = useCallback(() => {
     pendingAlarmDeadlineRef.current = null;
@@ -144,7 +162,8 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       clearTimeout(alarmStopTimeoutRef.current);
       alarmStopTimeoutRef.current = null;
     }
-  }, []);
+    void stopActiveAlarmSound();
+  }, [stopActiveAlarmSound]);
 
   const showRestCompleteMessage = useCallback((message: string, durationMs = 4000) => {
     if (timeoutRef.current) {

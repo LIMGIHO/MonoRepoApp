@@ -35,6 +35,10 @@ import {
   persistFilterSettings,
 } from '../../../application/reader/filterSettingsService';
 import {
+  buildSpeechQueueFromContent,
+  type SpeechPauseType,
+} from '../../../domain/reader/speechRules';
+import {
   ADMOB_REWARDED_UNIT,
   CURRENT_AD_PROVIDER,
   initAds,
@@ -128,6 +132,14 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
   try{
     function normalize(s){ return String(s || '').replace(/[ \\t\\f\\v]+/g,' ').trim(); }
     function stripUrls(s){ return String(s || '').replace(/https?:\\/\\/[^\\s]+/gi, '').trim(); }
+    function isDateTimeMeta(s){
+      var t = normalize(s);
+      if (!t) return false;
+      // 2026. 2. 28. 7:54 / 2026-02-28 07:54 / 2026/2/28 오후 7:54
+      if (/^\\d{4}[.\\/-]\\s*\\d{1,2}[.\\/-]\\s*\\d{1,2}([.]?)\\s*(오전|오후|am|pm)?\\s*\\d{1,2}:\\d{2}$/i.test(t)) return true;
+      if (/^\\d{4}년\\s*\\d{1,2}월\\s*\\d{1,2}일\\s*(오전|오후)?\\s*\\d{1,2}:\\d{2}$/i.test(t)) return true;
+      return false;
+    }
     function isLikelyRelatedLinkBlock(node, text){
       if (!node) return false;
       var anchors = node.querySelectorAll ? node.querySelectorAll('a[href]') : [];
@@ -135,6 +147,19 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
 
       var lowerText = String(text || '').toLowerCase();
       if (/관련|이전|포스팅|이 글|바로가기|더보기|추천/.test(lowerText)) return true;
+
+      var plain = normalize(text || '');
+      var anchorText = '';
+      for (var ai = 0; ai < anchors.length; ai++) {
+        anchorText += ' ' + normalize(anchors[ai].textContent || '');
+      }
+      anchorText = normalize(anchorText);
+      var plainCompact = plain.replace(/\\s+/g, '');
+      var anchorCompact = anchorText.replace(/\\s+/g, '');
+      var onlyAnchorText = !!anchorCompact && plainCompact === anchorCompact;
+      var hasHangul = /[가-힣]/.test(plain);
+      // 참고 링크(영문 제목만 있는 블록)는 본문 낭독에서 제외
+      if (onlyAnchorText && (!hasHangul || /\\|/.test(plain))) return true;
 
       var hasBlogPostLink = false;
       for (var i = 0; i < anchors.length; i++) {
@@ -156,6 +181,7 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
       if (!s) return true;
       if (s.length < 2) return true;
       if (/^https?:\\/\\//i.test(s)) return true;
+      if (isDateTimeMeta(s)) return true;
       if (/^(공감|댓글|공유|목록|더보기|접기|열기)$/i.test(s)) return true;
       if (/이웃추가|본문 기타 기능|폰트 크기|사진 출처|\\[출처\\]|출처\\]|관련글|관련 글|이전 포스팅|태그|저작권|저작\\s*권|무단|공감\\d*|댓글\\d*|all\\s*rights\\s*reserved|copyright|logo|로고|source\\s*[:：]|출처\\s*[:：]|ⓒ|©/i.test(s)) return true;
       return false;
@@ -202,7 +228,30 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
       var seen = Object.create(null);
       for (var i=0;i<blocks.length;i++){
         var blockNode = blocks[i];
+        if (!blockNode) continue;
+        var tag = String(blockNode.tagName || '').toUpperCase();
+        // 목록은 li에서만 처리하고 내부 p는 건너뜀(중복 방지)
+        if (tag === 'P' && blockNode.closest && blockNode.closest('li')) continue;
+
         var t = stripUrls(normalize(blockNode.textContent || ''));
+        if (!t) continue;
+
+        // 네이버 스마트에디터의 ol/li 번호는 textContent에 빠질 수 있어 강제로 보정
+        if (blockNode.closest) {
+          var li = tag === 'LI' ? blockNode : blockNode.closest('li');
+          var ol = li && li.parentElement && String(li.parentElement.tagName || '').toUpperCase() === 'OL'
+            ? li.parentElement
+            : null;
+          if (li && ol) {
+            var idx = 1;
+            var node = li.previousElementSibling;
+            while (node) { idx += 1; node = node.previousElementSibling; }
+            if (!/^\\d{1,3}\\s*[.)]/.test(t)) {
+              t = idx + '. ' + t;
+            }
+          }
+        }
+
         if (isLikelyRelatedLinkBlock(blockNode, t)) continue;
         if (lineLooksLikeNoise(t)) continue;
         if (t.length < 8) continue;
@@ -303,25 +352,9 @@ export default function ReaderWebViewScreen() {
   const speechSpeedLevelRef = React.useRef<1 | 2 | 3>(2);
   const speechVoiceIdRef = React.useRef<string | undefined>(undefined);
   const availableVoicesRef = React.useRef<DeviceSpeechVoice[]>([]);
-  const speechQueueRef = React.useRef<Array<{ text: string; pauseType: 'line' | 'paragraph' }>>([]);
+  const speechQueueRef = React.useRef<Array<{ text: string; pauseType: SpeechPauseType }>>([]);
   const speechPauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechStoppingRef = React.useRef(false);
-
-  const normalizeLineForSpeech = React.useCallback((line: string) => {
-    let text = String(line || '').trim();
-    // 한글 뒤 괄호 한자 표기는 중복 낭독되므로 제거
-    text = text.replace(/[（(]\s*[\u2E80-\u2EFF\u3400-\u9FFF\uF900-\uFAFF\s·ㆍ]+\s*[)）]/g, '');
-    // "1. 1990년", "1) 25개"처럼 넘버링 뒤 숫자가 오면 쉼표를 넣어 끊어 읽게 함
-    const numberingMatch = text.match(/^(\d{1,3})(?:[.)])?\s+(.+)$/);
-    if (numberingMatch) {
-      const [, order, restRaw] = numberingMatch;
-      const rest = restRaw.trimStart();
-      if (/^\d/.test(rest)) {
-        text = `${order}, ${rest}`;
-      }
-    }
-    return text.replace(/\s{2,}/g, ' ').trim();
-  }, []);
 
   const speechRate = React.useMemo(() => {
     if (speechSpeedLevel === 1) return 0.85;
@@ -348,8 +381,13 @@ export default function ReaderWebViewScreen() {
     });
   }, []);
 
-  const getPauseMs = React.useCallback((pauseType: 'line' | 'paragraph') => {
+  const getPauseMs = React.useCallback((pauseType: SpeechPauseType) => {
     const level = speechSpeedLevelRef.current;
+    if (pauseType === 'numbered') {
+      if (level === 1) return 120;
+      if (level === 3) return 60;
+      return 90;
+    }
     if (pauseType === 'paragraph') {
       if (level === 1) return 560;
       if (level === 3) return 300;
@@ -595,23 +633,7 @@ export default function ReaderWebViewScreen() {
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
             return;
           }
-          const paragraphs = content
-            .split(/\n{2,}/)
-            .map((p) => p.trim())
-            .filter(Boolean);
-          const queue: Array<{ text: string; pauseType: 'line' | 'paragraph' }> = [];
-          paragraphs.forEach((paragraph) => {
-            const lines = paragraph
-              .split(/\n+/)
-              .map((line) => normalizeLineForSpeech(line))
-              .filter((line) => line.length > 0);
-            lines.forEach((line, idx) => {
-              queue.push({
-                text: line,
-                pauseType: idx === lines.length - 1 ? 'paragraph' : 'line',
-              });
-            });
-          });
+          const queue = buildSpeechQueueFromContent(content);
 
           if (!queue.length) {
             setIsReadingPost(false);
@@ -678,7 +700,7 @@ export default function ReaderWebViewScreen() {
         console.error('Error handling WebView message:', err);
       }
     },
-    [applyRulesToWeb, getPauseMs, handleAuthorLongPress, normalizeLineForSpeech]
+    [applyRulesToWeb, getPauseMs, handleAuthorLongPress]
   );
 
   // 5) URL/히스토리 추적 (로그인 리디렉션 등도 캐치)

@@ -22,6 +22,7 @@ import PipAndroid from 'pip-android';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Audio } from 'expo-av';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
@@ -57,6 +58,7 @@ const VIBRATION_STORAGE_KEY = 'daily-health/rest-vibration-duration';
 const ALARM_SOUND_STORAGE_KEY = 'daily-health/alarm-sound-enabled';
 const WORKOUT_COACH_KEY = 'daily-health/workout-coach-seen';
 const WORKOUT_COACH_IN_SESSION_KEY = 'daily-health/workout-coach-in-session-seen';
+const ACTIVE_TIME_SET_STORAGE_KEY = 'daily-health/active-time-set';
 const PREP_COUNTDOWN_SECONDS = 5;
 const PREP_COUNTDOWN_WORDS: Record<number, string> = {
   5: 'five',
@@ -66,14 +68,17 @@ const PREP_COUNTDOWN_WORDS: Record<number, string> = {
   1: 'one',
 };
 const REST_ALARM_ASSET = require('../../../../assets/rest-alarm-backup.wav');
+const WORKOUT_KEEP_AWAKE_TAG = 'daily-health/workout-log';
 
 type NextTarget = { exerciseId: string; setId: string } | null;
 type ActiveTimeSetState = {
+  sessionId: string;
   exerciseId: string;
   setId: string;
   exerciseName: string;
   remaining: number;
   duration: number;
+  phaseEndsAt: number;
   isPreparing?: boolean;
 };
 type AddExerciseMetricMode = 'weight' | 'reps' | 'time';
@@ -93,6 +98,31 @@ const computeSetCircleLayout = (windowWidth: number): SetCircleLayout => {
   const approximateSize = (usableWidth - gap * (columns - 1)) / columns;
   const circleSize = Math.max(42, Math.min(approximateSize, 64));
   return { columns, gap, circleSize };
+};
+
+const resolveRemainingSeconds = (phaseEndsAt: number): number =>
+  Math.max(0, Math.ceil((phaseEndsAt - Date.now()) / 1000));
+
+const normalizeRestoredTimeSet = (stored: ActiveTimeSetState): ActiveTimeSetState => {
+  if (stored.isPreparing) {
+    const prepRemaining = resolveRemainingSeconds(stored.phaseEndsAt);
+    if (prepRemaining > 0) {
+      return { ...stored, remaining: prepRemaining, isPreparing: true };
+    }
+    const carriedMainRemaining = Math.max(
+      0,
+      stored.duration - Math.floor((Date.now() - stored.phaseEndsAt) / 1000)
+    );
+    return {
+      ...stored,
+      isPreparing: false,
+      remaining: carriedMainRemaining,
+      phaseEndsAt: Date.now() + carriedMainRemaining * 1000,
+    };
+  }
+
+  const mainRemaining = resolveRemainingSeconds(stored.phaseEndsAt);
+  return { ...stored, remaining: mainRemaining, isPreparing: false };
 };
 
 const WorkoutSessionSummary = ({
@@ -282,6 +312,21 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     return anySessionOnDate;
   }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
   const sessionId = activeSession?.id ?? null;
+
+  useEffect(() => {
+    if (activeSession?.status !== 'in-progress') {
+      deactivateKeepAwake(WORKOUT_KEEP_AWAKE_TAG).catch(() => { });
+      return;
+    }
+
+    activateKeepAwakeAsync(WORKOUT_KEEP_AWAKE_TAG).catch((error) => {
+      console.warn('[WorkoutLog] Failed to activate keep-awake', error);
+    });
+
+    return () => {
+      deactivateKeepAwake(WORKOUT_KEEP_AWAKE_TAG).catch(() => { });
+    };
+  }, [activeSession?.status]);
 
   const warmupCandidateExercise = useMemo(() => {
     if (!activeSession || activeSession.status !== 'in-progress') {
@@ -481,17 +526,26 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           return null;
         }
         if (prev.isPreparing) {
-          if (prev.remaining <= 1) {
+          const prepRemaining = resolveRemainingSeconds(prev.phaseEndsAt);
+          if (prepRemaining <= 0) {
             // 준비 끝, 본 타이머 시작
             return {
               ...prev,
               isPreparing: false,
               remaining: prev.duration,
+              phaseEndsAt: Date.now() + prev.duration * 1000,
             };
           }
-          return { ...prev, remaining: prev.remaining - 1 };
+          if (prepRemaining === prev.remaining) {
+            return prev;
+          }
+          return { ...prev, remaining: prepRemaining };
         }
-        return { ...prev, remaining: Math.max(0, prev.remaining - 1) };
+        const mainRemaining = resolveRemainingSeconds(prev.phaseEndsAt);
+        if (mainRemaining === prev.remaining) {
+          return prev;
+        }
+        return { ...prev, remaining: mainRemaining };
       });
     }, 1000);
     return () => {
@@ -523,6 +577,41 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       setActiveTimeSet(null);
     }
   }, [activeSession?.id, activeSession?.status]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(ACTIVE_TIME_SET_STORAGE_KEY)
+      .then((stored) => {
+        if (!stored) {
+          return;
+        }
+        const parsed = JSON.parse(stored) as ActiveTimeSetState;
+        if (!parsed?.sessionId || !parsed?.exerciseId || !parsed?.setId) {
+          return;
+        }
+        setActiveTimeSet(normalizeRestoredTimeSet(parsed));
+      })
+      .catch((error) => {
+        console.warn('[WorkoutLog] Failed to restore active time set', error);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!activeTimeSet) {
+      AsyncStorage.removeItem(ACTIVE_TIME_SET_STORAGE_KEY).catch(() => { });
+      return;
+    }
+    AsyncStorage.setItem(ACTIVE_TIME_SET_STORAGE_KEY, JSON.stringify(activeTimeSet)).catch(() => { });
+  }, [activeTimeSet]);
+
+  useEffect(() => {
+    if (!activeTimeSet?.sessionId || !sessionId) {
+      return;
+    }
+    if (activeTimeSet.sessionId === sessionId) {
+      return;
+    }
+    setActiveTimeSet(null);
+  }, [activeTimeSet?.sessionId, sessionId]);
 
   useEffect(() => {
     AsyncStorage.getItem(VIBRATION_STORAGE_KEY)
@@ -1279,11 +1368,13 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         const targetSeconds = Math.max(1, setLog.targetReps ?? 0);
         const startTimer = () =>
           setActiveTimeSet({
+            sessionId,
             exerciseId,
             setId,
             exerciseName: exercise.name,
             duration: targetSeconds,
             remaining: PREP_COUNTDOWN_SECONDS, // 5초 준비 시간
+            phaseEndsAt: Date.now() + PREP_COUNTDOWN_SECONDS * 1000,
             isPreparing: true,
           });
         if (activeTimeSet && activeTimeSet.exerciseId === exerciseId && activeTimeSet.setId === setId) {
