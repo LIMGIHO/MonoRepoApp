@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import {
   BLOCK_ACCENT_HEX,
@@ -15,6 +15,13 @@ interface GameBoardProps {
   selectedLane: number | null;
   touchLane: number | null;
 }
+
+const BOARD_PADDING = 6;
+const CELL_GAP = 4;
+const CELL_WIDTH = 78;
+const CELL_HEIGHT = 32;
+const BOARD_WIDTH = BOARD_PADDING * 2 + CELL_WIDTH * LANE_COUNT + CELL_GAP * (LANE_COUNT - 1);
+const BOARD_HEIGHT = BOARD_PADDING * 2 + CELL_HEIGHT * BOARD_ROWS + CELL_GAP * (BOARD_ROWS - 1);
 
 const getBottomRows = (board: BoardCell[][]): number[] => {
   const result: number[] = new Array(LANE_COUNT).fill(-1);
@@ -71,10 +78,32 @@ const BrickCell = ({
 
 export function GameBoard({ board, selectedLane, touchLane }: GameBoardProps) {
   const bottomRows = useMemo(() => getBottomRows(board), [board]);
+  const [wrapperSize, setWrapperSize] = useState({ width: BOARD_WIDTH, height: BOARD_HEIGHT });
+  const scale = Math.max(
+    1,
+    Math.min(wrapperSize.width / BOARD_WIDTH, wrapperSize.height / BOARD_HEIGHT),
+  );
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setWrapperSize({ width, height });
+  };
 
   return (
-    <View style={styles.wrapper}>
-      <View style={styles.board}>
+    <View style={styles.wrapper} onLayout={handleLayout}>
+      <View style={[styles.board, { transform: [{ scale }] }]}>
+        {selectedLane !== null ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.selectedLaneGuide,
+              {
+                left: BOARD_PADDING + selectedLane * (CELL_WIDTH + CELL_GAP),
+                width: CELL_WIDTH,
+              },
+            ]}
+          />
+        ) : null}
         {Array.from({ length: BOARD_ROWS }).map((_, rowIndex) => (
           <View key={`row-${rowIndex}`} style={styles.row}>
             {Array.from({ length: LANE_COUNT }).map((_, lane) => {
@@ -101,6 +130,8 @@ export function GameBoard({ board, selectedLane, touchLane }: GameBoardProps) {
 
 const styles = StyleSheet.create({
   wrapper: {
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -109,16 +140,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 2,
     borderColor: '#323859',
-    padding: 6,
-    gap: 4,
+    padding: BOARD_PADDING,
+    gap: CELL_GAP,
   },
   row: {
     flexDirection: 'row',
-    gap: 4,
+    gap: CELL_GAP,
   },
   cell: {
-    width: 88,
-    height: 30,
+    width: CELL_WIDTH,
+    height: CELL_HEIGHT,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#0f1220',
@@ -129,8 +160,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0c0f1a',
   },
   brick: {
-    width: 84,
-    height: 26,
+    width: 74,
+    height: 28,
     borderRadius: 6,
     borderWidth: 1.5,
     overflow: 'hidden',
@@ -139,12 +170,14 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   brickSelected: {
-    transform: [{ scale: 1.04 }],
-    shadowColor: '#ffffff',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
+    transform: [{ scale: 1.08 }],
+    borderWidth: 2.4,
+    borderColor: '#ffffff',
+    shadowColor: '#a6c7ff',
+    shadowOpacity: 0.52,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 0 },
-    elevation: 3,
+    elevation: 6,
   },
   brickTouch: {
     transform: [{ scale: 1.08 }],
@@ -154,11 +187,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    height: 6,
+    height: 7,
     opacity: 0.75,
   },
   faceRow: {
-    marginTop: 5,
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -170,7 +203,7 @@ const styles = StyleSheet.create({
   },
   mouth: {
     width: 18,
-    height: 3,
+    height: 4,
     borderRadius: 2,
     opacity: 0.82,
   },
@@ -179,7 +212,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 3,
-    marginBottom: 1,
+    marginBottom: 2,
   },
   dot: {
     width: 2,
@@ -195,5 +228,14 @@ const styles = StyleSheet.create({
     height: 2,
     backgroundColor: '#ff4d5a',
     opacity: 0.9,
+  },
+  selectedLaneGuide: {
+    position: 'absolute',
+    top: BOARD_PADDING,
+    bottom: BOARD_PADDING,
+    borderWidth: 1.5,
+    borderColor: 'rgba(176, 206, 255, 0.55)',
+    backgroundColor: 'rgba(120, 164, 255, 0.12)',
+    borderRadius: 8,
   },
 });

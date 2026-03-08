@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createInitialGameState, restartGame, stepGame, tapLane } from '../src/application/gameEngine';
+import { createInitialGameState, forceDropRow, restartGame, stepGame, tapLane } from '../src/application/gameEngine';
 import { BOARD_ROWS, LANE_COUNT, ROW_GENERATE_INTERVAL_MS, SCORE_PER_BLOCK } from '../src/domain/gameConstants';
 
 const makeEmptyBoard = () =>
@@ -52,6 +52,48 @@ describe('action-dog game engine (엄마의 3단정리 룰)', () => {
     const next = stepGame(base, 0, () => 0);
 
     expect(next.board[0][0]).not.toBe('red');
+  });
+
+  it('점수 구간에 따라 생성 가능한 색상 수가 확장된다', () => {
+    const tiers = [
+      { score: 0, expected: 'yellow' },
+      { score: 10_000, expected: 'green' },
+      { score: 25_000, expected: 'orange' },
+      { score: 50_000, expected: 'purple' },
+      { score: 90_000, expected: 'white' },
+    ];
+
+    tiers.forEach(({ score, expected }) => {
+      const state = {
+        ...createInitialGameState(),
+        board: makeEmptyBoard(),
+        score,
+        rowAccumulatorMs: ROW_GENERATE_INTERVAL_MS,
+      };
+
+      const next = stepGame(state, 0, () => 0.999_999);
+      expect(next.board[0][0]).toBe(expected);
+    });
+  });
+
+  it('점수 구간에 따라 줄 생성 속도가 빨라진다', () => {
+    const tiers = [
+      { score: 0, interval: 4_000 },
+      { score: 10_000, interval: 3_800 },
+      { score: 25_000, interval: 3_500 },
+      { score: 50_000, interval: 3_200 },
+      { score: 90_000, interval: 2_800 },
+    ];
+
+    tiers.forEach(({ score, interval }) => {
+      const state = {
+        ...createInitialGameState(),
+        score,
+      };
+
+      const next = stepGame(state, 0, () => 0.2);
+      expect(next.rowIntervalMs).toBe(interval);
+    });
   });
 
   it('첫 탭은 열 선택, 두 번째 탭은 이동으로 동작한다', () => {
@@ -112,5 +154,72 @@ describe('action-dog game engine (엄마의 3단정리 룰)', () => {
 
     expect(next.phase).toBe('game_over');
     expect(next.gameOverReason).toBe('danger_line');
+  });
+
+  it('강제 드롭 액션으로 한 줄이 즉시 내려온다', () => {
+    const state = restartGame(() => 0.2);
+    const next = forceDropRow(state, () => 0.2);
+
+    for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+      expect(laneHeight(next.board, lane)).toBe(5);
+    }
+  });
+
+  it('콤보는 제거 없이 최대 3번 이동까지 유지된다', () => {
+    for (let miss = 1; miss <= 3; miss += 1) {
+      const board = makeEmptyBoard();
+      board[0][0] = 'red';
+      board[0][1] = 'blue';
+      board[0][2] = 'yellow';
+
+      const state = {
+        ...createInitialGameState(),
+        board,
+        combo: 2,
+        comboMissCount: miss - 1,
+        comboExpiresAtMs: 3_000,
+        elapsedMs: 1_000,
+      };
+
+      const next = tapLane(tapLane(state, 0), 1);
+      expect(next.combo).toBe(2);
+      expect(next.comboMissCount).toBe(miss);
+    }
+  });
+
+  it('제거 없이 4번째 이동 실패 시 콤보가 끊긴다', () => {
+    const board = makeEmptyBoard();
+    board[0][0] = 'red';
+    board[0][1] = 'blue';
+    board[0][2] = 'yellow';
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+      combo: 2,
+      comboMissCount: 3,
+      comboExpiresAtMs: 3_000,
+      elapsedMs: 1_000,
+    };
+
+    const next = tapLane(tapLane(state, 0), 1);
+    expect(next.combo).toBe(0);
+    expect(next.comboMissCount).toBe(0);
+    expect(next.comboExpiresAtMs).toBe(0);
+  });
+
+  it('3초가 지나면 콤보가 자동으로 만료된다', () => {
+    const state = {
+      ...createInitialGameState(),
+      combo: 3,
+      comboMissCount: 1,
+      comboExpiresAtMs: 3_000,
+      elapsedMs: 3_000,
+    };
+
+    const next = stepGame(state, 1, () => 0.2);
+    expect(next.combo).toBe(0);
+    expect(next.comboMissCount).toBe(0);
+    expect(next.comboExpiresAtMs).toBe(0);
   });
 });

@@ -15,6 +15,7 @@ const config: ExpoConfig = {
     supportsTablet: false,
     bundleIdentifier: 'com.giholim.actiondog',
   },
+  plugins: ['./plugins/with-android-keyevent'],
 };
 
 export default config;

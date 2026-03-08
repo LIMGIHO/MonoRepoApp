@@ -30,25 +30,34 @@ const LANE_META = [
 ] as const;
 
 interface LaneCharacterProps {
-  lane: number;
+  lane: number | null;
   isTouching: boolean;
 }
 
 export function LaneCharacter({ lane, isTouching }: LaneCharacterProps) {
-  const meta = LANE_META[lane] ?? LANE_META[1];
-  const source = isTouching ? TOUCH_IMAGES[lane] ?? TOUCH_IMAGES[1] : IDLE_IMAGE;
-  const bubbleText = isTouching ? '블록 선택 중' : meta.bubble;
+  const hasLane = lane !== null && lane >= 0 && lane < LANE_META.length;
+  const laneMeta = hasLane ? LANE_META[lane] : undefined;
+  const source = hasLane && isTouching ? TOUCH_IMAGES[lane] : IDLE_IMAGE;
+  const badgeText = laneMeta?.label ?? 'READY';
+  const accent = laneMeta?.accent ?? '#7d8dbf';
+  const bubbleText = laneMeta ? (isTouching ? '블록 선택 중' : laneMeta.bubble) : '열을 선택해 시작';
 
   return (
-    <View style={[styles.frame, { borderColor: meta.accent }]}>
-      <View style={[styles.badge, { backgroundColor: meta.accent }]}>
-        <Text style={styles.badgeText}>{meta.label}</Text>
+    <View style={[styles.frame, { borderColor: accent }]}>
+      <View style={[styles.badge, { backgroundColor: accent }]}>
+        <Text style={styles.badgeText}>{badgeText}</Text>
       </View>
-      <Image
-        source={source}
-        style={[styles.character, !isTouching && { transform: meta.transform }]}
-        resizeMode="contain"
-      />
+      <View style={styles.characterViewport}>
+        <Image
+          source={source}
+          style={[
+            styles.character,
+            laneMeta && !isTouching && { transform: laneMeta.transform },
+            isTouching && styles.characterTouching,
+          ]}
+          resizeMode="contain"
+        />
+      </View>
       <Text style={styles.bubble}>{bubbleText}</Text>
     </View>
   );
@@ -77,9 +86,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   character: {
-    width: 78,
-    height: 78,
+    width: 108,
+    height: 108,
+  },
+  characterViewport: {
+    width: 82,
+    height: 82,
     marginTop: 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  characterTouching: {
+    transform: [{ scale: 1.35 }],
   },
   bubble: {
     marginTop: 1,

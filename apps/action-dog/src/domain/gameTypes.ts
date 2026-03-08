@@ -10,6 +10,8 @@ export interface GameState {
   gameOverReason: GameOverReason | null;
   score: number;
   combo: number;
+  comboMissCount: number;
+  comboExpiresAtMs: number;
   bestCombo: number;
   removedBlocks: number;
   elapsedMs: number;

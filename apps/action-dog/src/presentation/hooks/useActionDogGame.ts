@@ -1,11 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { restartGame, setGamePhase, stepGame, tapLane } from '../../application/gameEngine';
+import { forceDropRow, restartGame, setGamePhase, stepGame, tapLane } from '../../application/gameEngine';
 import { GameState } from '../../domain/gameTypes';
 
 const HIGH_SCORE_KEY = 'action-dog.high-score.v1';
 const TICK_MS = 50;
+const MAX_INPUT_QUEUE = 32;
+const MAX_INPUTS_PER_TICK = 3;
+
+type PendingInput = { type: 'lane'; lane: number } | { type: 'drop' };
 
 const toNumber = (value: string | null): number => {
   if (!value) {
@@ -21,6 +25,7 @@ export const useActionDogGame = () => {
   const [bestScore, setBestScore] = useState(0);
   const [touchLane, setTouchLane] = useState<number | null>(null);
   const touchReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inputQueueRef = useRef<PendingInput[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -53,7 +58,25 @@ export const useActionDogGame = () => {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setState((prev) => stepGame(prev, TICK_MS, Math.random));
+      setState((prev) => {
+        let next = stepGame(prev, TICK_MS, Math.random);
+        if (next.phase !== 'playing') {
+          inputQueueRef.current = [];
+          return next;
+        }
+
+        const consumeCount = Math.min(MAX_INPUTS_PER_TICK, inputQueueRef.current.length);
+        for (let index = 0; index < consumeCount; index += 1) {
+          const input = inputQueueRef.current.shift();
+          if (!input) {
+            break;
+          }
+
+          next = input.type === 'drop' ? forceDropRow(next, Math.random) : tapLane(next, input.lane);
+        }
+
+        return next;
+      });
     }, TICK_MS);
 
     return () => {
@@ -74,8 +97,26 @@ export const useActionDogGame = () => {
     AsyncStorage.setItem(HIGH_SCORE_KEY, String(state.score)).catch(() => undefined);
   }, [bestScore, state.phase, state.score]);
 
+  const enqueueInput = useCallback((input: PendingInput) => {
+    const queue = inputQueueRef.current;
+    if (queue.length >= MAX_INPUT_QUEUE) {
+      queue.shift();
+    }
+    queue.push(input);
+  }, []);
+
+  const queueLaneInput = useCallback(
+    (lane: number) => {
+      enqueueInput({ type: 'lane', lane });
+    },
+    [enqueueInput],
+  );
+
+  const queueDropInput = useCallback(() => {
+    enqueueInput({ type: 'drop' });
+  }, [enqueueInput]);
+
   const selectLane = useCallback((lane: number) => {
-    setTouchLane(lane);
     setState((prev) => tapLane(prev, lane));
   }, []);
 
@@ -100,7 +141,13 @@ export const useActionDogGame = () => {
 
   const restart = useCallback(() => {
     setTouchLane(null);
+    inputQueueRef.current = [];
     setState(restartGame(Math.random));
+  }, []);
+
+  const dropOneRow = useCallback(() => {
+    setTouchLane(null);
+    setState((prev) => forceDropRow(prev, Math.random));
   }, []);
 
   const togglePause = useCallback(() => {
@@ -126,6 +173,9 @@ export const useActionDogGame = () => {
     startLaneTouch,
     endLaneTouch,
     selectLane,
+    dropOneRow,
+    queueLaneInput,
+    queueDropInput,
     restart,
     togglePause,
   };
