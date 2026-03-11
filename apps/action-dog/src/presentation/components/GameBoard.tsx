@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 
 import {
   BLOCK_ACCENT_HEX,
@@ -22,6 +22,11 @@ const CELL_WIDTH = 78;
 const CELL_HEIGHT = 32;
 const BOARD_WIDTH = BOARD_PADDING * 2 + CELL_WIDTH * LANE_COUNT + CELL_GAP * (LANE_COUNT - 1);
 const BOARD_HEIGHT = BOARD_PADDING * 2 + CELL_HEIGHT * BOARD_ROWS + CELL_GAP * (BOARD_ROWS - 1);
+const ITEM_SYMBOL: Partial<Record<BlockColor, string>> = {
+  item_bomb: '💣',
+  item_col_clear: '↕',
+  item_row_clear: '↔',
+};
 
 const getBottomRows = (board: BoardCell[][]): number[] => {
   const result: number[] = new Array(LANE_COUNT).fill(-1);
@@ -67,6 +72,7 @@ const BrickCell = ({
         <View style={[styles.mouth, { backgroundColor: borderColor }]} />
         <View style={[styles.eye, { backgroundColor: borderColor }]} />
       </View>
+      {ITEM_SYMBOL[color] ? <Text style={styles.itemSymbol}>{ITEM_SYMBOL[color]}</Text> : null}
       <View style={styles.dotRow}>
         <View style={[styles.dot, { backgroundColor: borderColor }]} />
         <View style={[styles.dot, { backgroundColor: borderColor }]} />
@@ -219,6 +225,17 @@ const styles = StyleSheet.create({
     height: 2,
     borderRadius: 1,
     opacity: 0.7,
+  },
+  itemSymbol: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: 7,
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
   },
   dangerLine: {
     position: 'absolute',

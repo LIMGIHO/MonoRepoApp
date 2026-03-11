@@ -190,19 +190,10 @@ export function ActionDogGameScreen() {
   }, [queueDropInput, queueLaneKeyboardInput]);
 
   React.useEffect(() => {
-    actionDogAudioManager.playBgm().catch(() => undefined);
     return () => {
       actionDogAudioManager.release().catch(() => undefined);
     };
   }, []);
-
-  React.useEffect(() => {
-    if (state.phase === 'paused' || state.phase === 'game_over') {
-      actionDogAudioManager.pauseBgm().catch(() => undefined);
-    } else {
-      actionDogAudioManager.playBgm().catch(() => undefined);
-    }
-  }, [state.phase]);
 
   React.useEffect(() => {
     const prev = lastSnapshotRef.current;

@@ -2,18 +2,16 @@ import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 
 export type ActionDogSfx = 'land' | 'clear' | 'combo' | 'game_over';
 
-const SOURCES: Record<ActionDogSfx | 'bgm', number> = {
+const SOURCES: Record<ActionDogSfx, number> = {
   land: require('../../../assets/audio/sfx_land.wav'),
   clear: require('../../../assets/audio/sfx_clear.wav'),
   combo: require('../../../assets/audio/sfx_combo.wav'),
   game_over: require('../../../assets/audio/sfx_game_over.wav'),
-  bgm: require('../../../assets/audio/bgm_loop.wav'),
 };
 
 class ActionDogAudioManager {
   private initialized = false;
   private initializing: Promise<void> | null = null;
-  private bgm: Audio.Sound | null = null;
   private sfx: Partial<Record<ActionDogSfx, Audio.Sound>> = {};
 
   async initialize(): Promise<void> {
@@ -35,9 +33,6 @@ class ActionDogAudioManager {
         shouldDuckAndroid: true,
         staysActiveInBackground: false,
       });
-
-      this.bgm = new Audio.Sound();
-      await this.bgm.loadAsync(SOURCES.bgm, { isLooping: true, volume: 0.26 }, false);
       this.initialized = true;
     })();
 
@@ -45,33 +40,6 @@ class ActionDogAudioManager {
       await this.initializing;
     } finally {
       this.initializing = null;
-    }
-  }
-
-  async playBgm(): Promise<void> {
-    await this.initialize();
-    if (!this.bgm) {
-      return;
-    }
-
-    const status = await this.bgm.getStatusAsync();
-    if (!status.isLoaded) {
-      return;
-    }
-
-    if (!status.isPlaying) {
-      await this.bgm.playAsync();
-    }
-  }
-
-  async pauseBgm(): Promise<void> {
-    if (!this.bgm) {
-      return;
-    }
-
-    const status = await this.bgm.getStatusAsync();
-    if (status.isLoaded && status.isPlaying) {
-      await this.bgm.pauseAsync();
     }
   }
 
@@ -95,11 +63,6 @@ class ActionDogAudioManager {
   }
 
   async release(): Promise<void> {
-    if (this.bgm) {
-      await this.bgm.unloadAsync();
-      this.bgm = null;
-    }
-
     const entries = Object.entries(this.sfx) as Array<[ActionDogSfx, Audio.Sound]>;
     for (const [, sound] of entries) {
       await sound.unloadAsync();

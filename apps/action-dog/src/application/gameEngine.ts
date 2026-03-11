@@ -7,7 +7,7 @@ import {
   SCORE_PER_BLOCK,
   START_ROWS,
 } from '../domain/gameConstants';
-import { BlockColor, BoardCell, GamePhase, GameState } from '../domain/gameTypes';
+import { BlockColor, BoardCell, GamePhase, GameState, ItemBlockType } from '../domain/gameTypes';
 
 const createEmptyBoard = (): BoardCell[][] =>
   Array.from({ length: BOARD_ROWS }, () => Array.from<BoardCell>({ length: LANE_COUNT }).fill(null));
@@ -15,6 +15,11 @@ const createEmptyBoard = (): BoardCell[][] =>
 const cloneBoard = (board: BoardCell[][]): BoardCell[][] => board.map((row) => [...row]);
 const COMBO_GRACE_MS = 3_000;
 const COMBO_MISS_ALLOWANCE = 3;
+const ITEM_MIN_SCORE = 8_000;
+const ITEM_BASE_SPAWN_CHANCE = 0.05;
+const ITEM_DANGER_BONUS_CHANCE = 0.04;
+const ITEM_COOLDOWN_MS = 10_000;
+const ITEM_TYPES: ItemBlockType[] = ['item_bomb', 'item_col_clear', 'item_row_clear'];
 
 const getAvailableColorCount = (score: number): number => {
   if (score >= 90_000) {
@@ -53,6 +58,12 @@ const getAvailableColors = (score: number): BlockColor[] => {
   return BLOCK_COLORS.slice(0, count);
 };
 
+const isItemBlock = (cell: BoardCell): cell is ItemBlockType =>
+  cell === 'item_bomb' || cell === 'item_col_clear' || cell === 'item_row_clear';
+
+const isNormalBlock = (cell: BoardCell): cell is BlockColor =>
+  cell !== null && !isItemBlock(cell);
+
 const getLaneHeight = (board: BoardCell[][], lane: number): number => {
   let count = 0;
   for (let row = 0; row < BOARD_ROWS; row += 1) {
@@ -67,6 +78,15 @@ const getLaneHeight = (board: BoardCell[][], lane: number): number => {
 const hasReachedDangerLine = (board: BoardCell[][]): boolean => {
   for (let lane = 0; lane < LANE_COUNT; lane += 1) {
     if (getLaneHeight(board, lane) >= BOARD_ROWS) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isInDangerState = (board: BoardCell[][]): boolean => {
+  for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+    if (getLaneHeight(board, lane) >= BOARD_ROWS - 2) {
       return true;
     }
   }
@@ -96,19 +116,41 @@ const pickRowColor = (
   return candidates[index] ?? candidates[0] ?? availableColors[0] ?? BLOCK_COLORS[0];
 };
 
-const pushNewRow = (board: BoardCell[][], random: () => number, score: number): BoardCell[][] => {
+const pickRandomItemType = (random: () => number): ItemBlockType => {
+  const index = Math.floor(random() * ITEM_TYPES.length);
+  return ITEM_TYPES[index] ?? ITEM_TYPES[0];
+};
+
+const pushNewRow = (
+  board: BoardCell[][],
+  random: () => number,
+  score: number,
+  itemCooldownMs: number,
+): { board: BoardCell[][]; itemCooldownMs: number } => {
   const nextBoard = cloneBoard(board);
   const availableColors = getAvailableColors(score);
+  const canSpawnItem = score >= ITEM_MIN_SCORE && itemCooldownMs <= 0;
+  const itemSpawnChance = ITEM_BASE_SPAWN_CHANCE + (isInDangerState(board) ? ITEM_DANGER_BONUS_CHANCE : 0);
+  const shouldSpawnItem = canSpawnItem && random() < itemSpawnChance;
+  const itemLane = shouldSpawnItem ? Math.floor(random() * LANE_COUNT) : -1;
+  const itemType = shouldSpawnItem ? pickRandomItemType(random) : null;
 
   for (let lane = 0; lane < LANE_COUNT; lane += 1) {
     for (let row = BOARD_ROWS - 1; row >= 1; row -= 1) {
       nextBoard[row][lane] = nextBoard[row - 1][lane];
     }
 
-    nextBoard[0][lane] = pickRowColor(board, lane, random, availableColors);
+    if (shouldSpawnItem && lane === itemLane && itemType) {
+      nextBoard[0][lane] = itemType;
+    } else {
+      nextBoard[0][lane] = pickRowColor(board, lane, random, availableColors);
+    }
   }
 
-  return nextBoard;
+  return {
+    board: nextBoard,
+    itemCooldownMs: shouldSpawnItem ? ITEM_COOLDOWN_MS : itemCooldownMs,
+  };
 };
 
 const canRemoveBottomMatch = (board: BoardCell[][], lane: number): boolean => {
@@ -119,7 +161,7 @@ const canRemoveBottomMatch = (board: BoardCell[][], lane: number): boolean => {
 
   const lastRow = laneHeight - 1;
   const color = board[lastRow][lane];
-  if (!color) {
+  if (!isNormalBlock(color)) {
     return false;
   }
 
@@ -150,6 +192,64 @@ const removeBottomMatch = (board: BoardCell[][], lane: number): { board: BoardCe
   };
 };
 
+const compactBoard = (board: BoardCell[][]): BoardCell[][] => {
+  const nextBoard = createEmptyBoard();
+
+  for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+    const filled: BoardCell[] = [];
+    for (let row = 0; row < BOARD_ROWS; row += 1) {
+      const cell = board[row][lane];
+      if (cell !== null) {
+        filled.push(cell);
+      }
+    }
+
+    for (let row = 0; row < filled.length; row += 1) {
+      nextBoard[row][lane] = filled[row];
+    }
+  }
+
+  return nextBoard;
+};
+
+const applyItemEffect = (
+  board: BoardCell[][],
+  lane: number,
+  row: number,
+  item: ItemBlockType,
+): { board: BoardCell[][]; removed: number } => {
+  const nextBoard = cloneBoard(board);
+  let removed = 0;
+
+  const clearCell = (targetRow: number, targetLane: number) => {
+    if (targetRow < 0 || targetRow >= BOARD_ROWS || targetLane < 0 || targetLane >= LANE_COUNT) {
+      return;
+    }
+    if (nextBoard[targetRow][targetLane] !== null) {
+      nextBoard[targetRow][targetLane] = null;
+      removed += 1;
+    }
+  };
+
+  if (item === 'item_bomb') {
+    for (let r = row - 1; r <= row + 1; r += 1) {
+      for (let l = lane - 1; l <= lane + 1; l += 1) {
+        clearCell(r, l);
+      }
+    }
+  } else if (item === 'item_col_clear') {
+    for (let r = 0; r < BOARD_ROWS; r += 1) {
+      clearCell(r, lane);
+    }
+  } else {
+    for (let l = 0; l < LANE_COUNT; l += 1) {
+      clearCell(row, l);
+    }
+  }
+
+  return { board: compactBoard(nextBoard), removed };
+};
+
 const isComboActive = (state: GameState): boolean =>
   state.combo > 0 && state.elapsedMs <= state.comboExpiresAtMs;
 
@@ -176,7 +276,7 @@ const spawnRow = (state: GameState, random: () => number): GameState => {
 
   return {
     ...state,
-    board: pushNewRow(state.board, random, state.score),
+    ...pushNewRow(state.board, random, state.score, state.itemCooldownMs),
     gameOverReason: null,
   };
 };
@@ -209,6 +309,7 @@ export const createInitialGameState = (): GameState => ({
   elapsedMs: 0,
   rowIntervalMs: getRowIntervalByScore(0),
   rowAccumulatorMs: 0,
+  itemCooldownMs: 0,
 });
 
 export const restartGame = (random: () => number): GameState => {
@@ -224,6 +325,7 @@ export const restartGame = (random: () => number): GameState => {
     combo: 0,
     comboMissCount: 0,
     comboExpiresAtMs: 0,
+    itemCooldownMs: 0,
     gameOverReason: null,
   };
 };
@@ -238,6 +340,7 @@ export const stepGame = (state: GameState, deltaMs: number, random: () => number
     elapsedMs: state.elapsedMs + deltaMs,
     rowAccumulatorMs: state.rowAccumulatorMs + deltaMs,
     rowIntervalMs: getRowIntervalByScore(state.score),
+    itemCooldownMs: Math.max(0, state.itemCooldownMs - deltaMs),
   };
 
   if (nextState.combo > 0 && !isComboActive(nextState)) {
@@ -310,16 +413,25 @@ export const tapLane = (state: GameState, lane: number): GameState => {
   nextBoard[sourceRow][sourceLane] = null;
   nextBoard[targetHeight][lane] = movingBlock;
 
-  const removedResult = removeBottomMatch(nextBoard, lane);
+  let boardAfterMove = nextBoard;
+  let removedByItem = 0;
+  if (isItemBlock(movingBlock)) {
+    const itemResult = applyItemEffect(boardAfterMove, lane, targetHeight, movingBlock);
+    boardAfterMove = itemResult.board;
+    removedByItem = itemResult.removed;
+  }
+
+  const removedResult = removeBottomMatch(boardAfterMove, lane);
+  const totalRemoved = removedByItem + removedResult.removed;
   const comboActive = isComboActive(state);
   const baseCombo = comboActive ? state.combo : 0;
   const baseMissCount = comboActive ? state.comboMissCount : 0;
 
-  if (removedResult.removed === 0) {
+  if (totalRemoved === 0) {
     if (baseCombo === 0) {
       return {
         ...state,
-        board: nextBoard,
+        board: boardAfterMove,
         selectedLane: null,
         combo: 0,
         comboMissCount: 0,
@@ -332,7 +444,7 @@ export const tapLane = (state: GameState, lane: number): GameState => {
     if (nextMissCount > COMBO_MISS_ALLOWANCE) {
       return {
         ...state,
-        board: nextBoard,
+        board: boardAfterMove,
         selectedLane: null,
         combo: 0,
         comboMissCount: 0,
@@ -343,7 +455,7 @@ export const tapLane = (state: GameState, lane: number): GameState => {
 
     return {
       ...state,
-      board: nextBoard,
+      board: boardAfterMove,
       selectedLane: null,
       combo: baseCombo,
       comboMissCount: nextMissCount,
@@ -353,7 +465,7 @@ export const tapLane = (state: GameState, lane: number): GameState => {
   }
 
   const nextCombo = baseCombo + 1;
-  const scoreGained = removedResult.removed * SCORE_PER_BLOCK * nextCombo;
+  const scoreGained = totalRemoved * SCORE_PER_BLOCK * nextCombo;
 
   return {
     ...state,
@@ -363,7 +475,7 @@ export const tapLane = (state: GameState, lane: number): GameState => {
     comboMissCount: 0,
     comboExpiresAtMs: state.elapsedMs + COMBO_GRACE_MS,
     bestCombo: Math.max(state.bestCombo, nextCombo),
-    removedBlocks: state.removedBlocks + removedResult.removed,
+    removedBlocks: state.removedBlocks + totalRemoved,
     score: state.score + scoreGained,
     gameOverReason: null,
   };
