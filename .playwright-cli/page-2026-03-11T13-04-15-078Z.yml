@@ -1,0 +1,319 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem
+        - listitem [ref=e22]:
+          - button "알림열기 N" [ref=e23] [cursor=pointer]:
+            - generic [ref=e24]: 알림열기
+            - text: "N"
+        - listitem [ref=e25]:
+          - button "로그인" [ref=e26] [cursor=pointer]:
+            - generic [ref=e27]: 로그인
+        - listitem [ref=e28]:
+          - link "회원가입" [ref=e29] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e30]: 회원가입
+        - listitem [ref=e31]:
+          - link "MY KIPRIS" [ref=e32] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e33]: MY KIPRIS
+        - listitem [ref=e34]:
+          - button "영문번역" [ref=e35] [cursor=pointer]:
+            - generic [ref=e36]: 영문번역
+        - listitem [ref=e37]:
+          - button "전체메뉴 열기" [ref=e38] [cursor=pointer]:
+            - generic [ref=e39]: 전체메뉴 열기
+  - main [ref=e40]:
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - list [ref=e44]:
+          - listitem [ref=e45]:
+            - button "내 검색식" [ref=e46] [cursor=pointer]
+          - listitem [ref=e47]:
+            - button "추천검색식" [ref=e48] [cursor=pointer]
+          - listitem [ref=e49]:
+            - generic [ref=e50]:
+              - checkbox "결과 내 재검색" [ref=e51]
+              - generic [ref=e52] [cursor=pointer]: 결과 내 재검색
+        - generic [ref=e53]:
+          - generic [ref=e55]:
+            - textbox "검색어 입력" [ref=e56]: 액션퍼즐히어로
+            - generic [ref=e57]: 지식재산권 검색
+            - generic [ref=e58]:
+              - button "검색식 저장" [ref=e59] [cursor=pointer]:
+                - generic [ref=e60]: 검색식 저장
+              - button "검색" [ref=e61] [cursor=pointer]:
+                - generic [ref=e62]: 검색
+          - button "상세검색" [ref=e63] [cursor=pointer]
+        - list [ref=e65]:
+          - listitem [ref=e66]:
+            - button "검색도움말" [ref=e67] [cursor=pointer]:
+              - generic [ref=e68]: 검색도움말
+          - listitem [ref=e69]:
+            - button "Tooltip" [ref=e70] [cursor=pointer]:
+              - generic [ref=e71]: Tooltip
+      - generic [ref=e73]:
+        - list [ref=e74]:
+          - listitem [ref=e75]:
+            - tab "특허ㆍ실용신안" [disabled] [selected] [ref=e76] [cursor=pointer]:
+              - emphasis [ref=e77]: 특허ㆍ실용신안
+          - listitem [ref=e78]:
+            - tab "디자인" [ref=e79] [cursor=pointer]:
+              - emphasis [ref=e80]: 디자인
+          - listitem [ref=e81]:
+            - tab "상표" [ref=e82] [cursor=pointer]:
+              - emphasis [ref=e83]: 상표
+          - listitem [ref=e84]:
+            - tab "심판" [ref=e85] [cursor=pointer]:
+              - emphasis [ref=e86]: 심판
+          - listitem [ref=e87]:
+            - tab "기타문헌" [ref=e88] [cursor=pointer]:
+              - emphasis [ref=e89]: 기타문헌
+        - generic "특허·실용신안" [ref=e91]:
+          - list [ref=e92]:
+            - listitem
+            - listitem
+            - listitem
+            - listitem [ref=e93]:
+              - link "국내":
+                - /url: "#"
+                - emphasis: 국내
+            - listitem [ref=e94]:
+              - link "KPA":
+                - /url: "#"
+                - emphasis: KPA
+            - listitem [ref=e95]:
+              - link "해외(영문)":
+                - /url: "#"
+                - emphasis: 해외(영문)
+            - listitem [ref=e96]:
+              - link "해외(한글)":
+                - /url: "#"
+                - emphasis: 해외(한글)
+    - generic [ref=e98]:
+      - generic [active] [ref=e99]:
+        - generic [ref=e100]:
+          - strong [ref=e101]: 검색필터
+          - button "닫기" [ref=e102] [cursor=pointer]:
+            - generic [ref=e103]: 닫기
+        - generic [ref=e105]:
+          - button "초기화" [ref=e107] [cursor=pointer]:
+            - generic [ref=e108]: 초기화
+          - button "적용" [ref=e110] [cursor=pointer]:
+            - generic [ref=e111]: 적용
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - button "검색필터 열기" [ref=e116] [cursor=pointer]:
+              - generic [ref=e117]: 검색필터 열기
+            - generic [ref=e118]:
+              - heading [level=3]
+            - list [ref=e120]:
+              - listitem [ref=e121]:
+                - button "결과 분류통계" [ref=e122] [cursor=pointer]:
+                  - generic [ref=e123]: 결과 분류통계
+              - listitem [ref=e124]:
+                - button "다운로드" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 다운로드
+              - listitem [ref=e127]:
+                - button "인쇄" [ref=e128] [cursor=pointer]:
+                  - generic [ref=e129]: 인쇄
+              - listitem [ref=e130]:
+                - button "마이폴더" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e132]: 마이폴더
+              - listitem [ref=e133]:
+                - link "특허로 새창열기" [ref=e134] [cursor=pointer]:
+                  - /url: https://www.patent.go.kr/
+                  - generic [ref=e135]: 특허로 새창열기
+          - generic [ref=e136]:
+            - generic [ref=e138]:
+              - checkbox "전체선택" [ref=e139]
+              - generic [ref=e141] [cursor=pointer]: 전체선택
+            - list [ref=e143]:
+              - listitem [ref=e144]:
+                - button [ref=e145] [cursor=pointer]
+              - listitem [ref=e146]:
+                - button [ref=e147] [cursor=pointer]
+              - listitem [ref=e148]:
+                - button [ref=e149] [cursor=pointer]
+              - listitem [ref=e150]:
+                - button [ref=e151] [cursor=pointer]
+            - generic [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - combobox "정렬" [ref=e155]:
+                    - option "기본정렬" [selected]
+                    - option "출원번호"
+                    - option "행정상태"
+                    - option "발명의 명칭"
+                    - option "IPC"
+                    - option "출원인"
+                    - option "대리인"
+                    - option "발명자"
+                    - option "최종권리자"
+                    - option "출원일자"
+                    - option "등록번호"
+                    - option "등록일자"
+                    - option "공개번호"
+                    - option "공개일자"
+                    - option "공고번호"
+                    - option "공고일자"
+                    - option "우선권주장국가"
+                    - option "우선권주장번호"
+                    - option "우선권주장일자"
+                    - option "국제출원번호"
+                    - option "국제출원일자"
+                    - option "국제공개번호"
+                    - option "국제공개일자"
+                    - option "피인용횟수"
+                  - generic [ref=e156]: 정렬
+                - listitem [ref=e157]:
+                  - combobox "정렬 순서" [ref=e158]:
+                    - option "내림차순" [selected]
+                    - option "오름차순"
+                  - generic [ref=e159]: 정렬 순서
+                - listitem [ref=e160]:
+                  - combobox "결과 목록 갯수" [ref=e161]:
+                    - option "10개"
+                    - option "30개" [selected]
+                    - option "60개"
+                    - option "90개"
+                  - generic [ref=e162]: 결과 목록 갯수
+              - button "적용" [ref=e163] [cursor=pointer]:
+                - generic [ref=e164]: 적용
+        - generic [ref=e167]:
+          - heading "KIPRIS 지식재산정보 검색 서비스입니다." [level=4] [ref=e168]
+          - generic [ref=e170]:
+            - strong [ref=e171]: 검색 팁
+            - list [ref=e172]:
+              - listitem [ref=e173]: · 정확한 검색결과를 원하시면 상세검색 기능을 효율적으로 이용해보세요.
+              - listitem [ref=e174]: · 정렬기능을 활용하여 많은 검색결과 내에서 다양하게 필터링 해보세요.
+              - listitem [ref=e175]: · 특허용어가 어려우시다면 도움말, 용어사전, 등을 이용해보세요.
+              - listitem [ref=e176]: · 검색식 저장, 마이폴더 기능, 온라인 다운로드는 KIPRIS회원을 위한 서비스입니다.
+              - listitem [ref=e177]: · 보다 다양한 기능을 이용해보시려면 회원가입을 해보세요.
+        - generic "페이지 만족도 조사" [ref=e179]:
+          - generic [ref=e180]:
+            - heading "현재 페이지의 구성과 내용에 만족하시나요?" [level=4] [ref=e182]
+            - group "만족도 점수 선택(5점 만점)" [ref=e183]:
+              - generic [ref=e184]: 만족도 점수 선택(5점 만점)
+              - generic [ref=e185] [cursor=pointer]:
+                - radio "매우 만족" [ref=e186]
+                - generic [ref=e187]: 😊
+                - generic [ref=e188]: 매우 만족
+              - generic [ref=e189] [cursor=pointer]:
+                - radio "만족" [ref=e190]
+                - generic [ref=e191]: 🙂
+                - generic [ref=e192]: 만족
+              - generic [ref=e193] [cursor=pointer]:
+                - radio "보통" [ref=e194]
+                - generic [ref=e195]: 😐
+                - generic [ref=e196]: 보통
+              - generic [ref=e197] [cursor=pointer]:
+                - radio "불만족" [ref=e198]
+                - generic [ref=e199]: 🙁
+                - generic [ref=e200]: 불만족
+              - generic [ref=e201] [cursor=pointer]:
+                - radio "매우 불만족" [ref=e202]
+                - generic [ref=e203]: 😫
+                - generic [ref=e204]: 매우 불만족
+            - generic [ref=e205]: 추가 의견 입력
+            - textbox [ref=e206]:
+              - /placeholder: 추가적인 의견이 있으시면 남겨주세요 (선택사항)
+            - generic [ref=e207]: 0 / 300
+            - button [ref=e208] [cursor=pointer]: 의견 보내기
+    - strong [ref=e211]: 정보를 불러오고 있습니다.
+  - contentinfo [ref=e212]:
+    - list [ref=e216]:
+      - listitem [ref=e217]:
+        - button "이용문의" [ref=e218] [cursor=pointer]:
+          - generic [ref=e219]: 이용문의
+    - generic [ref=e220]:
+      - list [ref=e221]:
+        - listitem [ref=e222]:
+          - button "국내 지식재산정보 검색사이트" [ref=e224] [cursor=pointer]:
+            - generic [ref=e225]: 국내 지식재산정보 검색사이트
+        - listitem [ref=e226]:
+          - button "해외 지식재산정보 검색사이트" [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 해외 지식재산정보 검색사이트
+        - listitem [ref=e230]:
+          - button "각국 특허청 사이트" [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]: 각국 특허청 사이트
+        - listitem [ref=e234]:
+          - button "유관기관 사이트" [ref=e236] [cursor=pointer]:
+            - generic [ref=e237]: 유관기관 사이트
+      - button "맨 위로" [ref=e238] [cursor=pointer]:
+        - generic [ref=e239]: 맨 위로
+    - generic [ref=e240]:
+      - list [ref=e241]:
+        - listitem [ref=e242]:
+          - link "개인정보 처리방침" [ref=e243] [cursor=pointer]:
+            - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+            - emphasis [ref=e244]: 개인정보 처리방침
+        - listitem [ref=e245]:
+          - link "이용약관" [ref=e246] [cursor=pointer]:
+            - /url: /khome/member/rules/terms.do
+            - generic [ref=e247]: 이용약관
+        - listitem [ref=e248]:
+          - link "저작권정책" [ref=e249] [cursor=pointer]:
+            - /url: /khome/member/rules/copyright.do
+            - generic [ref=e250]: 저작권정책
+        - listitem [ref=e251]:
+          - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e252] [cursor=pointer]:
+            - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+            - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e253]
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - list [ref=e256]:
+            - listitem [ref=e257]:
+              - paragraph [ref=e258]:
+                - emphasis [ref=e259]: 산업재산권 제도·출원 심사 등록 수수료 등
+                - text: "특허고객상담센터 : 1544-8080(유료)"
+            - listitem [ref=e260]:
+              - paragraph [ref=e261]:
+                - emphasis [ref=e262]: 검색시스템
+                - text: "헬프데스크 : 042-483-4710(유료)"
+          - paragraph [ref=e263]: (우)35208 대전광역시 서구 청사로 189
+          - paragraph [ref=e264]: © KIPI. All rights reserved.
+        - generic:
+          - list [ref=e265]:
+            - listitem [ref=e266]:
+              - link "챗봇상담" [ref=e267] [cursor=pointer]:
+                - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                - generic [ref=e268]: 챗봇상담
+            - listitem [ref=e269]:
+              - link "채팅상담" [ref=e270] [cursor=pointer]:
+                - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                - generic [ref=e271]: 채팅상담
+          - list [ref=e272]:
+            - listitem [ref=e273]:
+              - link "지식재산처" [ref=e274] [cursor=pointer]:
+                - /url: https://www.moip.go.kr
+                - img "지식재산처" [ref=e275]
+            - listitem [ref=e276]:
+              - link "한국특허정보원" [ref=e277] [cursor=pointer]:
+                - /url: https://www.kipi.or.kr
+                - img "한국특허정보원" [ref=e278]

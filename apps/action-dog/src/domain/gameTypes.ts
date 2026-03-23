@@ -1,9 +1,25 @@
 export type NormalBlockColor = 'red' | 'blue' | 'yellow' | 'green' | 'orange' | 'purple' | 'white';
-export type ItemBlockType = 'item_bomb' | 'item_col_clear' | 'item_row_clear';
+export type ItemBlockType = 'item_bomb' | 'item_col_clear' | 'item_row_clear' | 'item_color_clear' | 'item_time_stop';
 export type BlockColor = NormalBlockColor | ItemBlockType;
 export type BoardCell = BlockColor | null;
 export type GamePhase = 'playing' | 'paused' | 'game_over';
 export type GameOverReason = 'danger_line';
+export type SpecialItemEffectKind = 'time_stop' | 'color_clear';
+
+export interface ClearedCell {
+  row: number;
+  lane: number;
+  color: BlockColor;
+  effect?:
+    | 'match'
+    | 'bomb'
+    | 'col_clear'
+    | 'row_clear'
+    | 'color_clear_source'
+    | 'color_clear_target'
+    | 'time_stop';
+  sequence?: number;
+}
 
 export interface GameState {
   phase: GamePhase;
@@ -11,6 +27,7 @@ export interface GameState {
   selectedLane: number | null;
   gameOverReason: GameOverReason | null;
   score: number;
+  moveCount: number;
   combo: number;
   comboMissCount: number;
   comboExpiresAtMs: number;
@@ -20,4 +37,9 @@ export interface GameState {
   rowIntervalMs: number;
   rowAccumulatorMs: number;
   itemCooldownMs: number;
+  rowsWithoutItem: number;
+  timeStopRemainingMs: number;
+  lastClearedCells: ClearedCell[];
+  lastTriggeredSpecialEffect: SpecialItemEffectKind | null;
+  lastTriggeredSpecialEffectId: number;
 }

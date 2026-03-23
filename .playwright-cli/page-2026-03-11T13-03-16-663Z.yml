@@ -1,0 +1,4 @@
+- generic [ref=e6]:
+  - heading "[상표]" [level=2] [ref=e7]: "[상표]"
+  - listitem [ref=e9]:
+    - heading "검색어를 입력해 주십시요." [level=3] [ref=e11]

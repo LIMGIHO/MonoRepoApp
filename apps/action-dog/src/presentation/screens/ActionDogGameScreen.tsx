@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,11 +8,55 @@ import { GameBoard } from '../components/GameBoard';
 import { LaneCharacter } from '../components/LaneCharacter';
 import { useActionDogGame } from '../hooks/useActionDogGame';
 import { LANE_COUNT } from '../../domain/gameConstants';
+import { SpecialItemEffectKind } from '../../domain/gameTypes';
 
 const LANE_LABELS = ['LEFT', 'CENTER', 'RIGHT'] as const;
+const SPECIAL_ITEM_EFFECT_IMAGES: Record<SpecialItemEffectKind, ReturnType<typeof require>> = {
+  time_stop: require('../../../assets/effects/time_stop_effect.png'),
+  color_clear: require('../../../assets/effects/color_clear_effect.png'),
+};
 
-export function ActionDogGameScreen() {
+const resolveLaneFromTouch = (touchX: number, width: number): number => {
+  if (width <= 0) {
+    return 1;
+  }
+
+  const ratio = touchX / width;
+  if (ratio <= 0.28) {
+    return 0;
+  }
+  if (ratio >= 0.72) {
+    return 2;
+  }
+  return 1;
+};
+
+interface ActionDogGameScreenProps {
+  onGoHome: () => void;
+  onSubmitScore?: (score: number) => Promise<void> | void;
+  onGameCompleted?: () => Promise<void> | void;
+}
+
+type CelebrationPopup = {
+  id: number;
+  title: string;
+  value: string;
+  left: number;
+  top: number;
+  rotate: string;
+  accentColor: string;
+  borderColor: string;
+  backgroundColor: string;
+  titleColor: string;
+  valueColor: string;
+  opacity: Animated.Value;
+  scale: Animated.Value;
+  translateY: Animated.Value;
+};
+
+export function ActionDogGameScreen({ onGoHome, onSubmitScore, onGameCompleted }: ActionDogGameScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const {
     state,
     bestScore,
@@ -24,6 +68,7 @@ export function ActionDogGameScreen() {
     selectLane,
     queueLaneInput,
     queueDropInput,
+    activateItemAt,
     restart,
     togglePause,
   } = useActionDogGame();
@@ -34,6 +79,19 @@ export function ActionDogGameScreen() {
   const swipeStartYRef = React.useRef<number | null>(null);
   const swipeMovedRef = React.useRef(false);
   const swipeTriggeredRef = React.useRef(false);
+  const submittedGameOverRef = React.useRef<string | null>(null);
+  const prevPhaseRef = React.useRef(state.phase);
+  const boardAreaRef = React.useRef<View | null>(null);
+  const boardLeftRef = React.useRef(0);
+  const boardWidthRef = React.useRef(0);
+  const [specialItemEffect, setSpecialItemEffect] = React.useState<SpecialItemEffectKind | null>(null);
+  const [celebrationPopups, setCelebrationPopups] = React.useState<CelebrationPopup[]>([]);
+  const effectOpacity = React.useRef(new Animated.Value(0)).current;
+  const effectScale = React.useRef(new Animated.Value(0.92)).current;
+  const effectRunIdRef = React.useRef(0);
+  const comboPopupIdRef = React.useRef(0);
+  const announcedMillionUnitRef = React.useRef(0);
+  const hasAnnouncedNewRecordRef = React.useRef(false);
   const gameOverMessage = '바닥선에 블록이 닿아 종료되었습니다.';
   const guideMessage =
     selectedLane === null
@@ -46,14 +104,92 @@ export function ActionDogGameScreen() {
     selectedLane: state.selectedLane,
     boardSig: JSON.stringify(state.board),
   });
+  const spawnCelebrationPopup = React.useCallback(
+    ({
+      title,
+      value,
+      accentColor,
+      borderColor,
+      backgroundColor,
+      titleColor,
+      valueColor,
+      minTop = 150,
+    }: {
+      title: string;
+      value: string;
+      accentColor: string;
+      borderColor: string;
+      backgroundColor: string;
+      titleColor: string;
+      valueColor: string;
+      minTop?: number;
+    }) => {
+      const popupId = comboPopupIdRef.current++;
+      const popup: CelebrationPopup = {
+        id: popupId,
+        title,
+        value,
+        left: Math.max(24, Math.min(windowWidth - 172, 26 + Math.random() * Math.max(40, windowWidth - 212))),
+        top: Math.max(minTop, Math.min(windowHeight - 240, minTop + Math.random() * Math.max(70, windowHeight - (minTop + 210)))),
+        rotate: `${-10 + Math.random() * 20}deg`,
+        accentColor,
+        borderColor,
+        backgroundColor,
+        titleColor,
+        valueColor,
+        opacity: new Animated.Value(0),
+        scale: new Animated.Value(0.56),
+        translateY: new Animated.Value(18),
+      };
 
-  const triggerLaneInput = React.useCallback(
-    (lane: number) => {
-      startLaneTouch(lane);
-      selectLane(lane);
-      endLaneTouch();
+      setCelebrationPopups((prevPopups) => [...prevPopups, popup]);
+
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(popup.opacity, {
+            toValue: 1,
+            duration: 110,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(popup.scale, {
+            toValue: 1.08,
+            tension: 150,
+            friction: 8,
+            useNativeDriver: true,
+          }),
+          Animated.timing(popup.translateY, {
+            toValue: -6,
+            duration: 180,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.parallel([
+          Animated.timing(popup.opacity, {
+            toValue: 0,
+            duration: 320,
+            easing: Easing.in(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(popup.scale, {
+            toValue: 0.92,
+            duration: 320,
+            easing: Easing.inOut(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(popup.translateY, {
+            toValue: -30,
+            duration: 320,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ]),
+      ]).start(() => {
+        setCelebrationPopups((prevPopups) => prevPopups.filter((item) => item.id !== popupId));
+      });
     },
-    [endLaneTouch, selectLane, startLaneTouch],
+    [windowHeight, windowWidth],
   );
 
   const queueLaneKeyboardInput = React.useCallback(
@@ -102,11 +238,23 @@ export function ActionDogGameScreen() {
   }, [queueDropInput, queueLaneKeyboardInput]);
 
   const handleSwipeGrant = React.useCallback((event: any) => {
-    swipeStartXRef.current = event.nativeEvent.pageX;
-    swipeStartYRef.current = event.nativeEvent.pageY;
+    const latestTouch =
+      Array.isArray(event.nativeEvent.changedTouches) && event.nativeEvent.changedTouches.length > 0
+        ? event.nativeEvent.changedTouches[event.nativeEvent.changedTouches.length - 1]
+        : event.nativeEvent;
+
+    const pageX = latestTouch?.pageX ?? event.nativeEvent.pageX ?? 0;
+    const pageY = latestTouch?.pageY ?? event.nativeEvent.pageY ?? 0;
+    const relativeX = pageX - boardLeftRef.current;
+    const lane = resolveLaneFromTouch(relativeX, boardWidthRef.current);
+
+    swipeStartXRef.current = pageX;
+    swipeStartYRef.current = pageY;
     swipeMovedRef.current = false;
     swipeTriggeredRef.current = false;
-  }, []);
+    startLaneTouch(lane);
+    selectLane(lane);
+  }, [selectLane, startLaneTouch]);
 
   const handleSwipeMove = React.useCallback(
     (event: any) => {
@@ -138,11 +286,12 @@ export function ActionDogGameScreen() {
   );
 
   const handleSwipeEnd = React.useCallback(() => {
+    endLaneTouch();
     swipeStartXRef.current = null;
     swipeStartYRef.current = null;
     swipeMovedRef.current = false;
     swipeTriggeredRef.current = false;
-  }, []);
+  }, [endLaneTouch]);
 
   React.useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -190,22 +339,143 @@ export function ActionDogGameScreen() {
   }, [queueDropInput, queueLaneKeyboardInput]);
 
   React.useEffect(() => {
-    return () => {
-      actionDogAudioManager.release().catch(() => undefined);
-    };
+    actionDogAudioManager.warmup().catch((error) => {
+      if (__DEV__) {
+        console.warn('[ActionDogGameScreen] audio warmup failed', error);
+      }
+    });
   }, []);
+
+  React.useEffect(() => {
+    if (prevPhaseRef.current === 'game_over' || state.phase !== 'game_over') {
+      prevPhaseRef.current = state.phase;
+      return;
+    }
+
+    prevPhaseRef.current = state.phase;
+    if (!onGameCompleted) {
+      return;
+    }
+
+    Promise.resolve(onGameCompleted()).catch((error) => {
+      if (__DEV__) {
+        console.warn('[ActionDogGameScreen] game completed handler failed', error);
+      }
+    });
+  }, [onGameCompleted, state.phase]);
+
+  React.useEffect(() => {
+    if (state.phase !== 'game_over') {
+      submittedGameOverRef.current = null;
+      return;
+    }
+
+    if (!onSubmitScore) {
+      return;
+    }
+
+    const submissionKey = `${state.score}:${state.elapsedMs}:${state.removedBlocks}`;
+    if (submittedGameOverRef.current === submissionKey) {
+      return;
+    }
+
+    submittedGameOverRef.current = submissionKey;
+    Promise.resolve(onSubmitScore(state.score)).catch((error) => {
+      if (__DEV__) {
+        console.warn('[ActionDogGameScreen] score submission failed', error);
+      }
+    });
+  }, [onSubmitScore, state.elapsedMs, state.phase, state.removedBlocks, state.score]);
+
+  React.useEffect(() => {
+    if (state.phase !== 'playing') {
+      hasAnnouncedNewRecordRef.current = false;
+      return;
+    }
+
+    const currentMillionUnit = Math.floor(state.score / 1_000_000);
+    if (currentMillionUnit > announcedMillionUnitRef.current) {
+      for (let nextUnit = announcedMillionUnitRef.current + 1; nextUnit <= currentMillionUnit; nextUnit += 1) {
+        spawnCelebrationPopup({
+          title: 'MILLION BREAK',
+          value: `${nextUnit * 100}만점`,
+          accentColor: '#ff8f66',
+          borderColor: '#ffd36a',
+          backgroundColor: 'rgba(67, 28, 17, 0.92)',
+          titleColor: '#ffe3a6',
+          valueColor: '#ffffff',
+          minTop: 132,
+        });
+      }
+      actionDogAudioManager.playSfx('combo').catch((error) => {
+        if (__DEV__) {
+          console.warn('[ActionDogGameScreen] million break sfx failed', error);
+        }
+      });
+      announcedMillionUnitRef.current = currentMillionUnit;
+    }
+
+    if (!hasAnnouncedNewRecordRef.current && state.score > bestScore) {
+      hasAnnouncedNewRecordRef.current = true;
+      spawnCelebrationPopup({
+        title: 'NEW RECORD',
+        value: `${state.score.toLocaleString()}점`,
+        accentColor: '#ff7be6',
+        borderColor: '#9ee5ff',
+        backgroundColor: 'rgba(27, 20, 67, 0.92)',
+        titleColor: '#ffd6ff',
+        valueColor: '#ffffff',
+        minTop: 196,
+      });
+      actionDogAudioManager.playSfx('combo').catch((error) => {
+        if (__DEV__) {
+          console.warn('[ActionDogGameScreen] new record combo sfx failed', error);
+        }
+      });
+      setTimeout(() => {
+        actionDogAudioManager.playSfx('clear').catch((error) => {
+          if (__DEV__) {
+            console.warn('[ActionDogGameScreen] new record clear sfx failed', error);
+          }
+        });
+      }, 70);
+    }
+  }, [bestScore, spawnCelebrationPopup, state.phase, state.score]);
 
   React.useEffect(() => {
     const prev = lastSnapshotRef.current;
     const boardSig = JSON.stringify(state.board);
 
     if (prev.phase !== 'game_over' && state.phase === 'game_over') {
-      actionDogAudioManager.playSfx('game_over').catch(() => undefined);
+      actionDogAudioManager.playSfx('game_over').catch((error) => {
+        if (__DEV__) {
+          console.warn('[ActionDogGameScreen] game_over sfx failed', error);
+        }
+      });
     } else if (state.removedBlocks > prev.removedBlocks) {
       if (state.combo > 1 && state.combo > prev.combo) {
-        actionDogAudioManager.playSfx('combo').catch(() => undefined);
+        spawnCelebrationPopup({
+          title: 'COMBO!',
+          value: `${state.combo} HIT`,
+          accentColor: '#ff89db',
+          borderColor: '#ffd56a',
+          backgroundColor: 'rgba(36, 21, 61, 0.9)',
+          titleColor: '#fff3b0',
+          valueColor: '#ffffff',
+          minTop: 150,
+        });
+
+        actionDogAudioManager.playSfx('combo').catch((error) => {
+          if (__DEV__) {
+            console.warn('[ActionDogGameScreen] combo sfx failed', error);
+          }
+        });
       } else {
-        actionDogAudioManager.playSfx('clear').catch(() => undefined);
+        actionDogAudioManager.playSfx('clear').catch((error) => {
+          if (__DEV__) {
+            console.warn('[ActionDogGameScreen] clear sfx failed', error);
+          }
+        });
       }
     } else if (
       prev.selectedLane !== null &&
@@ -213,7 +483,11 @@ export function ActionDogGameScreen() {
       prev.boardSig !== boardSig &&
       state.removedBlocks === prev.removedBlocks
     ) {
-      actionDogAudioManager.playSfx('land').catch(() => undefined);
+      actionDogAudioManager.playSfx('land').catch((error) => {
+        if (__DEV__) {
+          console.warn('[ActionDogGameScreen] land sfx failed', error);
+        }
+      });
     }
 
     lastSnapshotRef.current = {
@@ -223,7 +497,69 @@ export function ActionDogGameScreen() {
       selectedLane: state.selectedLane,
       boardSig,
     };
-  }, [state.board, state.combo, state.phase, state.removedBlocks, state.selectedLane]);
+  }, [spawnCelebrationPopup, state.board, state.combo, state.phase, state.removedBlocks, state.selectedLane]);
+
+  React.useEffect(() => {
+    if (!state.lastTriggeredSpecialEffect) {
+      return;
+    }
+
+    effectRunIdRef.current += 1;
+    const runId = effectRunIdRef.current;
+    const nextEffect = state.lastTriggeredSpecialEffect;
+    setSpecialItemEffect(nextEffect);
+    effectOpacity.stopAnimation();
+    effectScale.stopAnimation();
+    effectOpacity.setValue(0);
+    effectScale.setValue(nextEffect === 'time_stop' ? 0.82 : 0.72);
+    const peakOpacity = nextEffect === 'time_stop' ? 0.72 : 0.58;
+
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(effectOpacity, {
+          toValue: peakOpacity,
+          duration: nextEffect === 'time_stop' ? 70 : 95,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(effectScale, {
+          toValue: nextEffect === 'time_stop' ? 1.04 : 1.14,
+          tension: 110,
+          friction: nextEffect === 'time_stop' ? 10 : 8,
+          useNativeDriver: true,
+        }),
+      ]),
+      ...(nextEffect === 'time_stop'
+        ? []
+        : [
+            Animated.timing(effectScale, {
+              toValue: 1.01,
+              duration: 85,
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: true,
+            }),
+          ]),
+      Animated.delay(nextEffect === 'time_stop' ? 40 : 70),
+      Animated.parallel([
+        Animated.timing(effectOpacity, {
+          toValue: 0,
+          duration: nextEffect === 'time_stop' ? 90 : 115,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(effectScale, {
+          toValue: nextEffect === 'time_stop' ? 0.9 : 0.96,
+          duration: nextEffect === 'time_stop' ? 90 : 115,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start(() => {
+      if (effectRunIdRef.current === runId) {
+        setSpecialItemEffect(null);
+      }
+    });
+  }, [effectOpacity, effectScale, state.lastTriggeredSpecialEffect, state.lastTriggeredSpecialEffectId]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -237,7 +573,6 @@ export function ActionDogGameScreen() {
                 {state.phase === 'paused' ? '재개' : '일시정지'}
               </Text>
             </Pressable>
-            <Text style={styles.subtitle}>엄마의 3단정리 룰 반영</Text>
             <Text style={styles.guideText}>{guideMessage}</Text>
           </View>
           <LaneCharacter lane={activeLane} isTouching={isTouchingLane} />
@@ -260,37 +595,105 @@ export function ActionDogGameScreen() {
             <Text style={styles.metricLabel}>TIME</Text>
             <Text style={styles.metricValue}>{elapsedSeconds}s</Text>
           </View>
+          <View style={styles.metricItem}>
+            <Text style={styles.metricLabel}>MOVE</Text>
+            <Text style={styles.metricValue}>{state.moveCount}</Text>
+          </View>
         </View>
 
         <View
+          ref={boardAreaRef}
           style={styles.boardArea}
+          onLayout={(event) => {
+            boardWidthRef.current = event.nativeEvent.layout.width;
+            boardAreaRef.current?.measureInWindow((x) => {
+              boardLeftRef.current = x;
+            });
+          }}
           onTouchStart={handleSwipeGrant}
           onTouchMove={handleSwipeMove}
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={handleSwipeEnd}
         >
-          <GameBoard board={state.board} selectedLane={selectedLane} touchLane={touchLane} />
-          <View style={styles.touchLaneOverlay} pointerEvents="box-none">
-            {Array.from({ length: LANE_COUNT }).map((_, index) => (
-              <Pressable
-                key={`touch-lane-${index}`}
-                style={styles.touchLaneZone}
-                onPress={() => {
-                  if (swipeMovedRef.current || swipeTriggeredRef.current) {
-                    return;
-                  }
-                  startLaneTouch(index);
-                  selectLane(index);
-                  endLaneTouch();
-                }}
-              />
-            ))}
-          </View>
+          <GameBoard
+            board={state.board}
+            selectedLane={selectedLane}
+            touchLane={touchLane}
+            clearedCells={state.lastClearedCells}
+            elapsedMs={state.elapsedMs}
+            score={state.score}
+            onActivateItem={activateItemAt}
+          />
           <View pointerEvents="none" style={styles.touchGuideOverlay}>
             <View style={styles.touchGuideLine} />
             <View style={styles.touchGuideLine} />
           </View>
+          {state.phase === 'paused' ? (
+            <View style={styles.pausedBoardOverlay}>
+              <View style={styles.pausedBoardOverlayDim} />
+              <Image
+                source={SPECIAL_ITEM_EFFECT_IMAGES.time_stop}
+                resizeMode="contain"
+                style={[styles.pausedBoardEffectImage, styles.pausedBoardEffectImageLeft]}
+              />
+              <Image
+                source={SPECIAL_ITEM_EFFECT_IMAGES.time_stop}
+                resizeMode="contain"
+                style={styles.pausedBoardEffectImage}
+              />
+              <Image
+                source={SPECIAL_ITEM_EFFECT_IMAGES.time_stop}
+                resizeMode="contain"
+                style={[styles.pausedBoardEffectImage, styles.pausedBoardEffectImageRight]}
+              />
+              <View style={styles.pausedBoardBadge}>
+                <Text style={styles.pausedBoardBadgeTitle}>PAUSED</Text>
+                <Text style={styles.pausedBoardBadgeSub}>보드 확인 방지 중</Text>
+              </View>
+            </View>
+          ) : null}
         </View>
+
+        {specialItemEffect ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.specialItemEffectOverlay,
+              {
+                opacity: effectOpacity,
+                transform: [{ scale: effectScale }],
+              },
+            ]}
+          >
+            <Image
+              source={SPECIAL_ITEM_EFFECT_IMAGES[specialItemEffect]}
+              resizeMode="contain"
+              style={styles.specialItemEffectImage}
+            />
+          </Animated.View>
+        ) : null}
+
+        {celebrationPopups.map((popup) => (
+          <Animated.View
+            key={popup.id}
+            pointerEvents="none"
+            style={[
+              styles.comboPopup,
+              {
+                left: popup.left,
+                top: popup.top,
+                borderColor: popup.borderColor,
+                backgroundColor: popup.backgroundColor,
+                opacity: popup.opacity,
+                transform: [{ translateY: popup.translateY }, { scale: popup.scale }, { rotate: popup.rotate }],
+              },
+            ]}
+          >
+            <View style={[styles.comboPopupAccent, { backgroundColor: popup.accentColor }]} />
+            <Text style={[styles.comboPopupTitle, { color: popup.titleColor }]}>{popup.title}</Text>
+            <Text style={[styles.comboPopupValue, { color: popup.valueColor }]}>{popup.value}</Text>
+          </Animated.View>
+        ))}
 
         {state.phase === 'game_over' ? (
           <View style={styles.gameOverOverlay}>
@@ -298,9 +701,14 @@ export function ActionDogGameScreen() {
               <Text style={styles.gameOverTitle}>GAME OVER</Text>
               <Text style={styles.gameOverScore}>최종 점수 {state.score}</Text>
               <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
-              <Pressable style={styles.gameOverRestartButton} onPress={restart}>
-                <Text style={styles.primaryButtonText}>다시 시작</Text>
-              </Pressable>
+              <View style={styles.gameOverButtonRow}>
+                <Pressable style={[styles.gameOverActionButton, styles.gameOverSecondaryButton]} onPress={onGoHome}>
+                  <Text style={styles.secondaryButtonText}>메인화면</Text>
+                </Pressable>
+                <Pressable style={[styles.gameOverActionButton, styles.gameOverRestartButton]} onPress={restart}>
+                  <Text style={styles.primaryButtonText}>다시 시작</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         ) : null}
@@ -317,15 +725,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 6,
-    gap: 4,
+    paddingTop: 4,
+    paddingBottom: 4,
+    gap: 3,
     alignItems: 'center',
   },
   pauseButtonUnderTitle: {
-    marginTop: 2,
+    marginTop: 1,
     width: 92,
-    height: 28,
+    height: 26,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -335,7 +743,7 @@ const styles = StyleSheet.create({
   },
   pauseButtonUnderTitleText: {
     color: '#ffffff',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
   },
   headerCard: {
@@ -345,8 +753,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 6,
+    paddingTop: 3,
+    paddingBottom: 3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -356,20 +764,14 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#f8f9ff',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
-  subtitle: {
-    marginTop: 2,
-    color: '#98a3cc',
-    fontSize: 10,
-    fontWeight: '600',
-  },
   guideText: {
-    marginTop: 2,
+    marginTop: 1,
     color: '#d3dcff',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700',
   },
   metricsCard: {
@@ -379,40 +781,35 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 4,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   metricItem: {
     alignItems: 'center',
-    minWidth: 72,
+    minWidth: 56,
+    flex: 1,
   },
   metricLabel: {
     color: '#98a3cc',
     fontWeight: '700',
-    fontSize: 10,
+    fontSize: 9,
   },
   metricValue: {
     marginTop: 1,
     color: '#ffffff',
     fontWeight: '900',
-    fontSize: 16,
+    fontSize: 13,
   },
   boardArea: {
     flex: 1,
-    width: '100%',
+    alignSelf: 'stretch',
+    marginHorizontal: -8,
     minHeight: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 2,
+    paddingTop: 0,
     paddingBottom: 0,
-  },
-  touchLaneOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: 'row',
-  },
-  touchLaneZone: {
-    flex: 1,
   },
   touchGuideOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -425,20 +822,130 @@ const styles = StyleSheet.create({
     marginVertical: 6,
     backgroundColor: 'rgba(163, 184, 255, 0.18)',
   },
-  gameOverRestartButton: {
+  pausedBoardOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  pausedBoardOverlayDim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(7, 11, 24, 0.82)',
+  },
+  pausedBoardEffectImage: {
+    position: 'absolute',
+    width: 240,
+    height: 292,
+    opacity: 0.9,
+  },
+  pausedBoardEffectImageLeft: {
+    transform: [{ translateX: -108 }, { rotate: '-14deg' }, { scale: 0.94 }],
+    opacity: 0.7,
+  },
+  pausedBoardEffectImageRight: {
+    transform: [{ translateX: 108 }, { rotate: '14deg' }, { scale: 0.94 }],
+    opacity: 0.7,
+  },
+  pausedBoardBadge: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(14, 20, 43, 0.9)',
+    borderWidth: 1,
+    borderColor: '#7f86ff',
+    alignItems: 'center',
+    gap: 2,
+  },
+  pausedBoardBadgeTitle: {
+    color: '#f7f8ff',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  pausedBoardBadgeSub: {
+    color: '#c3caf7',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  specialItemEffectOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    elevation: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  specialItemEffectImage: {
+    width: 296,
+    height: 360,
+  },
+  comboPopup: {
+    position: 'absolute',
+    minWidth: 122,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#ffd56a',
+    backgroundColor: 'rgba(36, 21, 61, 0.9)',
+    shadowColor: '#ff9ef1',
+    shadowOpacity: 0.42,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+    zIndex: 24,
+  },
+  comboPopupAccent: {
+    position: 'absolute',
+    top: -4,
+    right: 10,
+    width: 24,
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: '#ff89db',
+  },
+  comboPopupTitle: {
+    color: '#fff3b0',
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  comboPopupValue: {
+    marginTop: 2,
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  gameOverButtonRow: {
     width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  gameOverActionButton: {
+    flex: 1,
     height: 46,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+  },
+  gameOverRestartButton: {
     backgroundColor: '#4d72f8',
     borderColor: '#92abff',
-    borderWidth: 1,
+  },
+  gameOverSecondaryButton: {
+    backgroundColor: '#212948',
+    borderColor: '#5c6b9c',
   },
   primaryButtonText: {
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '900',
+  },
+  secondaryButtonText: {
+    color: '#dbe5ff',
+    fontSize: 14,
+    fontWeight: '800',
   },
   gameOverOverlay: {
     ...StyleSheet.absoluteFillObject,

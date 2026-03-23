@@ -446,9 +446,6 @@ export const LoginScreen: React.FC = () => {
           >
             <Text style={styles.guestButtonText}>게스트로 둘러보기</Text>
           </Pressable>
-          <Text style={styles.helperText}>
-            Google 로그인은 배포 환경에서 최종 테스트해주세요. 개발 중에는 게스트 모드로 기능을 확인할 수 있습니다.
-          </Text>
         </View>
       </View>
     </SafeAreaView>
@@ -540,10 +537,5 @@ const styles = StyleSheet.create({
     color: '#E5E7EB',
     fontSize: 15,
     fontWeight: '500',
-  },
-  helperText: {
-    textAlign: 'center',
-    fontSize: 13,
-    color: '#8C95A7',
   },
 });

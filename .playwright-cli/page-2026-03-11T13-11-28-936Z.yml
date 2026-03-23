@@ -1,0 +1,1392 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem
+        - listitem [ref=e22]:
+          - button "알림열기 N" [ref=e23] [cursor=pointer]:
+            - generic [ref=e24]: 알림열기
+            - text: "N"
+        - listitem [ref=e25]:
+          - button "로그인" [ref=e26] [cursor=pointer]:
+            - generic [ref=e27]: 로그인
+        - listitem [ref=e28]:
+          - link "회원가입" [ref=e29] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e30]: 회원가입
+        - listitem [ref=e31]:
+          - link "MY KIPRIS" [ref=e32] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e33]: MY KIPRIS
+        - listitem [ref=e34]:
+          - button "영문번역" [ref=e35] [cursor=pointer]:
+            - generic [ref=e36]: 영문번역
+        - listitem [ref=e37]:
+          - button "전체메뉴 열기" [ref=e38] [cursor=pointer]:
+            - generic [ref=e39]: 전체메뉴 열기
+  - main [ref=e40]:
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - list [ref=e44]:
+          - listitem [ref=e45]:
+            - button "내 검색식" [ref=e46] [cursor=pointer]
+          - listitem [ref=e47]:
+            - button "추천검색식" [ref=e48] [cursor=pointer]
+          - listitem [ref=e49]:
+            - generic [ref=e50]:
+              - checkbox "결과 내 재검색" [ref=e51]
+              - generic [ref=e52] [cursor=pointer]: 결과 내 재검색
+        - generic [ref=e53]:
+          - generic [ref=e55]:
+            - textbox "검색어 입력" [ref=e56]: ACTION DOG
+            - generic [ref=e57]: 지식재산권 검색
+            - generic [ref=e58]:
+              - button "검색식 저장" [ref=e59] [cursor=pointer]:
+                - generic [ref=e60]: 검색식 저장
+              - button "검색" [ref=e61] [cursor=pointer]:
+                - generic [ref=e62]: 검색
+          - button "상세검색" [ref=e63] [cursor=pointer]
+        - list [ref=e65]:
+          - listitem [ref=e66]:
+            - button "검색도움말" [ref=e67] [cursor=pointer]:
+              - generic [ref=e68]: 검색도움말
+          - listitem [ref=e69]:
+            - button "Tooltip" [ref=e70] [cursor=pointer]:
+              - generic [ref=e71]: Tooltip
+      - generic [ref=e73]:
+        - list [ref=e74]:
+          - listitem [ref=e75]:
+            - tab "특허ㆍ실용신안" [ref=e1867] [cursor=pointer]:
+              - emphasis [ref=e77]: 특허ㆍ실용신안
+          - listitem [ref=e78]:
+            - tab "디자인" [ref=e79] [cursor=pointer]:
+              - emphasis [ref=e80]: 디자인
+          - listitem [ref=e81]:
+            - tab "상표 6,650" [selected] [ref=e1868] [cursor=pointer]:
+              - emphasis [ref=e83]: 상표
+              - generic [ref=e1869]: 6,650
+          - listitem [ref=e84]:
+            - tab "심판" [ref=e85] [cursor=pointer]:
+              - emphasis [ref=e86]: 심판
+          - listitem [ref=e87]:
+            - tab "기타문헌" [ref=e88] [cursor=pointer]:
+              - emphasis [ref=e89]: 기타문헌
+        - generic "상표" [ref=e1870]:
+          - list [ref=e1871]:
+            - listitem [ref=e1872]:
+              - link "국내 204" [ref=e1873] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e1874]: 국내
+                - generic [ref=e1875]: "204"
+            - listitem [ref=e1876]:
+              - link "해외 6,446" [ref=e1877] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e1878]: 해외
+                - generic [ref=e1879]: 6,446
+    - generic [ref=e98]:
+      - generic [active] [ref=e99]:
+        - generic [ref=e100]:
+          - strong [ref=e101]: 검색필터
+          - button "닫기" [ref=e102] [cursor=pointer]:
+            - generic [ref=e103]: 닫기
+        - list [ref=e1880]:
+          - listitem [ref=e1881]:
+            - strong [ref=e1882]: 권리구분
+            - list [ref=e1883]:
+              - listitem [ref=e1884]:
+                - generic [ref=e1885]:
+                  - checkbox "전체" [checked] [ref=e1886]
+                  - generic [ref=e1887] [cursor=pointer]: 전체
+              - listitem [ref=e1888]:
+                - generic [ref=e1889]:
+                  - checkbox "상표(40)" [checked] [ref=e1890]
+                  - generic [ref=e1891] [cursor=pointer]: 상표(40)
+              - listitem [ref=e1892]:
+                - generic [ref=e1893]:
+                  - checkbox "서비스표(41)" [checked] [ref=e1894]
+                  - generic [ref=e1895] [cursor=pointer]: 서비스표(41)
+              - listitem [ref=e1896]:
+                - generic [ref=e1897]:
+                  - checkbox "업무표장(42)" [checked] [ref=e1898]
+                  - generic [ref=e1899] [cursor=pointer]: 업무표장(42)
+              - listitem [ref=e1900]:
+                - generic [ref=e1901]:
+                  - checkbox "단체표장(43)" [checked] [ref=e1902]
+                  - generic [ref=e1903] [cursor=pointer]: 단체표장(43)
+              - listitem [ref=e1904]:
+                - generic [ref=e1905]:
+                  - checkbox "지리적표시단체표장(44)" [checked] [ref=e1906]
+                  - generic [ref=e1907] [cursor=pointer]: 지리적표시단체표장(44)
+              - listitem [ref=e1908]:
+                - generic [ref=e1909]:
+                  - checkbox "상표/서비스표(45)" [checked] [ref=e1910]
+                  - generic [ref=e1911] [cursor=pointer]: 상표/서비스표(45)
+              - listitem [ref=e1912]:
+                - generic [ref=e1913]:
+                  - checkbox "증명표장(47)" [checked] [ref=e1914]
+                  - generic [ref=e1915] [cursor=pointer]: 증명표장(47)
+              - listitem [ref=e1916]:
+                - generic [ref=e1917]:
+                  - checkbox "지리적표시증명표장(48)" [checked] [ref=e1918]
+                  - generic [ref=e1919] [cursor=pointer]: 지리적표시증명표장(48)
+              - listitem [ref=e1920]:
+                - generic [ref=e1921]:
+                  - checkbox "국제등록상표(마드리드)" [checked] [ref=e1922]
+                  - generic [ref=e1923] [cursor=pointer]: 국제등록상표(마드리드)
+          - listitem [ref=e1924]:
+            - strong [ref=e1925]: 유형
+            - list [ref=e1926]:
+              - listitem [ref=e1927]:
+                - generic [ref=e1928]:
+                  - checkbox "전체" [checked] [ref=e1929]
+                  - generic [ref=e1930] [cursor=pointer]: 전체
+              - listitem [ref=e1931]:
+                - generic [ref=e1932]:
+                  - checkbox "문자상표" [checked] [ref=e1933]
+                  - generic [ref=e1934] [cursor=pointer]: 문자상표
+              - listitem [ref=e1935]:
+                - generic [ref=e1936]:
+                  - checkbox "도형상표" [checked] [ref=e1937]
+                  - generic [ref=e1938] [cursor=pointer]: 도형상표
+              - listitem [ref=e1939]:
+                - generic [ref=e1940]:
+                  - checkbox "복합문자" [checked] [ref=e1941]
+                  - generic [ref=e1942] [cursor=pointer]: 복합문자
+              - listitem [ref=e1943]:
+                - generic [ref=e1944]:
+                  - checkbox "도형복합" [checked] [ref=e1945]
+                  - generic [ref=e1946] [cursor=pointer]: 도형복합
+              - listitem [ref=e1947]:
+                - generic [ref=e1948]:
+                  - checkbox "소리상표" [checked] [ref=e1949]
+                  - generic [ref=e1950] [cursor=pointer]: 소리상표
+              - listitem [ref=e1951]:
+                - generic [ref=e1952]:
+                  - checkbox "냄새상표" [checked] [ref=e1953]
+                  - generic [ref=e1954] [cursor=pointer]: 냄새상표
+              - listitem [ref=e1955]:
+                - generic [ref=e1956]:
+                  - checkbox "일반상표" [checked] [ref=e1957]
+                  - generic [ref=e1958] [cursor=pointer]: 일반상표
+              - listitem [ref=e1959]:
+                - generic [ref=e1960]:
+                  - checkbox "색채상표" [checked] [ref=e1961]
+                  - generic [ref=e1962] [cursor=pointer]: 색채상표
+              - listitem [ref=e1963]:
+                - generic [ref=e1964]:
+                  - checkbox "색채만으로된상표" [checked] [ref=e1965]
+                  - generic [ref=e1966] [cursor=pointer]: 색채만으로된상표
+              - listitem [ref=e1967]:
+                - generic [ref=e1968]:
+                  - checkbox "입체상표" [checked] [ref=e1969]
+                  - generic [ref=e1970] [cursor=pointer]: 입체상표
+              - listitem [ref=e1971]:
+                - generic [ref=e1972]:
+                  - checkbox "색채결합" [checked] [ref=e1973]
+                  - generic [ref=e1974] [cursor=pointer]: 색채결합
+              - listitem [ref=e1975]:
+                - generic [ref=e1976]:
+                  - checkbox "입체상표,색채상표" [checked] [ref=e1977]
+                  - generic [ref=e1978] [cursor=pointer]: 입체상표,색채상표
+              - listitem [ref=e1979]:
+                - generic [ref=e1980]:
+                  - checkbox "홀로그램" [checked] [ref=e1981]
+                  - generic [ref=e1982] [cursor=pointer]: 홀로그램
+              - listitem [ref=e1983]:
+                - generic [ref=e1984]:
+                  - checkbox "동작상표" [checked] [ref=e1985]
+                  - generic [ref=e1986] [cursor=pointer]: 동작상표
+              - listitem [ref=e1987]:
+                - generic [ref=e1988]:
+                  - checkbox "기타시각적으로인식가능" [checked] [ref=e1989]
+                  - generic [ref=e1990] [cursor=pointer]: 기타시각적으로인식가능
+              - listitem [ref=e1991]:
+                - generic [ref=e1992]:
+                  - checkbox "기타시각적으로인식불가능" [checked] [ref=e1993]
+                  - generic [ref=e1994] [cursor=pointer]: 기타시각적으로인식불가능
+          - listitem [ref=e1995]:
+            - strong [ref=e1996]: 행정상태
+            - list [ref=e1997]:
+              - listitem [ref=e1998]:
+                - generic [ref=e1999]:
+                  - checkbox "전체" [ref=e2000]
+                  - generic [ref=e2001] [cursor=pointer]: 전체
+              - listitem [ref=e2002]:
+                - generic [ref=e2003]:
+                  - checkbox "출원" [checked] [ref=e2004]
+                  - generic [ref=e2005] [cursor=pointer]: 출원
+              - listitem [ref=e2006]:
+                - generic [ref=e2007]:
+                  - checkbox "공고" [checked] [ref=e2008]
+                  - generic [ref=e2009] [cursor=pointer]: 공고
+              - listitem [ref=e2010]:
+                - generic [ref=e2011]:
+                  - checkbox "등록" [checked] [ref=e2012]
+                  - generic [ref=e2013] [cursor=pointer]: 등록
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem [ref=e2014]:
+                - button "행정상태 전체보기 ↓" [ref=e2015] [cursor=pointer]:
+                  - generic [ref=e2016]: 행정상태 전체보기
+                  - generic [ref=e2017]: ↓
+          - listitem [ref=e2018]:
+            - strong [ref=e2019]: 실시권정보
+            - list [ref=e2020]:
+              - listitem [ref=e2021]:
+                - generic [ref=e2022]:
+                  - checkbox "전체" [ref=e2023]
+                  - generic [ref=e2024] [cursor=pointer]: 전체
+              - listitem [ref=e2025]:
+                - generic [ref=e2026]:
+                  - checkbox "전용실시권자(EL)" [ref=e2027]
+                  - generic [ref=e2028] [cursor=pointer]: 전용실시권자(EL)
+              - listitem [ref=e2029]:
+                - generic [ref=e2030]:
+                  - checkbox "통상실시권자(NL)" [ref=e2031]
+                  - generic [ref=e2032] [cursor=pointer]: 통상실시권자(NL)
+          - listitem [ref=e2033]:
+            - strong [ref=e2034]: 기타항목
+            - list [ref=e2035]:
+              - listitem [ref=e2036]:
+                - generic [ref=e2037]:
+                  - checkbox "공존동의 여부" [ref=e2038]
+                  - generic [ref=e2039] [cursor=pointer]: 공존동의 여부
+              - listitem [ref=e2040]:
+                - generic [ref=e2041]:
+                  - checkbox "마드리드 출원 여부" [ref=e2042]
+                  - generic [ref=e2043] [cursor=pointer]: 마드리드 출원 여부
+        - generic [ref=e105]:
+          - button "초기화" [ref=e107] [cursor=pointer]:
+            - generic [ref=e108]: 초기화
+          - button "적용" [ref=e110] [cursor=pointer]:
+            - generic [ref=e111]: 적용
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - generic [ref=e118]:
+              - heading "ACTION DOG에 대해 총 204건이 검색되었습니다." [level=3] [ref=e2044]:
+                - emphasis [ref=e2045]: ACTION DOG
+                - text: 에 대해 총
+                - emphasis [ref=e2046]: "204"
+                - text: 건이 검색되었습니다.
+              - button "지리적표시 보기" [ref=e2047] [cursor=pointer]
+            - list [ref=e120]:
+              - listitem [ref=e121]:
+                - button "결과 분류통계" [ref=e122] [cursor=pointer]:
+                  - generic [ref=e123]: 결과 분류통계
+              - listitem [ref=e124]:
+                - button "다운로드" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 다운로드
+              - listitem [ref=e127]:
+                - button "인쇄" [ref=e128] [cursor=pointer]:
+                  - generic [ref=e129]: 인쇄
+              - listitem [ref=e130]:
+                - button "마이폴더" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e132]: 마이폴더
+              - listitem [ref=e133]:
+                - link "특허로 새창열기" [ref=e134] [cursor=pointer]:
+                  - /url: https://www.patent.go.kr/
+                  - generic [ref=e135]: 특허로 새창열기
+          - generic [ref=e136]:
+            - generic [ref=e138]:
+              - checkbox "전체선택" [ref=e139]
+              - generic [ref=e141] [cursor=pointer]: 전체선택
+            - list [ref=e143]:
+              - listitem [ref=e144]:
+                - button [ref=e145] [cursor=pointer]
+              - listitem [ref=e146]:
+                - button [ref=e147] [cursor=pointer]
+            - generic [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - combobox "정렬" [ref=e155]:
+                    - option "기본정렬" [selected]
+                    - option "출원번호"
+                    - option "출원일자"
+                    - option "출원공고번호"
+                    - option "출원공고일자"
+                    - option "등록번호"
+                    - option "등록일자"
+                    - option "등록공고번호"
+                    - option "등록공고일자"
+                    - option "우선권주장번호"
+                    - option "우선권주장일자"
+                    - option "국제등록번호"
+                    - option "국제등록일자"
+                    - option "행정상태"
+                    - option "상품분류"
+                    - option "도형코드"
+                    - option "출원인"
+                    - option "대리인"
+                    - option "최종권리자"
+                    - option "상표명칭"
+                  - generic [ref=e156]: 정렬
+                - listitem [ref=e157]:
+                  - combobox "정렬 순서" [ref=e158]:
+                    - option "내림차순" [selected]
+                    - option "오름차순"
+                  - generic [ref=e159]: 정렬 순서
+                - listitem [ref=e160]:
+                  - combobox "결과 목록 갯수" [ref=e161]:
+                    - option "10개"
+                    - option "30개" [selected]
+                    - option "60개"
+                    - option "90개"
+                  - generic [ref=e162]: 결과 목록 갯수
+              - button "적용" [ref=e163] [cursor=pointer]:
+                - generic [ref=e164]: 적용
+        - generic [ref=e166]:
+          - article [ref=e2048]:
+            - generic [ref=e2049]:
+              - link "WATCH DOGS의 도면" [ref=e2050] [cursor=pointer]:
+                - /url: "#none"
+                - img "WATCH DOGS의 도면" [ref=e2051]
+              - generic [ref=e2053]:
+                - generic [ref=e2054]:
+                  - generic [ref=e2056]:
+                    - checkbox "WATCH DOGS" [ref=e2057]
+                    - generic [ref=e2059] [cursor=pointer]:
+                      - text: WATCH
+                      - generic [ref=e2060]: DOG
+                      - text: S
+                  - generic [ref=e2062]: 등록
+                  - generic [ref=e2063]:
+                    - generic [ref=e2064]: "[1]"
+                    - button "1160099" [ref=e2065] [cursor=pointer]
+                - generic [ref=e2066]:
+                  - heading "WATCH DOGS" [level=1] [ref=e2067]:
+                    - button "WATCH DOGS" [ref=e2068] [cursor=pointer]:
+                      - text: WATCH
+                      - generic [ref=e2069]: DOG
+                      - text: S
+                  - list [ref=e2070]:
+                    - listitem [ref=e2071]:
+                      - emphasis [ref=e2072]: "상품분류:"
+                      - generic [ref=e2073]:
+                        - button "09" [ref=e2074] [cursor=pointer]
+                        - button "더보기" [ref=e2076] [cursor=pointer]:
+                          - generic [ref=e2077]: 더보기
+                    - listitem [ref=e2078]:
+                      - emphasis [ref=e2079]: "출원인:"
+                      - button "UBISOFT ENTERTAINMENT" [ref=e2081] [cursor=pointer]
+                    - listitem [ref=e2082]:
+                      - emphasis [ref=e2083]: "최종권리자:"
+                      - button "UBISOFT ENTERTAINMENT" [ref=e2085] [cursor=pointer]
+          - article [ref=e2086]:
+            - generic [ref=e2087]:
+              - link "WALK MASTER의 도면" [ref=e2088] [cursor=pointer]:
+                - /url: "#none"
+                - img "WALK MASTER의 도면" [ref=e2089]
+              - generic [ref=e2091]:
+                - generic [ref=e2092]:
+                  - generic [ref=e2094]:
+                    - checkbox "WALK MASTER" [ref=e2095]
+                    - generic [ref=e2097] [cursor=pointer]: WALK MASTER
+                  - generic [ref=e2099]: 등록
+                  - generic [ref=e2100]:
+                    - generic [ref=e2101]: "[2]"
+                    - button "1545170" [ref=e2102] [cursor=pointer]
+                - generic [ref=e2103]:
+                  - heading "WALK MASTER" [level=1] [ref=e2104]:
+                    - button "WALK MASTER" [ref=e2105] [cursor=pointer]
+                  - list [ref=e2106]:
+                    - listitem [ref=e2107]:
+                      - emphasis [ref=e2108]: "상품분류:"
+                      - generic [ref=e2109]:
+                        - button "09" [ref=e2110] [cursor=pointer]
+                        - button "더보기" [ref=e2112] [cursor=pointer]:
+                          - generic [ref=e2113]: 더보기
+                    - listitem [ref=e2114]:
+                      - emphasis [ref=e2115]: "출원인:"
+                      - generic [ref=e2116]:
+                        - button "투 맨 앤드 어 도그 오와이" [ref=e2117] [cursor=pointer]
+                        - button "더보기" [ref=e2119] [cursor=pointer]:
+                          - generic [ref=e2120]: 더보기
+                    - listitem [ref=e2121]:
+                      - emphasis [ref=e2122]: "최종권리자:"
+                      - button "Two Men and a Dog Oy" [ref=e2124] [cursor=pointer]
+          - article [ref=e2125]:
+            - generic [ref=e2126]:
+              - link "ZOMBIE CATCHERS의 도면" [ref=e2127] [cursor=pointer]:
+                - /url: "#none"
+                - img "ZOMBIE CATCHERS의 도면" [ref=e2128]
+              - generic [ref=e2130]:
+                - generic [ref=e2131]:
+                  - generic [ref=e2133]:
+                    - checkbox "ZOMBIE CATCHERS" [ref=e2134]
+                    - generic [ref=e2136] [cursor=pointer]: ZOMBIE CATCHERS
+                  - generic [ref=e2138]: 등록
+                  - generic [ref=e2139]:
+                    - generic [ref=e2140]: "[3]"
+                    - button "1279659" [ref=e2141] [cursor=pointer]
+                - generic [ref=e2142]:
+                  - heading "ZOMBIE CATCHERS" [level=1] [ref=e2143]:
+                    - button "ZOMBIE CATCHERS" [ref=e2144] [cursor=pointer]
+                  - list [ref=e2145]:
+                    - listitem [ref=e2146]:
+                      - emphasis [ref=e2147]: "상품분류:"
+                      - generic [ref=e2148]:
+                        - button "09" [ref=e2149] [cursor=pointer]
+                        - button "더보기" [ref=e2151] [cursor=pointer]:
+                          - generic [ref=e2152]: 더보기
+                    - listitem [ref=e2153]:
+                      - emphasis [ref=e2154]: "출원인:"
+                      - button "Two Men and a Dog Oy" [ref=e2156] [cursor=pointer]
+                    - listitem [ref=e2157]:
+                      - emphasis [ref=e2158]: "최종권리자:"
+                      - button "Deca Live Operations GmbH" [ref=e2160] [cursor=pointer]
+          - article [ref=e2161]:
+            - generic [ref=e2162]:
+              - link "Project Perseus의 도면" [ref=e2163] [cursor=pointer]:
+                - /url: "#none"
+                - img "Project Perseus의 도면" [ref=e2164]
+              - generic [ref=e2166]:
+                - generic [ref=e2167]:
+                  - generic [ref=e2169]:
+                    - checkbox "Project Perseus" [ref=e2170]
+                    - generic [ref=e2172] [cursor=pointer]: Project Perseus
+                  - generic [ref=e2174]: 출원
+                  - generic [ref=e2175]:
+                    - generic [ref=e2176]: "[4]"
+                    - button "1853150" [ref=e2177] [cursor=pointer]
+                - generic [ref=e2178]:
+                  - heading "Project Perseus" [level=1] [ref=e2179]:
+                    - button "Project Perseus" [ref=e2180] [cursor=pointer]
+                  - list [ref=e2181]:
+                    - listitem [ref=e2182]:
+                      - emphasis [ref=e2183]: "상품분류:"
+                      - generic [ref=e2184]:
+                        - button "09" [ref=e2185] [cursor=pointer]
+                        - button "더보기" [ref=e2187] [cursor=pointer]:
+                          - generic [ref=e2188]: 더보기
+                    - listitem [ref=e2189]:
+                      - emphasis [ref=e2190]: "출원인:"
+                      - button "SNK CORPORATION" [ref=e2192] [cursor=pointer]
+                    - listitem [ref=e2193]:
+                      - emphasis [ref=e2194]: "최종권리자:"
+          - article [ref=e2196]:
+            - generic [ref=e2197]:
+              - link "MECHANEERS의 도면" [ref=e2198] [cursor=pointer]:
+                - /url: "#none"
+                - img "MECHANEERS의 도면" [ref=e2199]
+              - generic [ref=e2201]:
+                - generic [ref=e2202]:
+                  - generic [ref=e2204]:
+                    - checkbox "MECHANEERS" [ref=e2205]
+                    - generic [ref=e2207] [cursor=pointer]: MECHANEERS
+                  - generic [ref=e2209]: 등록
+                  - generic [ref=e2210]:
+                    - generic [ref=e2211]: "[5]"
+                    - button "1782964" [ref=e2212] [cursor=pointer]
+                - generic [ref=e2213]:
+                  - heading "MECHANEERS" [level=1] [ref=e2214]:
+                    - button "MECHANEERS" [ref=e2215] [cursor=pointer]
+                  - list [ref=e2216]:
+                    - listitem [ref=e2217]:
+                      - emphasis [ref=e2218]: "상품분류:"
+                      - generic [ref=e2219]:
+                        - button "09" [ref=e2220] [cursor=pointer]
+                        - button "더보기" [ref=e2222] [cursor=pointer]:
+                          - generic [ref=e2223]: 더보기
+                    - listitem [ref=e2224]:
+                      - emphasis [ref=e2225]: "출원인:"
+                      - button "Taleworlds Entertainment Yazilim Teknolojileri Anonim Sirketi" [ref=e2227] [cursor=pointer]
+                    - listitem [ref=e2228]:
+                      - emphasis [ref=e2229]: "최종권리자:"
+                      - button "Taleworlds Entertainment Yazilim Teknolojileri Anonim Sirketi" [ref=e2231] [cursor=pointer]
+          - article [ref=e2232]:
+            - generic [ref=e2233]:
+              - link "Bannerlord의 도면" [ref=e2234] [cursor=pointer]:
+                - /url: "#none"
+                - img "Bannerlord의 도면" [ref=e2235]
+              - generic [ref=e2237]:
+                - generic [ref=e2238]:
+                  - generic [ref=e2240]:
+                    - checkbox "Bannerlord" [ref=e2241]
+                    - generic [ref=e2243] [cursor=pointer]: Bannerlord
+                  - generic [ref=e2245]: 등록
+                  - generic [ref=e2246]:
+                    - generic [ref=e2247]: "[6]"
+                    - button "1540569" [ref=e2248] [cursor=pointer]
+                - generic [ref=e2249]:
+                  - heading "Bannerlord" [level=1] [ref=e2250]:
+                    - button "Bannerlord" [ref=e2251] [cursor=pointer]
+                  - list [ref=e2252]:
+                    - listitem [ref=e2253]:
+                      - emphasis [ref=e2254]: "상품분류:"
+                      - generic [ref=e2255]:
+                        - button "09" [ref=e2256] [cursor=pointer]
+                        - button "더보기" [ref=e2258] [cursor=pointer]:
+                          - generic [ref=e2259]: 더보기
+                    - listitem [ref=e2260]:
+                      - emphasis [ref=e2261]: "출원인:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2263] [cursor=pointer]
+                    - listitem [ref=e2264]:
+                      - emphasis [ref=e2265]: "최종권리자:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2267] [cursor=pointer]
+          - article [ref=e2268]:
+            - generic [ref=e2269]:
+              - link "PROMOD의 도면" [ref=e2270] [cursor=pointer]:
+                - /url: "#none"
+                - img "PROMOD의 도면" [ref=e2271]
+              - generic [ref=e2273]:
+                - generic [ref=e2274]:
+                  - generic [ref=e2276]:
+                    - checkbox "PROMOD" [ref=e2277]
+                    - generic [ref=e2279] [cursor=pointer]: PROMOD
+                  - generic [ref=e2281]: 등록
+                  - generic [ref=e2282]:
+                    - generic [ref=e2283]: "[7]"
+                    - button "4020060036967" [ref=e2284] [cursor=pointer]
+                - generic [ref=e2285]:
+                  - heading "PROMOD" [level=1] [ref=e2286]:
+                    - button "PROMOD" [ref=e2287] [cursor=pointer]
+                  - list [ref=e2288]:
+                    - listitem [ref=e2289]:
+                      - emphasis [ref=e2290]: "상품분류:"
+                      - button "18" [ref=e2292] [cursor=pointer]
+                    - listitem [ref=e2293]:
+                      - emphasis [ref=e2294]: "출원인:"
+                      - button "프로모드(소시에떼 파르 악숑 심플리피)" [ref=e2296] [cursor=pointer]
+                    - listitem [ref=e2297]:
+                      - emphasis [ref=e2298]: "최종권리자:"
+                      - button "프로모드(소시에떼 파르 악숑 심플리피)" [ref=e2300] [cursor=pointer]
+          - article [ref=e2301]:
+            - generic [ref=e2302]:
+              - link "TaleWorlds Entertainment의 도면" [ref=e2303] [cursor=pointer]:
+                - /url: "#none"
+                - img "TaleWorlds Entertainment의 도면" [ref=e2304]
+              - generic [ref=e2306]:
+                - generic [ref=e2307]:
+                  - generic [ref=e2309]:
+                    - checkbox "TaleWorlds Entertainment" [ref=e2310]
+                    - generic [ref=e2312] [cursor=pointer]: TaleWorlds Entertainment
+                  - generic [ref=e2314]: 등록
+                  - generic [ref=e2315]:
+                    - generic [ref=e2316]: "[8]"
+                    - button "1540656" [ref=e2317] [cursor=pointer]
+                - generic [ref=e2318]:
+                  - heading "TaleWorlds Entertainment" [level=1] [ref=e2319]:
+                    - button "TaleWorlds Entertainment" [ref=e2320] [cursor=pointer]
+                  - list [ref=e2321]:
+                    - listitem [ref=e2322]:
+                      - emphasis [ref=e2323]: "상품분류:"
+                      - generic [ref=e2324]:
+                        - button "09" [ref=e2325] [cursor=pointer]
+                        - button "더보기" [ref=e2327] [cursor=pointer]:
+                          - generic [ref=e2328]: 더보기
+                    - listitem [ref=e2329]:
+                      - emphasis [ref=e2330]: "출원인:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2332] [cursor=pointer]
+                    - listitem [ref=e2333]:
+                      - emphasis [ref=e2334]: "최종권리자:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2336] [cursor=pointer]
+          - article [ref=e2337]:
+            - generic [ref=e2338]:
+              - link "NIJISANJI의 도면" [ref=e2339] [cursor=pointer]:
+                - /url: "#none"
+                - img "NIJISANJI의 도면" [ref=e2340]
+              - generic [ref=e2342]:
+                - generic [ref=e2343]:
+                  - generic [ref=e2345]:
+                    - checkbox "NIJISANJI" [ref=e2346]
+                    - generic [ref=e2348] [cursor=pointer]: NIJISANJI
+                  - generic [ref=e2350]: 등록
+                  - generic [ref=e2351]:
+                    - generic [ref=e2352]: "[9]"
+                    - button "1514518" [ref=e2353] [cursor=pointer]
+                - generic [ref=e2354]:
+                  - heading "NIJISANJI" [level=1] [ref=e2355]:
+                    - button "NIJISANJI" [ref=e2356] [cursor=pointer]
+                  - list [ref=e2357]:
+                    - listitem [ref=e2358]:
+                      - emphasis [ref=e2359]: "상품분류:"
+                      - generic [ref=e2360]:
+                        - button "09" [ref=e2361] [cursor=pointer]
+                        - button "더보기" [ref=e2363] [cursor=pointer]:
+                          - generic [ref=e2364]: 더보기
+                    - listitem [ref=e2365]:
+                      - emphasis [ref=e2366]: "출원인:"
+                      - button "Ichikara Inc." [ref=e2368] [cursor=pointer]
+                    - listitem [ref=e2369]:
+                      - emphasis [ref=e2370]: "최종권리자:"
+                      - button "ANYCOLOR Inc." [ref=e2372] [cursor=pointer]
+          - article [ref=e2373]:
+            - generic [ref=e2374]:
+              - link "Mount & Blade의 도면" [ref=e2375] [cursor=pointer]:
+                - /url: "#none"
+                - img "Mount & Blade의 도면" [ref=e2376]
+              - generic [ref=e2378]:
+                - generic [ref=e2379]:
+                  - generic [ref=e2381]:
+                    - checkbox "Mount & Blade" [ref=e2382]
+                    - generic [ref=e2384] [cursor=pointer]: Mount & Blade
+                  - generic [ref=e2386]: 등록
+                  - generic [ref=e2387]:
+                    - generic [ref=e2388]: "[10]"
+                    - button "1540711" [ref=e2389] [cursor=pointer]
+                - generic [ref=e2390]:
+                  - heading "Mount & Blade" [level=1] [ref=e2391]:
+                    - button "Mount & Blade" [ref=e2392] [cursor=pointer]
+                  - list [ref=e2393]:
+                    - listitem [ref=e2394]:
+                      - emphasis [ref=e2395]: "상품분류:"
+                      - generic [ref=e2396]:
+                        - button "09" [ref=e2397] [cursor=pointer]
+                        - button "더보기" [ref=e2399] [cursor=pointer]:
+                          - generic [ref=e2400]: 더보기
+                    - listitem [ref=e2401]:
+                      - emphasis [ref=e2402]: "출원인:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2404] [cursor=pointer]
+                    - listitem [ref=e2405]:
+                      - emphasis [ref=e2406]: "최종권리자:"
+                      - button "Taleworlds Entertainment Yazılım Teknolojileri Anonim Şirketi" [ref=e2408] [cursor=pointer]
+          - article [ref=e2409]:
+            - generic [ref=e2410]:
+              - link "(상표명 정보없음)의 도면" [ref=e2411] [cursor=pointer]:
+                - /url: "#none"
+                - img "(상표명 정보없음)의 도면" [ref=e2412]
+              - generic [ref=e2414]:
+                - generic [ref=e2415]:
+                  - generic [ref=e2417]:
+                    - checkbox "(상표명 정보없음)" [ref=e2418]
+                    - generic [ref=e2420] [cursor=pointer]: (상표명 정보없음)
+                  - generic [ref=e2422]: 등록
+                  - generic [ref=e2423]:
+                    - generic [ref=e2424]: "[11]"
+                    - button "1515463" [ref=e2425] [cursor=pointer]
+                - generic [ref=e2426]:
+                  - heading "(상표명 정보없음)" [level=1] [ref=e2427]:
+                    - button "(상표명 정보없음)" [ref=e2428] [cursor=pointer]
+                  - list [ref=e2429]:
+                    - listitem [ref=e2430]:
+                      - emphasis [ref=e2431]: "상품분류:"
+                      - generic [ref=e2432]:
+                        - button "09" [ref=e2433] [cursor=pointer]
+                        - button "더보기" [ref=e2435] [cursor=pointer]:
+                          - generic [ref=e2436]: 더보기
+                    - listitem [ref=e2437]:
+                      - emphasis [ref=e2438]: "출원인:"
+                      - button "Ichikara Inc." [ref=e2440] [cursor=pointer]
+                    - listitem [ref=e2441]:
+                      - emphasis [ref=e2442]: "최종권리자:"
+                      - button "ANYCOLOR Inc." [ref=e2444] [cursor=pointer]
+          - article [ref=e2445]:
+            - generic [ref=e2446]:
+              - link "MECHANEER의 도면" [ref=e2447] [cursor=pointer]:
+                - /url: "#none"
+                - img "MECHANEER의 도면" [ref=e2448]
+              - generic [ref=e2450]:
+                - generic [ref=e2451]:
+                  - generic [ref=e2453]:
+                    - checkbox "MECHANEER" [ref=e2454]
+                    - generic [ref=e2456] [cursor=pointer]: MECHANEER
+                  - generic [ref=e2458]: 등록
+                  - generic [ref=e2459]:
+                    - generic [ref=e2460]: "[12]"
+                    - button "1759937" [ref=e2461] [cursor=pointer]
+                - generic [ref=e2462]:
+                  - heading "MECHANEER" [level=1] [ref=e2463]:
+                    - button "MECHANEER" [ref=e2464] [cursor=pointer]
+                  - list [ref=e2465]:
+                    - listitem [ref=e2466]:
+                      - emphasis [ref=e2467]: "상품분류:"
+                      - generic [ref=e2468]:
+                        - button "09" [ref=e2469] [cursor=pointer]
+                        - button "더보기" [ref=e2471] [cursor=pointer]:
+                          - generic [ref=e2472]: 더보기
+                    - listitem [ref=e2473]:
+                      - emphasis [ref=e2474]: "출원인:"
+                      - button "Taleworlds Entertainment Yazilim Teknolojileri Anonim Sirketi" [ref=e2476] [cursor=pointer]
+                    - listitem [ref=e2477]:
+                      - emphasis [ref=e2478]: "최종권리자:"
+                      - button "Taleworlds Entertainment Yazilim Teknolojileri Anonim Sirketi" [ref=e2480] [cursor=pointer]
+          - article [ref=e2481]:
+            - generic [ref=e2482]:
+              - link "Rabisin의 도면" [ref=e2483] [cursor=pointer]:
+                - /url: "#none"
+                - img "Rabisin의 도면" [ref=e2484]
+              - generic [ref=e2486]:
+                - generic [ref=e2487]:
+                  - generic [ref=e2489]:
+                    - checkbox "Rabisin" [ref=e2490]
+                    - generic [ref=e2492] [cursor=pointer]: Rabisin
+                  - generic [ref=e2494]: 등록
+                  - generic [ref=e2495]:
+                    - generic [ref=e2496]: "[13]"
+                    - button "371330" [ref=e2497] [cursor=pointer]
+                - generic [ref=e2498]:
+                  - heading "Rabisin" [level=1] [ref=e2499]:
+                    - button "Rabisin" [ref=e2500] [cursor=pointer]
+                  - list [ref=e2501]:
+                    - listitem [ref=e2502]:
+                      - emphasis [ref=e2503]: "상품분류:"
+                      - button "05" [ref=e2505] [cursor=pointer]
+                    - listitem [ref=e2506]:
+                      - emphasis [ref=e2507]: "출원인:"
+                      - button "MERIAL (société par actions simplifiée)" [ref=e2509] [cursor=pointer]
+                    - listitem [ref=e2510]:
+                      - emphasis [ref=e2511]: "최종권리자:"
+                      - button "Boehringer Ingelheim Animal Health France" [ref=e2513] [cursor=pointer]
+          - article [ref=e2514]:
+            - generic [ref=e2515]:
+              - link "LoveFrom,의 도면" [ref=e2516] [cursor=pointer]:
+                - /url: "#none"
+                - img "LoveFrom,의 도면" [ref=e2517]
+              - generic [ref=e2519]:
+                - generic [ref=e2520]:
+                  - generic [ref=e2522]:
+                    - checkbox "LoveFrom," [ref=e2523]
+                    - generic [ref=e2525] [cursor=pointer]: LoveFrom,
+                  - generic [ref=e2527]: 출원
+                  - generic [ref=e2528]:
+                    - generic [ref=e2529]: "[14]"
+                    - button "4020240224511" [ref=e2530] [cursor=pointer]
+                - generic [ref=e2531]:
+                  - heading "LoveFrom," [level=1] [ref=e2532]:
+                    - button "LoveFrom," [ref=e2533] [cursor=pointer]
+                  - list [ref=e2534]:
+                    - listitem [ref=e2535]:
+                      - emphasis [ref=e2536]: "상품분류:"
+                      - generic [ref=e2537]:
+                        - button "03" [ref=e2538] [cursor=pointer]
+                        - button "더보기" [ref=e2540] [cursor=pointer]:
+                          - generic [ref=e2541]: 더보기
+                    - listitem [ref=e2542]:
+                      - emphasis [ref=e2543]: "출원인:"
+                      - button "신시어리, 엘티디. 엘엘씨" [ref=e2545] [cursor=pointer]
+                    - listitem [ref=e2546]:
+                      - emphasis [ref=e2547]: "최종권리자:"
+          - article [ref=e2549]:
+            - generic [ref=e2550]:
+              - link "(상표명 정보없음)의 도면" [ref=e2551] [cursor=pointer]:
+                - /url: "#none"
+                - img "(상표명 정보없음)의 도면" [ref=e2552]
+              - generic [ref=e2554]:
+                - generic [ref=e2555]:
+                  - generic [ref=e2557]:
+                    - checkbox "(상표명 정보없음)" [ref=e2558]
+                    - generic [ref=e2560] [cursor=pointer]: (상표명 정보없음)
+                  - generic [ref=e2562]: 출원
+                  - generic [ref=e2563]:
+                    - generic [ref=e2564]: "[15]"
+                    - button "4020240224350" [ref=e2565] [cursor=pointer]
+                - generic [ref=e2566]:
+                  - heading "(상표명 정보없음)" [level=1] [ref=e2567]:
+                    - button "(상표명 정보없음)" [ref=e2568] [cursor=pointer]
+                  - list [ref=e2569]:
+                    - listitem [ref=e2570]:
+                      - emphasis [ref=e2571]: "상품분류:"
+                      - generic [ref=e2572]:
+                        - button "03" [ref=e2573] [cursor=pointer]
+                        - button "더보기" [ref=e2575] [cursor=pointer]:
+                          - generic [ref=e2576]: 더보기
+                    - listitem [ref=e2577]:
+                      - emphasis [ref=e2578]: "출원인:"
+                      - button "신시어리, 엘티디. 엘엘씨" [ref=e2580] [cursor=pointer]
+                    - listitem [ref=e2581]:
+                      - emphasis [ref=e2582]: "최종권리자:"
+          - article [ref=e2584]:
+            - generic [ref=e2585]:
+              - link "007의 도면" [ref=e2586] [cursor=pointer]:
+                - /url: "#none"
+                - img "007의 도면" [ref=e2587]
+              - generic [ref=e2589]:
+                - generic [ref=e2590]:
+                  - generic [ref=e2592]:
+                    - checkbox "007" [ref=e2593]
+                    - generic [ref=e2595] [cursor=pointer]: "007"
+                  - generic [ref=e2597]: 출원
+                  - generic [ref=e2598]:
+                    - generic [ref=e2599]: "[16]"
+                    - button "4020250026371" [ref=e2600] [cursor=pointer]
+                - generic [ref=e2601]:
+                  - heading "007" [level=1] [ref=e2602]:
+                    - button "007" [ref=e2603] [cursor=pointer]
+                  - list [ref=e2604]:
+                    - listitem [ref=e2605]:
+                      - emphasis [ref=e2606]: "상품분류:"
+                      - generic [ref=e2607]:
+                        - button "09" [ref=e2608] [cursor=pointer]
+                        - button "더보기" [ref=e2610] [cursor=pointer]:
+                          - generic [ref=e2611]: 더보기
+                    - listitem [ref=e2612]:
+                      - emphasis [ref=e2613]: "출원인:"
+                      - button "단작, 엘엘씨" [ref=e2615] [cursor=pointer]
+                    - listitem [ref=e2616]:
+                      - emphasis [ref=e2617]: "최종권리자:"
+          - article [ref=e2619]:
+            - generic [ref=e2620]:
+              - link "(상표명 정보없음)의 도면" [ref=e2621] [cursor=pointer]:
+                - /url: "#none"
+                - img "(상표명 정보없음)의 도면" [ref=e2622]
+              - generic [ref=e2624]:
+                - generic [ref=e2625]:
+                  - generic [ref=e2627]:
+                    - checkbox "(상표명 정보없음)" [ref=e2628]
+                    - generic [ref=e2630] [cursor=pointer]: (상표명 정보없음)
+                  - generic [ref=e2632]: 출원
+                  - generic [ref=e2633]:
+                    - generic [ref=e2634]: "[17]"
+                    - button "4020260041004" [ref=e2635] [cursor=pointer]
+                - generic [ref=e2636]:
+                  - heading "(상표명 정보없음)" [level=1] [ref=e2637]:
+                    - button "(상표명 정보없음)" [ref=e2638] [cursor=pointer]
+                  - list [ref=e2639]:
+                    - listitem [ref=e2640]:
+                      - emphasis [ref=e2641]: "상품분류:"
+                      - generic [ref=e2642]:
+                        - button "03" [ref=e2643] [cursor=pointer]
+                        - button "더보기" [ref=e2645] [cursor=pointer]:
+                          - generic [ref=e2646]: 더보기
+                    - listitem [ref=e2647]:
+                      - emphasis [ref=e2648]: "출원인:"
+                      - button "터너 엔터테인먼트 코." [ref=e2650] [cursor=pointer]
+                    - listitem [ref=e2651]:
+                      - emphasis [ref=e2652]: "최종권리자:"
+          - article [ref=e2654]:
+            - generic [ref=e2655]:
+              - link "JAMES BOND의 도면" [ref=e2656] [cursor=pointer]:
+                - /url: "#none"
+                - img "JAMES BOND의 도면" [ref=e2657]
+              - generic [ref=e2659]:
+                - generic [ref=e2660]:
+                  - generic [ref=e2662]:
+                    - checkbox "JAMES BOND" [ref=e2663]
+                    - generic [ref=e2665] [cursor=pointer]: JAMES BOND
+                  - generic [ref=e2667]: 출원
+                  - generic [ref=e2668]:
+                    - generic [ref=e2669]: "[18]"
+                    - button "4020250026370" [ref=e2670] [cursor=pointer]
+                - generic [ref=e2671]:
+                  - heading "JAMES BOND" [level=1] [ref=e2672]:
+                    - button "JAMES BOND" [ref=e2673] [cursor=pointer]
+                  - list [ref=e2674]:
+                    - listitem [ref=e2675]:
+                      - emphasis [ref=e2676]: "상품분류:"
+                      - generic [ref=e2677]:
+                        - button "09" [ref=e2678] [cursor=pointer]
+                        - button "더보기" [ref=e2680] [cursor=pointer]:
+                          - generic [ref=e2681]: 더보기
+                    - listitem [ref=e2682]:
+                      - emphasis [ref=e2683]: "출원인:"
+                      - button "단작, 엘엘씨" [ref=e2685] [cursor=pointer]
+                    - listitem [ref=e2686]:
+                      - emphasis [ref=e2687]: "최종권리자:"
+          - article [ref=e2689]:
+            - generic [ref=e2690]:
+              - link "IIFAA의 도면" [ref=e2691] [cursor=pointer]:
+                - /url: "#none"
+                - img "IIFAA의 도면" [ref=e2692]
+              - generic [ref=e2694]:
+                - generic [ref=e2695]:
+                  - generic [ref=e2697]:
+                    - checkbox "IIFAA" [ref=e2698]
+                    - generic [ref=e2700] [cursor=pointer]: IIFAA
+                  - generic [ref=e2702]: 등록
+                  - generic [ref=e2703]:
+                    - generic [ref=e2704]: "[19]"
+                    - button "7020190001160" [ref=e2705] [cursor=pointer]
+                - generic [ref=e2706]:
+                  - heading "IIFAA" [level=1] [ref=e2707]:
+                    - button "IIFAA" [ref=e2708] [cursor=pointer]
+                  - list [ref=e2709]:
+                    - listitem [ref=e2710]:
+                      - emphasis [ref=e2711]: "상품분류:"
+                      - generic [ref=e2712]:
+                        - button "09" [ref=e2713] [cursor=pointer]
+                        - button "더보기" [ref=e2715] [cursor=pointer]:
+                          - generic [ref=e2716]: 더보기
+                    - listitem [ref=e2717]:
+                      - emphasis [ref=e2718]: "출원인:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e2720] [cursor=pointer]
+                    - listitem [ref=e2721]:
+                      - emphasis [ref=e2722]: "최종권리자:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e2724] [cursor=pointer]
+          - article [ref=e2725]:
+            - generic [ref=e2726]:
+              - link "IIFAA의 도면" [ref=e2727] [cursor=pointer]:
+                - /url: "#none"
+                - img "IIFAA의 도면" [ref=e2728]
+              - generic [ref=e2730]:
+                - generic [ref=e2731]:
+                  - generic [ref=e2733]:
+                    - checkbox "IIFAA" [ref=e2734]
+                    - generic [ref=e2736] [cursor=pointer]: IIFAA
+                  - generic [ref=e2738]: 등록
+                  - generic [ref=e2739]:
+                    - generic [ref=e2740]: "[20]"
+                    - button "7020190001357" [ref=e2741] [cursor=pointer]
+                - generic [ref=e2742]:
+                  - heading "IIFAA" [level=1] [ref=e2743]:
+                    - button "IIFAA" [ref=e2744] [cursor=pointer]
+                  - list [ref=e2745]:
+                    - listitem [ref=e2746]:
+                      - emphasis [ref=e2747]: "상품분류:"
+                      - generic [ref=e2748]:
+                        - button "09" [ref=e2749] [cursor=pointer]
+                        - button "더보기" [ref=e2751] [cursor=pointer]:
+                          - generic [ref=e2752]: 더보기
+                    - listitem [ref=e2753]:
+                      - emphasis [ref=e2754]: "출원인:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e2756] [cursor=pointer]
+                    - listitem [ref=e2757]:
+                      - emphasis [ref=e2758]: "최종권리자:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e2760] [cursor=pointer]
+          - article [ref=e2761]:
+            - generic [ref=e2762]:
+              - link "Alipay + D-STORE의 도면" [ref=e2763] [cursor=pointer]:
+                - /url: "#none"
+                - img "Alipay + D-STORE의 도면" [ref=e2764]
+              - generic [ref=e2766]:
+                - generic [ref=e2767]:
+                  - generic [ref=e2769]:
+                    - checkbox "Alipay + D-STORE" [ref=e2770]
+                    - generic [ref=e2772] [cursor=pointer]: Alipay + D-STORE
+                  - generic [ref=e2774]: 등록
+                  - generic [ref=e2775]:
+                    - generic [ref=e2776]: "[21]"
+                    - button "4020220112261" [ref=e2777] [cursor=pointer]
+                - generic [ref=e2778]:
+                  - heading "Alipay + D-STORE" [level=1] [ref=e2779]:
+                    - button "Alipay + D-STORE" [ref=e2780] [cursor=pointer]
+                  - list [ref=e2781]:
+                    - listitem [ref=e2782]:
+                      - emphasis [ref=e2783]: "상품분류:"
+                      - generic [ref=e2784]:
+                        - button "09" [ref=e2785] [cursor=pointer]
+                        - button "더보기" [ref=e2787] [cursor=pointer]:
+                          - generic [ref=e2788]: 더보기
+                    - listitem [ref=e2789]:
+                      - emphasis [ref=e2790]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2792] [cursor=pointer]
+                    - listitem [ref=e2793]:
+                      - emphasis [ref=e2794]: "최종권리자:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2796] [cursor=pointer]
+          - article [ref=e2797]:
+            - generic [ref=e2798]:
+              - link "(상표명 정보없음)의 도면" [ref=e2799] [cursor=pointer]:
+                - /url: "#none"
+                - img "(상표명 정보없음)의 도면" [ref=e2800]
+              - generic [ref=e2802]:
+                - generic [ref=e2803]:
+                  - generic [ref=e2805]:
+                    - checkbox "(상표명 정보없음)" [ref=e2806]
+                    - generic [ref=e2808] [cursor=pointer]: (상표명 정보없음)
+                  - generic [ref=e2810]: 등록
+                  - generic [ref=e2811]:
+                    - generic [ref=e2812]: "[22]"
+                    - button "4020210220561" [ref=e2813] [cursor=pointer]
+                - generic [ref=e2814]:
+                  - heading "(상표명 정보없음)" [level=1] [ref=e2815]:
+                    - button "(상표명 정보없음)" [ref=e2816] [cursor=pointer]
+                  - list [ref=e2817]:
+                    - listitem [ref=e2818]:
+                      - emphasis [ref=e2819]: "상품분류:"
+                      - generic [ref=e2820]:
+                        - button "09" [ref=e2821] [cursor=pointer]
+                        - button "더보기" [ref=e2823] [cursor=pointer]:
+                          - generic [ref=e2824]: 더보기
+                    - listitem [ref=e2825]:
+                      - emphasis [ref=e2826]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2828] [cursor=pointer]
+                    - listitem [ref=e2829]:
+                      - emphasis [ref=e2830]: "최종권리자:"
+                      - button "어드밴스드 노바 테크놀로지스 (싱가포르) 홀딩 피티이. 엘티디." [ref=e2832] [cursor=pointer]
+          - article [ref=e2833]:
+            - generic [ref=e2834]:
+              - link "ANT FOREST의 도면" [ref=e2835] [cursor=pointer]:
+                - /url: "#none"
+                - img "ANT FOREST의 도면" [ref=e2836]
+              - generic [ref=e2838]:
+                - generic [ref=e2839]:
+                  - generic [ref=e2841]:
+                    - checkbox "ANT FOREST" [ref=e2842]
+                    - generic [ref=e2844] [cursor=pointer]: ANT FOREST
+                  - generic [ref=e2846]: 등록
+                  - generic [ref=e2847]:
+                    - generic [ref=e2848]: "[23]"
+                    - button "4020190026901" [ref=e2849] [cursor=pointer]
+                - generic [ref=e2850]:
+                  - heading "ANT FOREST" [level=1] [ref=e2851]:
+                    - button "ANT FOREST" [ref=e2852] [cursor=pointer]
+                  - list [ref=e2853]:
+                    - listitem [ref=e2854]:
+                      - emphasis [ref=e2855]: "상품분류:"
+                      - generic [ref=e2856]:
+                        - button "09" [ref=e2857] [cursor=pointer]
+                        - button "더보기" [ref=e2859] [cursor=pointer]:
+                          - generic [ref=e2860]: 더보기
+                    - listitem [ref=e2861]:
+                      - emphasis [ref=e2862]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2864] [cursor=pointer]
+                    - listitem [ref=e2865]:
+                      - emphasis [ref=e2866]: "최종권리자:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2868] [cursor=pointer]
+          - article [ref=e2869]:
+            - generic [ref=e2870]:
+              - link "Alipay +의 도면" [ref=e2871] [cursor=pointer]:
+                - /url: "#none"
+                - img "Alipay +의 도면" [ref=e2872]
+              - generic [ref=e2874]:
+                - generic [ref=e2875]:
+                  - generic [ref=e2877]:
+                    - checkbox "Alipay +" [ref=e2878]
+                    - generic [ref=e2880] [cursor=pointer]: Alipay +
+                  - generic [ref=e2882]: 등록
+                  - generic [ref=e2883]:
+                    - generic [ref=e2884]: "[24]"
+                    - button "4020200237410" [ref=e2885] [cursor=pointer]
+                - generic [ref=e2886]:
+                  - heading "Alipay +" [level=1] [ref=e2887]:
+                    - button "Alipay +" [ref=e2888] [cursor=pointer]
+                  - list [ref=e2889]:
+                    - listitem [ref=e2890]:
+                      - emphasis [ref=e2891]: "상품분류:"
+                      - generic [ref=e2892]:
+                        - button "09" [ref=e2893] [cursor=pointer]
+                        - button "더보기" [ref=e2895] [cursor=pointer]:
+                          - generic [ref=e2896]: 더보기
+                    - listitem [ref=e2897]:
+                      - emphasis [ref=e2898]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2900] [cursor=pointer]
+                    - listitem [ref=e2901]:
+                      - emphasis [ref=e2902]: "최종권리자:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2904] [cursor=pointer]
+          - article [ref=e2905]:
+            - generic [ref=e2906]:
+              - link "D+의 도면" [ref=e2907] [cursor=pointer]:
+                - /url: "#none"
+                - img "D+의 도면" [ref=e2908]
+              - generic [ref=e2910]:
+                - generic [ref=e2911]:
+                  - generic [ref=e2913]:
+                    - checkbox "D+" [ref=e2914]
+                    - generic [ref=e2916] [cursor=pointer]: D+
+                  - generic [ref=e2918]: 등록
+                  - generic [ref=e2919]:
+                    - generic [ref=e2920]: "[25]"
+                    - button "4020220112266" [ref=e2921] [cursor=pointer]
+                - generic [ref=e2922]:
+                  - heading "D+" [level=1] [ref=e2923]:
+                    - button "D+" [ref=e2924] [cursor=pointer]
+                  - list [ref=e2925]:
+                    - listitem [ref=e2926]:
+                      - emphasis [ref=e2927]: "상품분류:"
+                      - generic [ref=e2928]:
+                        - button "09" [ref=e2929] [cursor=pointer]
+                        - button "더보기" [ref=e2931] [cursor=pointer]:
+                          - generic [ref=e2932]: 더보기
+                    - listitem [ref=e2933]:
+                      - emphasis [ref=e2934]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2936] [cursor=pointer]
+                    - listitem [ref=e2937]:
+                      - emphasis [ref=e2938]: "최종권리자:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2940] [cursor=pointer]
+          - article [ref=e2941]:
+            - generic [ref=e2942]:
+              - link "Alipay + DSTORE의 도면" [ref=e2943] [cursor=pointer]:
+                - /url: "#none"
+                - img "Alipay + DSTORE의 도면" [ref=e2944]
+              - generic [ref=e2946]:
+                - generic [ref=e2947]:
+                  - generic [ref=e2949]:
+                    - checkbox "Alipay + DSTORE" [ref=e2950]
+                    - generic [ref=e2952] [cursor=pointer]: Alipay + DSTORE
+                  - generic [ref=e2954]: 등록
+                  - generic [ref=e2955]:
+                    - generic [ref=e2956]: "[26]"
+                    - button "4020220030706" [ref=e2957] [cursor=pointer]
+                - generic [ref=e2958]:
+                  - heading "Alipay + DSTORE" [level=1] [ref=e2959]:
+                    - button "Alipay + DSTORE" [ref=e2960] [cursor=pointer]
+                  - list [ref=e2961]:
+                    - listitem [ref=e2962]:
+                      - emphasis [ref=e2963]: "상품분류:"
+                      - generic [ref=e2964]:
+                        - button "09" [ref=e2965] [cursor=pointer]
+                        - button "더보기" [ref=e2967] [cursor=pointer]:
+                          - generic [ref=e2968]: 더보기
+                    - listitem [ref=e2969]:
+                      - emphasis [ref=e2970]: "출원인:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2972] [cursor=pointer]
+                    - listitem [ref=e2973]:
+                      - emphasis [ref=e2974]: "최종권리자:"
+                      - button "어드밴스드 뉴 테크놀로지스 씨오., 엘티디." [ref=e2976] [cursor=pointer]
+          - article [ref=e2977]:
+            - generic [ref=e2978]:
+              - link "(상표명 정보없음)의 도면" [ref=e2979] [cursor=pointer]:
+                - /url: "#none"
+                - img "(상표명 정보없음)의 도면" [ref=e2980]
+              - generic [ref=e2982]:
+                - generic [ref=e2983]:
+                  - generic [ref=e2985]:
+                    - checkbox "(상표명 정보없음)" [ref=e2986]
+                    - generic [ref=e2988] [cursor=pointer]: (상표명 정보없음)
+                  - generic [ref=e2990]: 등록
+                  - generic [ref=e2991]:
+                    - generic [ref=e2992]: "[27]"
+                    - button "4020230032287" [ref=e2993] [cursor=pointer]
+                - generic [ref=e2994]:
+                  - heading "(상표명 정보없음)" [level=1] [ref=e2995]:
+                    - button "(상표명 정보없음)" [ref=e2996] [cursor=pointer]
+                  - list [ref=e2997]:
+                    - listitem [ref=e2998]:
+                      - emphasis [ref=e2999]: "상품분류:"
+                      - generic [ref=e3000]:
+                        - button "09" [ref=e3001] [cursor=pointer]
+                        - button "더보기" [ref=e3003] [cursor=pointer]:
+                          - generic [ref=e3004]: 더보기
+                    - listitem [ref=e3005]:
+                      - emphasis [ref=e3006]: "출원인:"
+                      - button "베이징 오션베이스 테크놀로지 씨오., 엘티디." [ref=e3008] [cursor=pointer]
+                    - listitem [ref=e3009]:
+                      - emphasis [ref=e3010]: "최종권리자:"
+                      - button "베이징 오션베이스 테크놀로지 씨오., 엘티디." [ref=e3012] [cursor=pointer]
+          - article [ref=e3013]:
+            - generic [ref=e3014]:
+              - link "IIFAA의 도면" [ref=e3015] [cursor=pointer]:
+                - /url: "#none"
+                - img "IIFAA의 도면" [ref=e3016]
+              - generic [ref=e3018]:
+                - generic [ref=e3019]:
+                  - generic [ref=e3021]:
+                    - checkbox "IIFAA" [ref=e3022]
+                    - generic [ref=e3024] [cursor=pointer]: IIFAA
+                  - generic [ref=e3026]: 등록
+                  - generic [ref=e3027]:
+                    - generic [ref=e3028]: "[28]"
+                    - button "4020190035749" [ref=e3029] [cursor=pointer]
+                - generic [ref=e3030]:
+                  - heading "IIFAA" [level=1] [ref=e3031]:
+                    - button "IIFAA" [ref=e3032] [cursor=pointer]
+                  - list [ref=e3033]:
+                    - listitem [ref=e3034]:
+                      - emphasis [ref=e3035]: "상품분류:"
+                      - generic [ref=e3036]:
+                        - button "09" [ref=e3037] [cursor=pointer]
+                        - button "더보기" [ref=e3039] [cursor=pointer]:
+                          - generic [ref=e3040]: 더보기
+                    - listitem [ref=e3041]:
+                      - emphasis [ref=e3042]: "출원인:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e3044] [cursor=pointer]
+                    - listitem [ref=e3045]:
+                      - emphasis [ref=e3046]: "최종권리자:"
+                      - button "알리페이 이노베이션 리미티드" [ref=e3048] [cursor=pointer]
+          - article [ref=e3049]:
+            - generic [ref=e3050]:
+              - link "냥코 대전쟁의 도면" [ref=e3051] [cursor=pointer]:
+                - /url: "#none"
+                - img "냥코 대전쟁의 도면" [ref=e3052]
+              - generic [ref=e3054]:
+                - generic [ref=e3055]:
+                  - generic [ref=e3057]:
+                    - checkbox "냥코 대전쟁" [ref=e3058]
+                    - generic [ref=e3060] [cursor=pointer]: 냥코 대전쟁
+                  - generic [ref=e3062]: 출원
+                  - generic [ref=e3063]:
+                    - generic [ref=e3064]: "[29]"
+                    - button "4020250068552" [ref=e3065] [cursor=pointer]
+                - generic [ref=e3066]:
+                  - heading "냥코 대전쟁" [level=1] [ref=e3067]:
+                    - button "냥코 대전쟁" [ref=e3068] [cursor=pointer]
+                  - list [ref=e3069]:
+                    - listitem [ref=e3070]:
+                      - emphasis [ref=e3071]: "상품분류:"
+                      - generic [ref=e3072]:
+                        - button "03" [ref=e3073] [cursor=pointer]
+                        - button "더보기" [ref=e3075] [cursor=pointer]:
+                          - generic [ref=e3076]: 더보기
+                    - listitem [ref=e3077]:
+                      - emphasis [ref=e3078]: "출원인:"
+                      - button "포노스 가부시키가이샤" [ref=e3080] [cursor=pointer]
+                    - listitem [ref=e3081]:
+                      - emphasis [ref=e3082]: "최종권리자:"
+          - article [ref=e3084]:
+            - generic [ref=e3085]:
+              - link "Sun Squad의 도면" [ref=e3086] [cursor=pointer]:
+                - /url: "#none"
+                - img "Sun Squad의 도면" [ref=e3087]
+              - generic [ref=e3089]:
+                - generic [ref=e3090]:
+                  - generic [ref=e3092]:
+                    - checkbox "Sun Squad" [ref=e3093]
+                    - generic [ref=e3095] [cursor=pointer]: Sun Squad
+                  - generic [ref=e3097]: 등록
+                  - generic [ref=e3098]:
+                    - generic [ref=e3099]: "[30]"
+                    - button "4020240052642" [ref=e3100] [cursor=pointer]
+                - generic [ref=e3101]:
+                  - heading "Sun Squad" [level=1] [ref=e3102]:
+                    - button "Sun Squad" [ref=e3103] [cursor=pointer]
+                  - list [ref=e3104]:
+                    - listitem [ref=e3105]:
+                      - emphasis [ref=e3106]: "상품분류:"
+                      - generic [ref=e3107]:
+                        - button "03" [ref=e3108] [cursor=pointer]
+                        - button "더보기" [ref=e3110] [cursor=pointer]:
+                          - generic [ref=e3111]: 더보기
+                    - listitem [ref=e3112]:
+                      - emphasis [ref=e3113]: "출원인:"
+                      - button "타겟 브랜드, 인크." [ref=e3115] [cursor=pointer]
+                    - listitem [ref=e3116]:
+                      - emphasis [ref=e3117]: "최종권리자:"
+                      - button "타겟 브랜드, 인크." [ref=e3119] [cursor=pointer]
+        - generic [ref=e178]:
+          - generic [ref=e1846]:
+            - generic [ref=e1847]:
+              - link "이전" [ref=e3120] [cursor=pointer]:
+                - /url: javascript:return false;
+              - generic [ref=e3121]:
+                - link "1" [ref=e3122] [cursor=pointer]:
+                  - /url: javascript:return false;
+                - link "2" [ref=e3123] [cursor=pointer]:
+                  - /url: javascript:goPage(2, 'searchResult');
+                - link "3" [ref=e3124] [cursor=pointer]:
+                  - /url: javascript:goPage(3, 'searchResult');
+                - link "4" [ref=e3125] [cursor=pointer]:
+                  - /url: javascript:goPage(4, 'searchResult');
+                - link "5" [ref=e3126] [cursor=pointer]:
+                  - /url: javascript:goPage(5, 'searchResult');
+                - link "6" [ref=e3127] [cursor=pointer]:
+                  - /url: javascript:goPage(6, 'searchResult');
+                - link "7" [ref=e3128] [cursor=pointer]:
+                  - /url: javascript:goPage(7, 'searchResult');
+              - link "다음" [ref=e3129] [cursor=pointer]:
+                - /url: javascript:goPage(2, 'searchResult');
+            - generic [ref=e1859]:
+              - generic [ref=e1860]:
+                - textbox "이동할 페이지 번호" [ref=e1861]: "1"
+                - generic [ref=e1862]: 이동할 페이지 번호
+                - generic [ref=e1863]: /
+                - generic [ref=e1864]:
+                  - generic [ref=e1865]: 마지막 페이지 번호
+                  - text: "7"
+              - button "이동" [ref=e1866] [cursor=pointer]
+          - generic "페이지 만족도 조사" [ref=e179]:
+            - generic [ref=e180]:
+              - heading "현재 페이지의 구성과 내용에 만족하시나요?" [level=4] [ref=e182]
+              - group "만족도 점수 선택(5점 만점)" [ref=e183]:
+                - generic [ref=e184]: 만족도 점수 선택(5점 만점)
+                - generic [ref=e185] [cursor=pointer]:
+                  - radio "매우 만족" [ref=e186]
+                  - generic [ref=e187]: 😊
+                  - generic [ref=e188]: 매우 만족
+                - generic [ref=e189] [cursor=pointer]:
+                  - radio "만족" [ref=e190]
+                  - generic [ref=e191]: 🙂
+                  - generic [ref=e192]: 만족
+                - generic [ref=e193] [cursor=pointer]:
+                  - radio "보통" [ref=e194]
+                  - generic [ref=e195]: 😐
+                  - generic [ref=e196]: 보통
+                - generic [ref=e197] [cursor=pointer]:
+                  - radio "불만족" [ref=e198]
+                  - generic [ref=e199]: 🙁
+                  - generic [ref=e200]: 불만족
+                - generic [ref=e201] [cursor=pointer]:
+                  - radio "매우 불만족" [ref=e202]
+                  - generic [ref=e203]: 😫
+                  - generic [ref=e204]: 매우 불만족
+              - generic [ref=e205]: 추가 의견 입력
+              - textbox [ref=e206]:
+                - /placeholder: 추가적인 의견이 있으시면 남겨주세요 (선택사항)
+              - generic [ref=e207]: 0 / 300
+              - button [ref=e208] [cursor=pointer]: 의견 보내기
+  - contentinfo [ref=e212]:
+    - list [ref=e216]:
+      - listitem [ref=e217]:
+        - button "이용문의" [ref=e218] [cursor=pointer]:
+          - generic [ref=e219]: 이용문의
+    - generic [ref=e220]:
+      - list [ref=e221]:
+        - listitem [ref=e222]:
+          - button "국내 지식재산정보 검색사이트" [ref=e224] [cursor=pointer]:
+            - generic [ref=e225]: 국내 지식재산정보 검색사이트
+        - listitem [ref=e226]:
+          - button "해외 지식재산정보 검색사이트" [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 해외 지식재산정보 검색사이트
+        - listitem [ref=e230]:
+          - button "각국 특허청 사이트" [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]: 각국 특허청 사이트
+        - listitem [ref=e234]:
+          - button "유관기관 사이트" [ref=e236] [cursor=pointer]:
+            - generic [ref=e237]: 유관기관 사이트
+      - button "맨 위로" [ref=e238] [cursor=pointer]:
+        - generic [ref=e239]: 맨 위로
+    - generic [ref=e240]:
+      - list [ref=e241]:
+        - listitem [ref=e242]:
+          - link "개인정보 처리방침" [ref=e243] [cursor=pointer]:
+            - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+            - emphasis [ref=e244]: 개인정보 처리방침
+        - listitem [ref=e245]:
+          - link "이용약관" [ref=e246] [cursor=pointer]:
+            - /url: /khome/member/rules/terms.do
+            - generic [ref=e247]: 이용약관
+        - listitem [ref=e248]:
+          - link "저작권정책" [ref=e249] [cursor=pointer]:
+            - /url: /khome/member/rules/copyright.do
+            - generic [ref=e250]: 저작권정책
+        - listitem [ref=e251]:
+          - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e252] [cursor=pointer]:
+            - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+            - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e253]
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - list [ref=e256]:
+            - listitem [ref=e257]:
+              - paragraph [ref=e258]:
+                - emphasis [ref=e259]: 산업재산권 제도·출원 심사 등록 수수료 등
+                - text: "특허고객상담센터 : 1544-8080(유료)"
+            - listitem [ref=e260]:
+              - paragraph [ref=e261]:
+                - emphasis [ref=e262]: 검색시스템
+                - text: "헬프데스크 : 042-483-4710(유료)"
+          - paragraph [ref=e263]: (우)35208 대전광역시 서구 청사로 189
+          - paragraph [ref=e264]: © KIPI. All rights reserved.
+        - generic:
+          - list [ref=e265]:
+            - listitem [ref=e266]:
+              - link "챗봇상담" [ref=e267] [cursor=pointer]:
+                - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                - generic [ref=e268]: 챗봇상담
+            - listitem [ref=e269]:
+              - link "채팅상담" [ref=e270] [cursor=pointer]:
+                - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                - generic [ref=e271]: 채팅상담
+          - list [ref=e272]:
+            - listitem [ref=e273]:
+              - link "지식재산처" [ref=e274] [cursor=pointer]:
+                - /url: https://www.moip.go.kr
+                - img "지식재산처" [ref=e275]
+            - listitem [ref=e276]:
+              - link "한국특허정보원" [ref=e277] [cursor=pointer]:
+                - /url: https://www.kipi.or.kr
+                - img "한국특허정보원" [ref=e278]

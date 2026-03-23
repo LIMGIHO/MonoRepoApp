@@ -1,7 +1,7 @@
 import { BlockColor, NormalBlockColor } from './gameTypes';
 
 export const LANE_COUNT = 3;
-export const BOARD_ROWS = 10;
+export const BOARD_ROWS = 12;
 export const START_ROWS = 4;
 export const MIN_MATCH_COUNT = 3;
 
@@ -30,6 +30,8 @@ export const BLOCK_COLOR_HEX: Record<BlockColor, string> = {
   item_bomb: '#ff6f61',
   item_col_clear: '#49b8ff',
   item_row_clear: '#ffd24a',
+  item_color_clear: '#ff68d2',
+  item_time_stop: '#7f86ff',
 };
 
 export const BLOCK_ACCENT_HEX: Record<BlockColor, string> = {
@@ -43,6 +45,8 @@ export const BLOCK_ACCENT_HEX: Record<BlockColor, string> = {
   item_bomb: '#ffb1aa',
   item_col_clear: '#b9e7ff',
   item_row_clear: '#ffeaa1',
+  item_color_clear: '#ffb5ef',
+  item_time_stop: '#c7caff',
 };
 
 export const BLOCK_BORDER_HEX: Record<BlockColor, string> = {
@@ -56,4 +60,6 @@ export const BLOCK_BORDER_HEX: Record<BlockColor, string> = {
   item_bomb: '#9c2f26',
   item_col_clear: '#206f9c',
   item_row_clear: '#9e7500',
+  item_color_clear: '#9f327b',
+  item_time_stop: '#3941b4',
 };

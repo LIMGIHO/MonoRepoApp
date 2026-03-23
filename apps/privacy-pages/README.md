@@ -8,6 +8,7 @@ Static privacy pages for multiple apps in this monorepo.
 - `public/health-dog/index.html`: app-specific privacy page
 - `public/comment-filter/index.html`: app-specific privacy page
 - `public/picture-diary/index.html`: app-specific privacy page
+- `public/action-dog/index.html`: app-specific privacy page
 - `scripts/build.mjs`: copies `public/` into `dist/`
 
 ## Build

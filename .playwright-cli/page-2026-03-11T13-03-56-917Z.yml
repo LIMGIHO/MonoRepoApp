@@ -1,0 +1,417 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem:
+          - dialog "팝업존" [ref=e23]:
+            - paragraph [ref=e24]: 주요 공지사항과 팝업존 안내를 확인할 수 있는 대화상자입니다. 탭 키로 이동하며, ESC 키로 닫을 수 있습니다.
+            - generic [ref=e25]:
+              - generic [ref=e26]: 팝업존
+              - link "2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사 2026.3.5 ~ 3.15" [ref=e29] [cursor=pointer]:
+                - /url: https://www.kipris.or.kr/khome/board/notice/detail.do?seq=2025#totalView
+                - img "2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사 2026.3.5 ~ 3.15" [ref=e30]
+              - tablist "팝업 슬라이드 선택" [ref=e31]:
+                - tab [selected] [ref=e32] [cursor=pointer]
+                - button "슬라이드 자동 재생 일시정지" [ref=e33] [cursor=pointer]
+            - generic [ref=e34]:
+              - heading "공지사항" [level=3] [ref=e35]
+              - list [ref=e36]:
+                - 'button "알림/소식 2026-03-10 KPA 서지정보 제공 안내(특허 공개일: 2026년 1월 2일 ∼ 30일)" [ref=e37] [cursor=pointer]':
+                  - generic [ref=e38]:
+                    - generic [ref=e39]:
+                      - generic [ref=e40]: 알림/소식
+                      - generic [ref=e41]: 2026-03-10
+                    - paragraph [ref=e42]: "KPA 서지정보 제공 안내(특허 공개일: 2026년 1월 2일 ∼ 30일)"
+                - button "시스템개선 2026-03-05 서비스 기준 개선 안내" [ref=e43] [cursor=pointer]:
+                  - generic [ref=e44]:
+                    - generic [ref=e45]:
+                      - generic [ref=e46]: 시스템개선
+                      - generic [ref=e47]: 2026-03-05
+                    - paragraph [ref=e48]: 서비스 기준 개선 안내
+                - button "설문/이벤트 2026-03-05 2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사" [ref=e49] [cursor=pointer]:
+                  - generic [ref=e50]:
+                    - generic [ref=e51]:
+                      - generic [ref=e52]: 설문/이벤트
+                      - generic [ref=e53]: 2026-03-05
+                    - paragraph [ref=e54]: 2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사
+                - 'button "알림/소식 2026-02-09 KPA 서지정보 제공 안내(특허 공개일: 2026년 1월 2일 ∼ 30일)" [ref=e55] [cursor=pointer]':
+                  - generic [ref=e56]:
+                    - generic [ref=e57]:
+                      - generic [ref=e58]: 알림/소식
+                      - generic [ref=e59]: 2026-02-09
+                    - paragraph [ref=e60]: "KPA 서지정보 제공 안내(특허 공개일: 2026년 1월 2일 ∼ 30일)"
+            - button "팝업 닫기" [ref=e61] [cursor=pointer]: ✕
+            - generic [ref=e62]:
+              - generic [ref=e63] [cursor=pointer]:
+                - checkbox "오늘 하루 열지 않기" [ref=e64]
+                - text: 오늘 하루 열지 않기
+              - generic [ref=e65] [cursor=pointer]:
+                - checkbox "일주일 동안 열지 않기" [ref=e66]
+                - text: 일주일 동안 열지 않기
+        - listitem [ref=e67]:
+          - button "알림열기 N" [ref=e68] [cursor=pointer]:
+            - generic [ref=e69]: 알림열기
+            - text: "N"
+        - listitem [ref=e70]:
+          - button "로그인" [ref=e71] [cursor=pointer]:
+            - generic [ref=e72]: 로그인
+        - listitem [ref=e73]:
+          - link "회원가입" [ref=e74] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e75]: 회원가입
+        - listitem [ref=e76]:
+          - link "MY KIPRIS" [ref=e77] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e78]: MY KIPRIS
+        - listitem [ref=e79]:
+          - button "영문번역" [ref=e80] [cursor=pointer]:
+            - generic [ref=e81]: 영문번역
+        - listitem [ref=e82]:
+          - button "전체메뉴 열기" [ref=e83] [cursor=pointer]:
+            - generic [ref=e84]: 전체메뉴 열기
+  - main [ref=e85]:
+    - generic [ref=e86]:
+      - generic [ref=e89]:
+        - generic [ref=e90]:
+          - generic [ref=e92]:
+            - group "1 / 3" [ref=e93]:
+              - img "메인 이미지01" [ref=e94]
+            - group "2 / 3" [ref=e95]:
+              - img "메인 이미지02" [ref=e96]
+            - group "3 / 3" [ref=e97]:
+              - img "메인 이미지03" [ref=e98]
+          - generic [ref=e99]:
+            - generic [ref=e100]:
+              - button "1/3슬라이드" [ref=e101] [cursor=pointer]:
+                - generic [ref=e102]: 1/3슬라이드
+              - button "2/3슬라이드" [ref=e103] [cursor=pointer]:
+                - generic [ref=e104]: 2/3슬라이드
+              - button "3/3슬라이드" [ref=e105] [cursor=pointer]:
+                - generic [ref=e106]: 3/3슬라이드
+            - generic [ref=e107]:
+              - button "자동 넘김 정지" [ref=e108] [cursor=pointer]:
+                - generic [ref=e109]: 자동 넘김 정지
+              - button "Previous slide" [ref=e110] [cursor=pointer]:
+                - generic [ref=e111]: 이전 슬라이드 보기
+              - button "Next slide" [ref=e112] [cursor=pointer]:
+                - generic [ref=e113]: 다음 슬라이드 보기
+        - generic:
+          - generic [ref=e115]:
+            - strong [ref=e116]: KIPRIS로 지식재산정보(특허, 논문 등)를 한눈에 확인하세요!
+            - heading "지식재산정보 검색 서비스" [level=3] [ref=e117]
+          - generic [ref=e119]:
+            - generic [ref=e120]:
+              - generic [ref=e122]:
+                - textbox "검색어 입력" [active] [ref=e123]: 액션퍼즐히어로
+                - generic [ref=e124]: 지식재산권 검색
+                - generic [ref=e413]:
+                  - generic [ref=e414]:
+                    - strong [ref=e415]: 최근검색어
+                    - button "전체삭제" [ref=e416] [cursor=pointer]
+                  - list
+                - button "검색" [ref=e126] [cursor=pointer]:
+                  - generic [ref=e127]: 검색
+              - button "상세검색" [ref=e128] [cursor=pointer]
+            - list [ref=e130]:
+              - listitem [ref=e131]:
+                - button "검색도움말" [ref=e132] [cursor=pointer]:
+                  - generic [ref=e133]: 검색도움말
+      - generic [ref=e137]:
+        - generic [ref=e139]:
+          - generic [ref=e140]:
+            - heading "공지사항" [level=4] [ref=e141]
+            - link "더보기" [ref=e142] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+          - list [ref=e144]:
+            - listitem [ref=e145]:
+              - link "시스템개선 서비스 기준 개선 안내 2026-03-05" [ref=e146] [cursor=pointer]:
+                - /url: javascript:void(0);
+                - generic [ref=e147]:
+                  - generic [ref=e148]: 시스템개선
+                  - paragraph [ref=e149]: 서비스 기준 개선 안내
+                - generic [ref=e150]: 2026-03-05
+            - listitem [ref=e151]:
+              - link "설문/이벤트 2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사 2026-03-05" [ref=e152] [cursor=pointer]:
+                - /url: javascript:void(0);
+                - generic [ref=e153]:
+                  - generic [ref=e154]: 설문/이벤트
+                  - paragraph [ref=e155]: 2026년 맞춤형 서비스 제공을 위한 KIPRIS 신규 기능 설문조사
+                - generic [ref=e156]: 2026-03-05
+            - listitem [ref=e157]:
+              - link "교육/세미나 2026년 상반기 특허정보검색 및 전자출원 무료교육 수요조사 2026-01-30" [ref=e158] [cursor=pointer]:
+                - /url: javascript:void(0);
+                - generic [ref=e159]:
+                  - generic [ref=e160]: 교육/세미나
+                  - paragraph [ref=e161]: 2026년 상반기 특허정보검색 및 전자출원 무료교육 수요조사
+                - generic [ref=e162]: 2026-01-30
+            - listitem [ref=e163]:
+              - link "교육/세미나 26년 1회차 지식재산권 초청교육 안내 2026-01-30" [ref=e164] [cursor=pointer]:
+                - /url: javascript:void(0);
+                - generic [ref=e165]:
+                  - generic [ref=e166]: 교육/세미나
+                  - paragraph [ref=e167]: 26년 1회차 지식재산권 초청교육 안내
+                - generic [ref=e168]: 2026-01-30
+        - generic [ref=e169]:
+          - generic [ref=e170]:
+            - generic [ref=e172]:
+              - group "1 / 3" [ref=e173]:
+                - link [ref=e417] [cursor=pointer]:
+                  - /url: https://www.kipris.or.kr/khome/board/notice/detail.do?seq=2025#totalView
+                  - img [ref=e418]
+              - group "2 / 3" [ref=e176]:
+                - link [ref=e177] [cursor=pointer]:
+                  - /url: https://www.kipris.or.kr/khome/board/notice/detail.do?seq=2020
+                  - img [ref=e178]
+              - group "3 / 3" [ref=e179]:
+                - link "제61회발명의날유공포상및제16회올해의발명왕신청 발명의날유공포상신청접수 26.1.2(금)~2.3(화) 올해의발명왕신청접수 26.1.2(금)~2.10(화) 지식재산처 한국발명진흥회" [ref=e419] [cursor=pointer]:
+                  - /url: https://www.kipris.or.kr/khome/board/notice/detail.do?seq=2016
+                  - img "제61회발명의날유공포상및제16회올해의발명왕신청 발명의날유공포상신청접수 26.1.2(금)~2.3(화) 올해의발명왕신청접수 26.1.2(금)~2.10(화) 지식재산처 한국발명진흥회" [ref=e420]
+            - generic [ref=e182]:
+              - generic [ref=e183]:
+                - generic [ref=e184]: 현재 활성된 콘텐츠 번호(왼쪽) 및 전체 콘텐츠 갯수(오른쪽)
+                - emphasis [ref=e185]: "03"
+                - generic [ref=e186]: /
+                - emphasis [ref=e187]: "03"
+              - generic [ref=e188]:
+                - button "Previous slide" [ref=e189] [cursor=pointer]:
+                  - generic [ref=e190]: 이전 슬라이드 보기
+                - button "자동 넘김 정지" [ref=e191] [cursor=pointer]:
+                  - generic [ref=e192]: 자동 넘김 정지
+                - button "Next slide" [ref=e193] [cursor=pointer]:
+                  - generic [ref=e194]: 다음 슬라이드 보기
+          - generic [ref=e195]:
+            - generic [ref=e196]:
+              - strong [ref=e197]: KIPRIS 연혁
+              - paragraph [ref=e198]: 키프리스가 걸어온 길을 확인하실 수 있습니다.
+            - link "KIPRIS 연혁 바로가기" [ref=e199] [cursor=pointer]:
+              - /url: /khome/info.do?page=history
+              - generic [ref=e200]: KIPRIS 연혁 바로가기
+          - generic [ref=e201]:
+            - heading "KIPRIS 홍보자료" [level=5] [ref=e202]
+            - list [ref=e203]:
+              - listitem [ref=e204]:
+                - link "홍보영상" [ref=e205] [cursor=pointer]:
+                  - /url: /khome/info/pr/media.do
+                  - paragraph [ref=e206]: 홍보영상
+      - generic [ref=e212]:
+        - list [ref=e214]:
+          - listitem [ref=e215]:
+            - link "지식재산처 지식재산 창출·활용을 촉진하고 보호를 강화" [ref=e216] [cursor=pointer]:
+              - /url: https://www.moip.go.kr/ko/MainApp.do
+              - strong [ref=e217]: 지식재산처
+              - paragraph [ref=e218]: 지식재산 창출·활용을 촉진하고 보호를 강화
+          - listitem [ref=e219]:
+            - link "특허로 출원부터 등록, 수수료 납부까지 편리하게" [ref=e220] [cursor=pointer]:
+              - /url: https://www.patent.go.kr/smart/portal/Main.do
+              - strong [ref=e221]: 특허로
+              - paragraph [ref=e222]: 출원부터 등록, 수수료 납부까지 편리하게
+        - generic [ref=e223]:
+          - heading "KIPRIS Plus" [level=4] [ref=e225]
+          - generic [ref=e226]:
+            - generic [ref=e227]:
+              - generic [ref=e228]:
+                - strong [ref=e230]: 서비스유형별
+                - list [ref=e231]:
+                  - listitem [ref=e232]:
+                    - link "API" [ref=e233] [cursor=pointer]:
+                      - /url: https://plus.kipris.or.kr/portal/data/service/List.do?subTab=SC001&entYn=N&menuNo=200100
+                  - listitem [ref=e234]:
+                    - link "BULK" [ref=e235] [cursor=pointer]:
+                      - /url: https://plus.kipris.or.kr/portal/data/service/List.do?subTab=SC003&entYn=N&menuNo=200101
+              - generic [ref=e236]:
+                - strong [ref=e238]: 분류체계별
+                - list [ref=e239]:
+                  - listitem [ref=e240]:
+                    - link "국내 IP데이터" [ref=e241] [cursor=pointer]:
+                      - /url: https://plus.kipris.or.kr/portal/data/clas/List.do?kppBCode=KPP010000&kppMCode=KPP010100&kppSCode=KPP010101&menuNo=210000&entYn=N
+                  - listitem [ref=e242]:
+                    - link "해외 IP데이터" [ref=e243] [cursor=pointer]:
+                      - /url: https://plus.kipris.or.kr/portal/data/clas/List.do?kppBCode=KPP020000&kppMCode=KPP020900&kppSCode=KPP020901&entYn=N&menuNo=210050
+            - link "IP 기업정보 지식재산서비스 전문기업을 소개하는 공간" [ref=e244] [cursor=pointer]:
+              - /url: https://plus.kipris.or.kr/portal/data/enter/ListdataBiz.do?menuNo=210158
+              - generic [ref=e245]:
+                - strong [ref=e246]: IP 기업정보
+                - generic [ref=e247]: 지식재산서비스 전문기업을 소개하는 공간
+        - generic [ref=e248]:
+          - heading "국내/해외 지식재산정보 검색사이트" [level=4] [ref=e250]
+          - generic [ref=e251]:
+            - generic [ref=e252]:
+              - strong [ref=e254]: 국내
+              - generic [ref=e257]:
+                - link "KIPRIS PLUS" [ref=e259] [cursor=pointer]:
+                  - /url: http://plus.kipris.or.kr
+                  - img "KIPRIS PLUS" [ref=e260]
+                - link "IP NAVI" [ref=e262] [cursor=pointer]:
+                  - /url: http://www.ip-navi.or.kr
+                  - img "IP NAVI" [ref=e263]
+                - link "Science ON" [ref=e265] [cursor=pointer]:
+                  - /url: https://scienceon.kisti.re.kr/main/mainForm.do
+                  - img "Science ON" [ref=e266]
+                - link "e특허나라" [ref=e268] [cursor=pointer]:
+                  - /url: http://biz.kista.re.kr/patentmap/front/common.do?method=main
+                  - img "e특허나라" [ref=e269]
+                - link "DESIGNMAP" [ref=e271] [cursor=pointer]:
+                  - /url: http://www.designmap.or.kr
+                  - img "DESIGNMAP" [ref=e272]
+                - link "한국전통지식포탈" [ref=e274] [cursor=pointer]:
+                  - /url: http://www.koreantk.com
+                  - img "한국전통지식포탈" [ref=e275]
+            - generic [ref=e276]:
+              - strong [ref=e278]: 해외
+              - generic [ref=e279]:
+                - generic [ref=e281]:
+                  - link "WIPO WIPO" [ref=e283] [cursor=pointer]:
+                    - /url: http://www.wipo.int/pctdb/en/
+                    - img "WIPO" [ref=e284]
+                    - generic [ref=e285]: WIPO
+                  - link "EPO EPO" [ref=e287] [cursor=pointer]:
+                    - /url: http://www.epo.org/
+                    - img "EPO" [ref=e288]
+                    - generic [ref=e289]: EPO
+                  - link "AU AU" [ref=e291] [cursor=pointer]:
+                    - /url: http://www.ipaustralia.gov.au
+                    - img "AU" [ref=e292]
+                    - generic [ref=e293]: AU
+                  - link "HKPO HKPO" [ref=e295] [cursor=pointer]:
+                    - /url: http://www.ipd.gov.hk
+                    - img "HKPO" [ref=e296]
+                    - generic [ref=e297]: HKPO
+                  - link "PH PH" [ref=e299] [cursor=pointer]:
+                    - /url: https://wipopublish.ipophil.gov.ph/wopublish-search/public/patents
+                    - img "PH" [ref=e300]
+                    - generic [ref=e301]: PH
+                  - link "USPTO USPTO" [ref=e303] [cursor=pointer]:
+                    - /url: http://www.uspto.gov/
+                    - img "USPTO" [ref=e304]
+                    - generic [ref=e305]: USPTO
+                  - link [ref=e307] [cursor=pointer]:
+                    - /url: http://strategis.ic.gc.ca
+                    - img [ref=e308]
+                    - generic [ref=e309]: CA
+                  - link [ref=e311] [cursor=pointer]:
+                    - /url: http://www.ipo.gov.uk
+                    - img [ref=e312]
+                    - generic [ref=e313]: GB
+                  - link [ref=e315] [cursor=pointer]:
+                    - /url: https://www.fips.ru/publication-web/publications/IZPM?inputSelectOIS=Invention,UtilityModel&tab=IZPM&searchSortSelect=dtPublish&searchSortDirection=true
+                    - img [ref=e316]
+                    - generic [ref=e317]: RU
+                  - link [ref=e319] [cursor=pointer]:
+                    - /url: https://www.j-platpat.inpit.go.jp/p0000
+                    - img [ref=e320]
+                    - generic [ref=e321]: J-PlatPat
+                  - link [ref=e323] [cursor=pointer]:
+                    - /url: http://www.cnipa.gov.cn
+                    - img [ref=e324]
+                    - generic [ref=e325]: CNIPA
+                  - link [ref=e327] [cursor=pointer]:
+                    - /url: http://www.deutsches-patentamt.de
+                    - img [ref=e328]
+                    - generic [ref=e329]: DE
+                  - link [ref=e331] [cursor=pointer]:
+                    - /url: http://www.dkpto.dk/
+                    - img [ref=e332]
+                    - generic [ref=e333]: DKPTO
+                  - link [ref=e335] [cursor=pointer]:
+                    - /url: https://www.iponz.govt.nz/manage-ip
+                    - img [ref=e336]
+                    - generic [ref=e337]: IPONZ
+                - generic [ref=e339]:
+                  - button "이전 슬라이드 보기" [disabled] [ref=e340]:
+                    - generic [ref=e341]: 이전 슬라이드 보기
+                  - button "다음 슬라이드 보기" [ref=e342] [cursor=pointer]:
+                    - generic [ref=e343]: 다음 슬라이드 보기
+      - generic [ref=e346]:
+        - generic [ref=e347]:
+          - list [ref=e348]:
+            - listitem [ref=e349]:
+              - button "국내 지식재산정보 검색사이트" [ref=e351] [cursor=pointer]:
+                - generic [ref=e352]: 국내 지식재산정보 검색사이트
+            - listitem [ref=e353]:
+              - button "해외 지식재산정보 검색사이트" [ref=e355] [cursor=pointer]:
+                - generic [ref=e356]: 해외 지식재산정보 검색사이트
+            - listitem [ref=e357]:
+              - button "각국 특허청 사이트" [ref=e359] [cursor=pointer]:
+                - generic [ref=e360]: 각국 특허청 사이트
+            - listitem [ref=e361]:
+              - button "유관기관 사이트" [ref=e363] [cursor=pointer]:
+                - generic [ref=e364]: 유관기관 사이트
+          - button "맨 위로" [ref=e365] [cursor=pointer]:
+            - generic [ref=e366]: 맨 위로
+        - generic [ref=e367]:
+          - list [ref=e368]:
+            - listitem [ref=e369]:
+              - link "개인정보 처리방침" [ref=e370] [cursor=pointer]:
+                - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+                - emphasis [ref=e371]: 개인정보 처리방침
+            - listitem [ref=e372]:
+              - link "이용약관" [ref=e373] [cursor=pointer]:
+                - /url: /khome/member/rules/terms.do
+                - generic [ref=e374]: 이용약관
+            - listitem [ref=e375]:
+              - link "저작권정책" [ref=e376] [cursor=pointer]:
+                - /url: /khome/member/rules/copyright.do
+                - generic [ref=e377]: 저작권정책
+            - listitem [ref=e378]:
+              - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e379] [cursor=pointer]:
+                - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+                - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e380]
+          - generic [ref=e381]:
+            - generic [ref=e382]:
+              - list [ref=e383]:
+                - listitem [ref=e384]:
+                  - paragraph [ref=e385]:
+                    - emphasis [ref=e386]: 산업재산권 제도·출원 심사 등록 수수료 등
+                    - text: "특허고객상담센터 : 1544-8080(유료)"
+                - listitem [ref=e387]:
+                  - paragraph [ref=e388]:
+                    - emphasis [ref=e389]: 검색시스템
+                    - text: "헬프데스크 : 042-483-4710(유료)"
+              - paragraph [ref=e390]: (우)35208 대전광역시 서구 청사로 189
+              - paragraph [ref=e391]: © KIPI. All rights reserved.
+            - generic:
+              - list [ref=e392]:
+                - listitem [ref=e393]:
+                  - link "챗봇상담" [ref=e394] [cursor=pointer]:
+                    - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                    - generic [ref=e395]: 챗봇상담
+                - listitem [ref=e396]:
+                  - link "채팅상담" [ref=e397] [cursor=pointer]:
+                    - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                    - generic [ref=e398]: 채팅상담
+              - list [ref=e399]:
+                - listitem [ref=e400]:
+                  - link "지식재산처" [ref=e401] [cursor=pointer]:
+                    - /url: https://www.moip.go.kr
+                    - img "지식재산처" [ref=e402]
+                - listitem [ref=e403]:
+                  - link "한국특허정보원" [ref=e404] [cursor=pointer]:
+                    - /url: https://www.kipi.or.kr
+                    - img "한국특허정보원" [ref=e405]
+    - list [ref=e409]:
+      - listitem [ref=e410]:
+        - button "이용문의" [ref=e411] [cursor=pointer]:
+          - generic [ref=e412]: 이용문의

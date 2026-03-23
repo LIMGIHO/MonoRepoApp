@@ -16,6 +16,10 @@
       "import": "./src/auth/index.ts",
       "default": "./src/auth/index.ts"
     },
+    "./supabase": {
+      "import": "./src/supabase/index.ts",
+      "default": "./src/supabase/index.ts"
+    },
     "./payment": {
       "import": "./src/payment/index.ts",
       "default": "./src/payment/index.ts"

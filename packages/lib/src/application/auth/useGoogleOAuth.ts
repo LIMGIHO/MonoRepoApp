@@ -54,14 +54,6 @@ const computeExpiresAt = (issuedAt?: number | null, expiresIn?: number | null): 
   return baseMs + expiresIn * 1000;
 };
 
-const buildNativeRedirectUri = (clientId?: string): string | undefined => {
-  if (!clientId) {
-    return undefined;
-  }
-  const normalized = clientId.replace(/\.apps\.googleusercontent\.com$/, '');
-  return `com.googleusercontent.apps.${normalized}:/oauthredirect`;
-};
-
 const createError = (code: GoogleAuthErrorCode, cause?: unknown): GoogleAuthError => ({
   code,
   message: DEFAULT_ERROR_MESSAGES[code],
@@ -87,6 +79,34 @@ const debugError = (...args: unknown[]) => {
   }
 };
 
+const extractAuthUrlDebugInfo = (authUrl?: string | null) => {
+  if (!authUrl) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(authUrl);
+    return {
+      clientId: parsed.searchParams.get('client_id'),
+      redirectUri: parsed.searchParams.get('redirect_uri'),
+      responseType: parsed.searchParams.get('response_type'),
+      scope: parsed.searchParams.get('scope'),
+      prompt: parsed.searchParams.get('prompt'),
+      codeChallengeMethod: parsed.searchParams.get('code_challenge_method'),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const buildNativeRedirectUri = (clientId?: string): string | undefined => {
+  if (!clientId) {
+    return undefined;
+  }
+  const normalized = clientId.replace(/\.apps\.googleusercontent\.com$/, '');
+  return `com.googleusercontent.apps.${normalized}:/oauthredirect`;
+};
+
 const buildTokens = (
   response: Pick<AuthSession.TokenResponse, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresIn'> & { idToken?: string | null },
   fallbackRefreshToken?: string | null
@@ -102,6 +122,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     config,
     rememberedEmail,
     storedRefreshToken,
+    forcePromptSelectAccount = false,
     analytics = null,
     scopes: inputScopes,
     userInfoEndpoint,
@@ -143,6 +164,15 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     sanitizedConfig.webClientId,
   ]);
 
+  const derivedProjectFullName = useMemo(() => {
+    const owner = Constants?.expoConfig?.owner;
+    const slug = Constants?.expoConfig?.slug;
+    if (owner && slug) {
+      return `@${owner}/${slug}`;
+    }
+    return null;
+  }, []);
+
   const nativeRedirectUri = useMemo(() => {
     if (Platform.OS === 'ios') {
       return buildNativeRedirectUri(sanitizedConfig.iosClientId);
@@ -153,40 +183,27 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     return undefined;
   }, [sanitizedConfig.androidClientId, sanitizedConfig.iosClientId]);
 
-  const derivedProjectFullName = useMemo(() => {
-    const owner = Constants?.expoConfig?.owner;
-    const slug = Constants?.expoConfig?.slug;
-    if (owner && slug) {
-      return `@${owner}/${slug}`;
-    }
-    return null;
-  }, []);
-
   const projectNameForProxy = projectFullNameForProxyInput ?? derivedProjectFullName ?? undefined;
 
   const redirectUri = useMemo(() => {
     if (customRedirectUri) {
       return customRedirectUri;
     }
-    const expoConfig = Constants?.expoConfig;
-    const scheme = expoConfig?.scheme;
-
-    const options: AuthSession.AuthSessionRedirectUriOptions = {
-      path: 'oauthredirect',
-      native: nativeRedirectUri,
-      scheme: typeof scheme === 'string' ? scheme : undefined,
-    };
 
     if (isExpoGo) {
+      const expoConfig = Constants?.expoConfig;
+      const scheme = expoConfig?.scheme;
+
       return AuthSession.makeRedirectUri({
-        ...options,
+        path: 'oauthredirect',
+        scheme: typeof scheme === 'string' ? scheme : undefined,
         // Cast needed because type defs don't yet include these fields
         ...(projectNameForProxy ? { projectNameForProxy } : {}),
         useProxy: true,
       } as AuthSession.AuthSessionRedirectUriOptions & { useProxy: boolean; projectNameForProxy?: string });
     }
 
-    return AuthSession.makeRedirectUri(options);
+    return nativeRedirectUri;
   }, [customRedirectUri, isExpoGo, nativeRedirectUri, projectNameForProxy]);
 
   const loginHint = useMemo(() => {
@@ -206,12 +223,19 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         androidClientId: sanitizedConfig.androidClientId,
         webClientId: sanitizedConfig.webClientId,
         scopes,
-        redirectUri,
-        loginHint,
         extraParams: {
           access_type: 'offline',
+          ...(forcePromptSelectAccount ? { prompt: 'select_account' } : {}),
         },
       };
+
+      if (redirectUri) {
+        baseConfig.redirectUri = redirectUri;
+      }
+
+      if (!forcePromptSelectAccount) {
+        baseConfig.loginHint = loginHint;
+      }
 
       if (isExpoGo && expoClientIdForProxy) {
         baseConfig.clientId = expoClientIdForProxy;
@@ -221,6 +245,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     },
     [
       expoClientIdForProxy,
+      forcePromptSelectAccount,
       hasStoredRefreshToken,
       isExpoGo,
       loginHint,
@@ -335,10 +360,12 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
     setLoading(true);
 
     try {
-      const silentResult = await signInSilently();
-      if (silentResult) {
-        setLoading(false);
-        return silentResult;
+      if (!forcePromptSelectAccount) {
+        const silentResult = await signInSilently();
+        if (silentResult) {
+          setLoading(false);
+          return silentResult;
+        }
       }
 
       // Build the auth URL first to force PKCE code/challenge generation and log actual request params.
@@ -350,6 +377,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
         usePKCE: request.usePKCE,
         hasRedirectUri: Boolean(request.redirectUri),
         hasUrl: Boolean(authUrl),
+        details: extractAuthUrlDebugInfo(authUrl),
       });
 
       let interaction = await promptAsync({ url: authUrl ?? undefined });
@@ -501,7 +529,7 @@ export function useGoogleOAuth(options: UseGoogleOAuthOptions): UseGoogleOAuthRe
       setLoading(false);
       throw promptError;
     }
-  }, [analytics, buildResult, isConfigured, promptAsync, request, signInSilently, storedRefreshToken]);
+  }, [analytics, buildResult, forcePromptSelectAccount, isConfigured, promptAsync, request, signInSilently, storedRefreshToken]);
 
   const resetError = useCallback(() => setError(null), []);
 

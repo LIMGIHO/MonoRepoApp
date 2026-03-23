@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { forceDropRow, restartGame, setGamePhase, stepGame, tapLane } from '../../application/gameEngine';
+import { activateBoardItem, forceDropRow, restartGame, setGamePhase, stepGame, tapLane } from '../../application/gameEngine';
+import { ACTION_DOG_HIGH_SCORE_KEY } from '../../application/storageKeys';
 import { GameState } from '../../domain/gameTypes';
 
-const HIGH_SCORE_KEY = 'action-dog.high-score.v1';
 const TICK_MS = 50;
 const MAX_INPUT_QUEUE = 32;
 const MAX_INPUTS_PER_TICK = 3;
@@ -30,7 +30,7 @@ export const useActionDogGame = () => {
   useEffect(() => {
     let mounted = true;
 
-    AsyncStorage.getItem(HIGH_SCORE_KEY)
+    AsyncStorage.getItem(ACTION_DOG_HIGH_SCORE_KEY)
       .then((stored) => {
         if (!mounted) {
           return;
@@ -94,7 +94,7 @@ export const useActionDogGame = () => {
     }
 
     setBestScore(state.score);
-    AsyncStorage.setItem(HIGH_SCORE_KEY, String(state.score)).catch(() => undefined);
+    AsyncStorage.setItem(ACTION_DOG_HIGH_SCORE_KEY, String(state.score)).catch(() => undefined);
   }, [bestScore, state.phase, state.score]);
 
   const enqueueInput = useCallback((input: PendingInput) => {
@@ -136,7 +136,7 @@ export const useActionDogGame = () => {
     touchReleaseTimerRef.current = setTimeout(() => {
       setTouchLane(null);
       touchReleaseTimerRef.current = null;
-    }, 140);
+    }, 320);
   }, []);
 
   const restart = useCallback(() => {
@@ -148,6 +148,11 @@ export const useActionDogGame = () => {
   const dropOneRow = useCallback(() => {
     setTouchLane(null);
     setState((prev) => forceDropRow(prev, Math.random));
+  }, []);
+
+  const activateItemAt = useCallback((row: number, lane: number) => {
+    setTouchLane(null);
+    setState((prev) => activateBoardItem(prev, row, lane));
   }, []);
 
   const togglePause = useCallback(() => {
@@ -176,6 +181,7 @@ export const useActionDogGame = () => {
     dropOneRow,
     queueLaneInput,
     queueDropInput,
+    activateItemAt,
     restart,
     togglePause,
   };

@@ -58,6 +58,7 @@ export type UseGoogleOAuthOptions = {
   config: GoogleAuthConfigInput;
   rememberedEmail?: string | null;
   storedRefreshToken?: string | null;
+  forcePromptSelectAccount?: boolean;
   analytics?: GoogleAuthAnalytics;
   scopes?: string[];
   userInfoEndpoint?: string;

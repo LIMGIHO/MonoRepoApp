@@ -52,10 +52,12 @@ export function LaneCharacter({ lane, isTouching }: LaneCharacterProps) {
           source={source}
           style={[
             styles.character,
+            hasLane && isTouching ? styles.characterTouchSource : null,
             laneMeta && !isTouching && { transform: laneMeta.transform },
             isTouching && styles.characterTouching,
           ]}
           resizeMode="contain"
+          fadeDuration={0}
         />
       </View>
       <Text style={styles.bubble}>{bubbleText}</Text>
@@ -65,12 +67,13 @@ export function LaneCharacter({ lane, isTouching }: LaneCharacterProps) {
 
 const styles = StyleSheet.create({
   frame: {
-    width: 114,
+    width: 126,
     borderWidth: 1,
     borderRadius: 12,
     backgroundColor: '#11192f',
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingTop: 5,
+    paddingBottom: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -81,29 +84,33 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: '#0b0f1f',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
   character: {
-    width: 108,
-    height: 108,
+    width: 124,
+    height: 96,
+  },
+  characterTouchSource: {
+    width: 174,
+    height: 246,
   },
   characterViewport: {
-    width: 82,
-    height: 82,
-    marginTop: 2,
+    width: 102,
+    height: 66,
+    marginTop: 1,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   characterTouching: {
-    transform: [{ scale: 1.35 }],
+    transform: [{ translateY: 18 }, { scale: 1.08 }],
   },
   bubble: {
     marginTop: 1,
     color: '#d0dcff',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700',
   },
 });

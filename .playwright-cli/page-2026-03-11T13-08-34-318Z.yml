@@ -1,0 +1,711 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem
+        - listitem [ref=e22]:
+          - button "알림열기 N" [ref=e23] [cursor=pointer]:
+            - generic [ref=e24]: 알림열기
+            - text: "N"
+        - listitem [ref=e25]:
+          - button "로그인" [ref=e26] [cursor=pointer]:
+            - generic [ref=e27]: 로그인
+        - listitem [ref=e28]:
+          - link "회원가입" [ref=e29] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e30]: 회원가입
+        - listitem [ref=e31]:
+          - link "MY KIPRIS" [ref=e32] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e33]: MY KIPRIS
+        - listitem [ref=e34]:
+          - button "영문번역" [ref=e35] [cursor=pointer]:
+            - generic [ref=e36]: 영문번역
+        - listitem [ref=e37]:
+          - button "전체메뉴 열기" [ref=e38] [cursor=pointer]:
+            - generic [ref=e39]: 전체메뉴 열기
+  - main [ref=e40]:
+    - generic [ref=e73]:
+      - list [ref=e74]:
+        - listitem [ref=e75]:
+          - tab "특허ㆍ실용신안" [ref=e76] [cursor=pointer]:
+            - emphasis [ref=e77]: 특허ㆍ실용신안
+        - listitem [ref=e78]:
+          - tab "디자인" [ref=e79] [cursor=pointer]:
+            - emphasis [ref=e80]: 디자인
+        - listitem [ref=e81]:
+          - tab "상표 2" [selected] [ref=e2253] [cursor=pointer]:
+            - emphasis [ref=e83]: 상표
+            - generic [ref=e280]: "2"
+        - listitem [ref=e84]:
+          - tab "심판" [ref=e85] [cursor=pointer]:
+            - emphasis [ref=e86]: 심판
+        - listitem [ref=e87]:
+          - tab "기타문헌" [ref=e88] [cursor=pointer]:
+            - emphasis [ref=e89]: 기타문헌
+      - generic [ref=e90]:
+        - generic "상표" [ref=e281]:
+          - list [ref=e282]:
+            - listitem [ref=e283]:
+              - link "국내 2" [ref=e2254] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e285]: 국내
+                - generic [ref=e286]: "2"
+            - listitem [ref=e287]:
+              - link "해외 0" [ref=e1012] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e289]: 해외
+                - generic [ref=e290]: "0"
+        - generic [ref=e2496]:
+          - button "검색창 열기" [ref=e2498] [cursor=pointer]:
+            - generic [ref=e2499]: 검색창 열기
+          - button "상세검색" [ref=e2501] [cursor=pointer]
+    - generic [ref=e112]:
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - button "검색필터 열기" [ref=e116] [cursor=pointer]:
+              - generic [ref=e117]: 검색필터 열기
+            - generic [ref=e118]:
+              - heading "액션퍼즐패밀리에 대해 총 2건이 검색되었습니다." [level=3] [ref=e2419]:
+                - emphasis [ref=e2420]: 액션퍼즐패밀리
+                - text: 에 대해 총
+                - emphasis [ref=e2421]: "2"
+                - text: 건이 검색되었습니다.
+              - button "지리적표시 보기" [ref=e2422] [cursor=pointer]
+            - list [ref=e120]:
+              - listitem [ref=e121]:
+                - button "결과 분류통계" [ref=e122] [cursor=pointer]:
+                  - generic [ref=e123]: 결과 분류통계
+              - listitem [ref=e124]:
+                - button "다운로드" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 다운로드
+              - listitem [ref=e127]:
+                - button "인쇄" [ref=e128] [cursor=pointer]:
+                  - generic [ref=e129]: 인쇄
+              - listitem [ref=e130]:
+                - button "마이폴더" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e132]: 마이폴더
+              - listitem [ref=e133]:
+                - link "특허로 새창열기" [ref=e134] [cursor=pointer]:
+                  - /url: https://www.patent.go.kr/
+                  - generic [ref=e135]: 특허로 새창열기
+          - generic [ref=e136]:
+            - generic [ref=e138]:
+              - checkbox "전체선택" [ref=e139]
+              - generic [ref=e141] [cursor=pointer]: 전체선택
+            - button "결과 목록 스타일" [ref=e2502] [cursor=pointer]:
+              - generic [ref=e2503]: 결과 목록 스타일
+            - generic [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - combobox "정렬" [ref=e155]:
+                    - option "기본정렬" [selected]
+                    - option "출원번호"
+                    - option "출원일자"
+                    - option "출원공고번호"
+                    - option "출원공고일자"
+                    - option "등록번호"
+                    - option "등록일자"
+                    - option "등록공고번호"
+                    - option "등록공고일자"
+                    - option "우선권주장번호"
+                    - option "우선권주장일자"
+                    - option "국제등록번호"
+                    - option "국제등록일자"
+                    - option "행정상태"
+                    - option "상품분류"
+                    - option "도형코드"
+                    - option "출원인"
+                    - option "대리인"
+                    - option "최종권리자"
+                    - option "상표명칭"
+                  - generic [ref=e156]: 정렬
+                - listitem [ref=e2504]:
+                  - button "내림차순" [ref=e2505] [cursor=pointer]:
+                    - generic [ref=e2506]: 내림차순
+              - button "적용" [ref=e163] [cursor=pointer]:
+                - generic [ref=e164]: 적용
+        - generic [ref=e166]:
+          - article [ref=e2423]:
+            - generic [ref=e2424]:
+              - link "액션퍼즐패밀리의 도면" [ref=e2425] [cursor=pointer]:
+                - /url: "#none"
+                - img "액션퍼즐패밀리의 도면" [ref=e2426]
+              - generic [ref=e2428]:
+                - generic [ref=e2429]:
+                  - generic [ref=e2431]:
+                    - checkbox "액션퍼즐패밀리" [ref=e2432]
+                    - generic [ref=e2434] [cursor=pointer]: 액션퍼즐패밀리
+                  - generic [ref=e2436]: 등록
+                  - generic [ref=e2437]:
+                    - generic [ref=e2438]: "[1]"
+                    - button "4020130084549" [ref=e2439] [cursor=pointer]
+                - generic [ref=e2440]:
+                  - heading "액션퍼즐패밀리" [level=1] [ref=e2441]:
+                    - button "액션퍼즐패밀리" [ref=e2442] [cursor=pointer]
+                  - list [ref=e2443]:
+                    - listitem [ref=e2444]:
+                      - emphasis [ref=e2445]: "상품분류:"
+                      - generic [ref=e2446]:
+                        - button "16" [ref=e2447] [cursor=pointer]
+                        - button "더보기" [ref=e2449] [cursor=pointer]:
+                          - generic [ref=e2450]: 더보기
+                    - listitem [ref=e2451]:
+                      - emphasis [ref=e2452]: "출원인:"
+                      - button "주식회사 컴투스" [ref=e2454] [cursor=pointer]
+                    - listitem [ref=e2455]:
+                      - emphasis [ref=e2456]: "최종권리자:"
+                      - button "주식회사 컴투스" [ref=e2458] [cursor=pointer]
+          - article [ref=e2459]:
+            - generic [ref=e2460]:
+              - link "액션퍼즐패밀리의 도면" [ref=e2461] [cursor=pointer]:
+                - /url: "#none"
+                - img "액션퍼즐패밀리의 도면" [ref=e2462]
+              - generic [ref=e2464]:
+                - generic [ref=e2465]:
+                  - generic [ref=e2467]:
+                    - checkbox "액션퍼즐패밀리" [ref=e2468]
+                    - generic [ref=e2470] [cursor=pointer]: 액션퍼즐패밀리
+                  - generic [ref=e2472]: 등록
+                  - generic [ref=e2473]:
+                    - generic [ref=e2474]: "[2]"
+                    - button "4020080037320" [ref=e2475] [cursor=pointer]
+                - generic [ref=e2476]:
+                  - heading "액션퍼즐패밀리" [level=1] [ref=e2477]:
+                    - button "액션퍼즐패밀리" [ref=e2478] [cursor=pointer]
+                  - list [ref=e2479]:
+                    - listitem [ref=e2480]:
+                      - emphasis [ref=e2481]: "상품분류:"
+                      - button "09" [ref=e2483] [cursor=pointer]
+                    - listitem [ref=e2484]:
+                      - emphasis [ref=e2485]: "출원인:"
+                      - button "주식회사 컴투스" [ref=e2487] [cursor=pointer]
+                    - listitem [ref=e2488]:
+                      - emphasis [ref=e2489]: "최종권리자:"
+                      - button "주식회사 컴투스" [ref=e2491] [cursor=pointer]
+        - generic [ref=e178]:
+          - generic [ref=e1429]:
+            - generic [ref=e1430]:
+              - link "이전" [ref=e2492] [cursor=pointer]:
+                - /url: javascript:return false;
+              - link "다음" [ref=e2495] [cursor=pointer]:
+                - /url: javascript:return false;
+            - generic [ref=e1436]:
+              - generic [ref=e1437]:
+                - textbox "이동할 페이지 번호" [ref=e1438]: "1"
+                - generic [ref=e1439]: 이동할 페이지 번호
+                - generic [ref=e1440]: /
+                - generic [ref=e1441]:
+                  - generic [ref=e1442]: 마지막 페이지 번호
+                  - text: "1"
+              - button "이동" [ref=e1443] [cursor=pointer]
+          - generic "페이지 만족도 조사" [ref=e179]:
+            - generic [ref=e180]:
+              - heading "현재 페이지의 구성과 내용에 만족하시나요?" [level=4] [ref=e182]
+              - group "만족도 점수 선택(5점 만점)" [ref=e183]:
+                - generic [ref=e184]: 만족도 점수 선택(5점 만점)
+                - generic [ref=e185] [cursor=pointer]:
+                  - radio "매우 만족" [ref=e186]
+                  - generic [ref=e187]: 😊
+                  - generic [ref=e188]: 매우 만족
+                - generic [ref=e189] [cursor=pointer]:
+                  - radio "만족" [ref=e190]
+                  - generic [ref=e191]: 🙂
+                  - generic [ref=e192]: 만족
+                - generic [ref=e193] [cursor=pointer]:
+                  - radio "보통" [ref=e194]
+                  - generic [ref=e195]: 😐
+                  - generic [ref=e196]: 보통
+                - generic [ref=e197] [cursor=pointer]:
+                  - radio "불만족" [ref=e198]
+                  - generic [ref=e199]: 🙁
+                  - generic [ref=e200]: 불만족
+                - generic [ref=e201] [cursor=pointer]:
+                  - radio "매우 불만족" [ref=e202]
+                  - generic [ref=e203]: 😫
+                  - generic [ref=e204]: 매우 불만족
+              - generic [ref=e205]: 추가 의견 입력
+              - textbox [ref=e206]:
+                - /placeholder: 추가적인 의견이 있으시면 남겨주세요 (선택사항)
+              - generic [ref=e207]: 0 / 300
+              - button [ref=e208] [cursor=pointer]: 의견 보내기
+      - generic [active] [ref=e2508]:
+        - button "상세보기 크기 확장" [ref=e2929] [cursor=pointer]:
+          - generic [ref=e2930]: 상세보기 크기 확장
+        - generic [ref=e2931]:
+          - generic [ref=e2932]:
+            - list [ref=e2934]:
+              - listitem [ref=e2935]:
+                - link "새창열기" [ref=e2936] [cursor=pointer]:
+                  - /url: "#"
+                  - generic [ref=e2937]: 새창열기
+              - listitem [ref=e2938]:
+                - link "오류신고" [ref=e2939] [cursor=pointer]:
+                  - /url: "#"
+                  - generic [ref=e2940]: 오류신고
+              - listitem [ref=e2941]:
+                - link "인쇄하기" [ref=e2942] [cursor=pointer]:
+                  - /url: "#"
+                  - generic [ref=e2943]: 인쇄하기
+            - button "상세정보 닫기" [ref=e2944] [cursor=pointer]:
+              - generic [ref=e2945]: 상세정보 닫기
+          - generic [ref=e2946]:
+            - heading "액션퍼즐패밀리" [level=2] [ref=e2947]
+            - paragraph
+          - generic [ref=e2948]:
+            - list [ref=e2949]:
+              - listitem [ref=e2950]:
+                - button "상세정보" [ref=e2951] [cursor=pointer]
+              - listitem [ref=e2952]:
+                - button "출원공고" [ref=e2953] [cursor=pointer]
+              - listitem [ref=e2954]:
+                - button "등록사항" [ref=e2955] [cursor=pointer]
+              - listitem [ref=e2956]:
+                - button "통합행정정보" [ref=e2957] [cursor=pointer]
+            - list [ref=e2958]:
+              - listitem [ref=e2959]:
+                - button "DOI 복사" [ref=e2960] [cursor=pointer]:
+                  - generic [ref=e2961]: DOI 복사
+              - listitem [ref=e2962]:
+                - button "QR코드" [ref=e2963] [cursor=pointer]:
+                  - generic [ref=e2964]: QR코드
+        - generic [ref=e2965]:
+          - generic [ref=e2966]:
+            - generic [ref=e2967]:
+              - heading "상세정보" [level=3] [ref=e2968]
+              - generic [ref=e2969]:
+                - heading "· 서지정보" [level=4] [ref=e2971]
+                - table "서지정보" [ref=e2973]:
+                  - caption [ref=e2974]: 서지정보
+                  - rowgroup [ref=e2975]:
+                    - row "상품분류 9판 09" [ref=e2976]:
+                      - rowheader "상품분류" [ref=e2977]
+                      - cell "9판 09" [ref=e2978]:
+                        - text: 9판
+                        - link "09" [ref=e2979] [cursor=pointer]:
+                          - /url: javascript:void(0);
+                    - row "출원번호(일자) 4020080037320 (2008.07.29)" [ref=e2980]:
+                      - rowheader "출원번호(일자)" [ref=e2981]
+                      - cell "4020080037320 (2008.07.29)" [ref=e2982]
+                    - row "출원인 주식회사 컴투스" [ref=e2983]:
+                      - rowheader "출원인" [ref=e2984]
+                      - cell "주식회사 컴투스" [ref=e2985]
+                    - row "등록번호(일자) 4008040930000 (2009.10.21)" [ref=e2986]:
+                      - rowheader "등록번호(일자)" [ref=e2987]
+                      - cell "4008040930000 (2009.10.21)" [ref=e2988]:
+                        - link "4008040930000 (2009.10.21)" [ref=e2989] [cursor=pointer]:
+                          - /url: "#none"
+                    - row "출원공고번호(일자) 4020090032015 (2009.07.14) 전문다운" [ref=e2990]:
+                      - rowheader "출원공고번호(일자)" [ref=e2991]
+                      - cell "4020090032015 (2009.07.14) 전문다운" [ref=e2992]:
+                        - text: 4020090032015 (2009.07.14)
+                        - link "전문다운" [ref=e2993] [cursor=pointer]:
+                          - /url: "#none"
+                    - row "등록공고번호(일자)" [ref=e2994]:
+                      - rowheader "등록공고번호(일자)" [ref=e2995]
+                      - cell
+                    - row "원출원번호(일자)" [ref=e2996]:
+                      - rowheader "원출원번호(일자)" [ref=e2997]
+                      - cell
+                    - row "우선권정보" [ref=e2998]:
+                      - rowheader "우선권정보" [ref=e2999]
+                      - cell
+                    - row "관련출원번호" [ref=e3000]:
+                      - rowheader "관련출원번호" [ref=e3001]
+                      - cell
+                    - row "공통상태지표 등록 등록 TM5공통상태지표 안내표" [ref=e3002]:
+                      - rowheader "공통상태지표" [ref=e3003]
+                      - cell "등록 등록 TM5공통상태지표 안내표" [ref=e3004]:
+                        - img "등록" [ref=e3005]
+                        - text: 등록
+                        - link "TM5공통상태지표 안내표" [ref=e3006] [cursor=pointer]:
+                          - /url: /kdtj/help/help_tm5.jsp
+                          - img "TM5공통상태지표 안내표" [ref=e3007]
+                    - row "법적상태 등록" [ref=e3008]:
+                      - rowheader "법적상태" [ref=e3009]
+                      - cell "등록" [ref=e3010]
+                    - row "심사진행상태(일자) 등록결정(일반)(2009.10.07)" [ref=e3011]:
+                      - rowheader "심사진행상태(일자)" [ref=e3012]
+                      - cell "등록결정(일반)(2009.10.07)" [ref=e3013]
+                    - row "소급구분(일자) (2008.07.29)" [ref=e3014]:
+                      - rowheader "소급구분(일자)" [ref=e3015]
+                      - cell "(2008.07.29)" [ref=e3016]
+                    - row "심판사항" [ref=e3017]:
+                      - rowheader "심판사항" [ref=e3018]
+                      - cell
+                    - row "구분 국내상표 한글상표 일반" [ref=e3019]:
+                      - rowheader "구분" [ref=e3020]
+                      - cell "국내상표 한글상표 일반" [ref=e3021]
+                    - row "이의신청 일자" [ref=e3022]:
+                      - rowheader "이의신청 일자" [ref=e3023]
+                      - cell
+                    - row "이의신청 상태" [ref=e3024]:
+                      - rowheader "이의신청 상태" [ref=e3025]
+                      - cell
+                    - row "이의신청 대상" [ref=e3026]:
+                      - rowheader "이의신청 대상" [ref=e3027]
+                      - cell
+                    - row "공존동의상표 유무 N" [ref=e3028]:
+                      - rowheader "공존동의상표 유무" [ref=e3029]
+                      - cell "N" [ref=e3030]
+              - generic [ref=e3031]:
+                - heading "· 인명정보" [level=4] [ref=e3033]
+                - generic [ref=e3034]:
+                  - heading "출원인" [level=5] [ref=e3036]
+                  - table "출원인목록" [ref=e3037]:
+                    - caption [ref=e3038]: 출원인목록
+                    - rowgroup [ref=e3039]:
+                      - row "1 주식회사 컴투스 (120000254451) 법인번호 사업자번호 서울특별시 금천구..." [ref=e3040]:
+                        - cell "1" [ref=e3041]
+                        - cell "주식회사 컴투스 (120000254451) 법인번호 사업자번호" [ref=e3042]:
+                          - text: 주식회사 컴투스
+                          - text: (120000254451)
+                          - list [ref=e3043]:
+                            - listitem [ref=e3044]:
+                              - button "법인번호" [ref=e3046] [cursor=pointer]
+                            - listitem [ref=e3047]:
+                              - button "사업자번호" [ref=e3049] [cursor=pointer]
+                        - cell "서울특별시 금천구..." [ref=e3050]
+                - generic [ref=e3051]:
+                  - heading "대리인" [level=5] [ref=e3053]
+                  - table "대리인 목록" [ref=e3054]:
+                    - caption [ref=e3055]: 대리인 목록
+                    - rowgroup [ref=e3056]:
+                      - row "1 김홍균 (920030001361) 서울특별시 송파구 법원로 *** (문정동) B동 ***호(케이아이피국제특허법률사무소)" [ref=e3057]:
+                        - cell "1" [ref=e3058]
+                        - cell "김홍균 (920030001361)" [ref=e3059]:
+                          - text: 김홍균
+                          - text: (920030001361)
+                        - cell "서울특별시 송파구 법원로 *** (문정동) B동 ***호(케이아이피국제특허법률사무소)" [ref=e3060]
+                - generic [ref=e3061]:
+                  - heading "최종권리자" [level=5] [ref=e3063]
+                  - table "최종권리자" [ref=e3064]:
+                    - caption [ref=e3065]: 최종권리자
+                    - rowgroup [ref=e3066]:
+                      - row "주식회사 컴투스 법인번호 사업자번호 서울특별시 금천구..." [ref=e3067]:
+                        - cell "주식회사 컴투스 법인번호 사업자번호" [ref=e3068]:
+                          - text: 주식회사 컴투스
+                          - list [ref=e3069]:
+                            - listitem [ref=e3070]:
+                              - button "법인번호" [ref=e3072] [cursor=pointer]
+                            - listitem [ref=e3073]:
+                              - button "사업자번호" [ref=e3075] [cursor=pointer]
+                        - cell "서울특별시 금천구..." [ref=e3076]
+                - generic [ref=e3077]:
+                  - heading "등록 이후 대리인 정보" [level=5] [ref=e3079]
+                  - table "대리인 목록" [ref=e3080]:
+                    - caption [ref=e3081]: 대리인 목록
+                    - rowgroup [ref=e3082]:
+                      - row "1 김홍균 (920030001361) 서울특별시 송파구 법원로 *** (문정동) B동 ***호(케이아이피국제특허법률사무소)" [ref=e3083]:
+                        - cell "1" [ref=e3084]
+                        - cell "김홍균 (920030001361)" [ref=e3085]:
+                          - text: 김홍균
+                          - text: (920030001361)
+                        - cell "서울특별시 송파구 법원로 *** (문정동) B동 ***호(케이아이피국제특허법률사무소)" [ref=e3086]
+              - generic [ref=e3087]:
+                - heading "· 도형분류(비엔나)코드" [level=4] [ref=e3089]
+                - generic [ref=e3090]:
+                  - heading "도형분류(비엔나)코드" [level=5] [ref=e3092]
+                  - table "도형분류(비엔나)코드" [ref=e3093]:
+                    - caption [ref=e3094]: 도형분류(비엔나)코드
+                    - rowgroup [ref=e3095]:
+                      - row
+                      - row "데이터가 존재하지 않습니다." [ref=e3096]:
+                        - cell "데이터가 존재하지 않습니다." [ref=e3097]
+              - generic [ref=e3098]:
+                - heading "· 상표설명/지정상품" [level=4] [ref=e3100]
+                - generic [ref=e3101]:
+                  - heading "상표설명 정보" [level=5] [ref=e3103]
+                  - table "상표설명 정보" [ref=e3104]:
+                    - caption [ref=e3105]: 상표설명 정보
+                    - rowgroup [ref=e3106]:
+                      - row "데이터가 존재하지 않습니다." [ref=e3107]:
+                        - cell "데이터가 존재하지 않습니다." [ref=e3108]
+                - generic [ref=e3109]:
+                  - heading "· 지정상품" [level=4] [ref=e3111]
+                  - emphasis [ref=e3113]: ※ 상표의 유사군코드는 변경 될 수 있습니다.
+                  - table "지정상품" [ref=e3114]:
+                    - caption [ref=e3115]: 지정상품
+                    - rowgroup [ref=e3116]:
+                      - row "1 09 G390802 가상현실 게임용 소프트웨어" [ref=e3117]:
+                        - cell "1" [ref=e3118]
+                        - cell "09" [ref=e3119]
+                        - cell "G390802" [ref=e3120]:
+                          - link "G390802" [ref=e3121] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "가상현실 게임용 소프트웨어" [ref=e3122]
+                      - row "2 09 G390802 기록된 게임용 컴퓨터프로그램" [ref=e3123]:
+                        - cell "2" [ref=e3124]
+                        - cell "09" [ref=e3125]
+                        - cell "G390802" [ref=e3126]:
+                          - link "G390802" [ref=e3127] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "기록된 게임용 컴퓨터프로그램" [ref=e3128]
+                      - row "3 09 G390802 기록된 컴퓨터소프트웨어" [ref=e3129]:
+                        - cell "3" [ref=e3130]
+                        - cell "09" [ref=e3131]
+                        - cell "G390802" [ref=e3132]:
+                          - link "G390802" [ref=e3133] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "기록된 컴퓨터소프트웨어" [ref=e3134]
+                      - row "4 09 G390802 기록된 컴퓨터작동프로그램" [ref=e3135]:
+                        - cell "4" [ref=e3136]
+                        - cell "09" [ref=e3137]
+                        - cell "G390802" [ref=e3138]:
+                          - link "G390802" [ref=e3139] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "기록된 컴퓨터작동프로그램" [ref=e3140]
+                      - row "5 09 G390802 기록된 컴퓨터프로그램" [ref=e3141]:
+                        - cell "5" [ref=e3142]
+                        - cell "09" [ref=e3143]
+                        - cell "G390802" [ref=e3144]:
+                          - link "G390802" [ref=e3145] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "기록된 컴퓨터프로그램" [ref=e3146]
+                      - row "6 09 G520101 내려받기 가능한 동영상" [ref=e3147]:
+                        - cell "6" [ref=e3148]
+                        - cell "09" [ref=e3149]
+                        - cell "G520101" [ref=e3150]:
+                          - link "G520101" [ref=e3151] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 동영상" [ref=e3152]
+                      - row "7 09 G390802 내려받기 가능한 모바일 게임프로그램" [ref=e3153]:
+                        - cell "7" [ref=e3154]
+                        - cell "09" [ref=e3155]
+                        - cell "G390802" [ref=e3156]:
+                          - link "G390802" [ref=e3157] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 모바일 게임프로그램" [ref=e3158]
+                      - row "8 09 G390802 내려받기 가능한 온라인게임 소프트웨어" [ref=e3159]:
+                        - cell "8" [ref=e3160]
+                        - cell "09" [ref=e3161]
+                        - cell "G390802" [ref=e3162]:
+                          - link "G390802" [ref=e3163] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 온라인게임 소프트웨어" [ref=e3164]
+                      - row "9 09 G5206 내려받기 가능한 전자신문" [ref=e3165]:
+                        - cell "9" [ref=e3166]
+                        - cell "09" [ref=e3167]
+                        - cell "G5206" [ref=e3168]:
+                          - link "G5206" [ref=e3169] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 전자신문" [ref=e3170]
+                      - row "10 09 G510101 내려받기 가능한 전자음악" [ref=e3171]:
+                        - cell "10" [ref=e3172]
+                        - cell "09" [ref=e3173]
+                        - cell "G510101" [ref=e3174]:
+                          - link "G510101" [ref=e3175] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 전자음악" [ref=e3176]
+                      - row "11 09 G5206 내려받기 가능한 전자출판물" [ref=e3177]:
+                        - cell "11" [ref=e3178]
+                        - cell "09" [ref=e3179]
+                        - cell "G5206" [ref=e3180]:
+                          - link "G5206" [ref=e3181] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 전자출판물" [ref=e3182]
+                      - row "12 09 G390802 내려받기 가능한 컴퓨터프로그램(소프트웨어)" [ref=e3183]:
+                        - cell "12" [ref=e3184]
+                        - cell "09" [ref=e3185]
+                        - cell "G390802" [ref=e3186]:
+                          - link "G390802" [ref=e3187] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "내려받기 가능한 컴퓨터프로그램(소프트웨어)" [ref=e3188]
+                      - 'row "13 09 G520101 녹화된 테이프{음악이 아닌 것}" [ref=e3189]':
+                        - cell "13" [ref=e3190]
+                        - cell "09" [ref=e3191]
+                        - cell "G520101" [ref=e3192]:
+                          - link "G520101" [ref=e3193] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - 'cell "녹화된 테이프{음악이 아닌 것}" [ref=e3194]'
+                      - row "14 09 G5204 만화영화" [ref=e3195]:
+                        - cell "14" [ref=e3196]
+                        - cell "09" [ref=e3197]
+                        - cell "G5204" [ref=e3198]:
+                          - link "G5204" [ref=e3199] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "만화영화" [ref=e3200]
+                      - row "15 09 G4302 비디오게임 카트리지" [ref=e3201]:
+                        - cell "15" [ref=e3202]
+                        - cell "09" [ref=e3203]
+                        - cell "G4302" [ref=e3204]:
+                          - link "G4302" [ref=e3205] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "비디오게임 카트리지" [ref=e3206]
+                      - row "16 09 G390802 영상/그래픽/텍스트 처리용 소프트웨어" [ref=e3207]:
+                        - cell "16" [ref=e3208]
+                        - cell "09" [ref=e3209]
+                        - cell "G390802" [ref=e3210]:
+                          - link "G390802" [ref=e3211] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "영상/그래픽/텍스트 처리용 소프트웨어" [ref=e3212]
+                      - row "17 09 G390802 영상/음향/비디오용 컴퓨터프로그램" [ref=e3213]:
+                        - cell "17" [ref=e3214]
+                        - cell "09" [ref=e3215]
+                        - cell "G390802" [ref=e3216]:
+                          - link "G390802" [ref=e3217] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "영상/음향/비디오용 컴퓨터프로그램" [ref=e3218]
+                      - row "18 09 G390802 이동전화기용 컴퓨터 응용프로그램" [ref=e3219]:
+                        - cell "18" [ref=e3220]
+                        - cell "09" [ref=e3221]
+                        - cell "G390802" [ref=e3222]:
+                          - link "G390802" [ref=e3223] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "이동전화기용 컴퓨터 응용프로그램" [ref=e3224]
+                      - row "19 09 G390803 자기디스크" [ref=e3225]:
+                        - cell "19" [ref=e3226]
+                        - cell "09" [ref=e3227]
+                        - cell "G390803" [ref=e3228]:
+                          - link "G390803" [ref=e3229] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "자기디스크" [ref=e3230]
+                      - row "20 09 G390802 컴퓨터 게임프로그램" [ref=e3231]:
+                        - cell "20" [ref=e3232]
+                        - cell "09" [ref=e3233]
+                        - cell "G390802" [ref=e3234]:
+                          - link "G390802" [ref=e3235] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "컴퓨터 게임프로그램" [ref=e3236]
+                      - row "21 09 G390702 휴대용 통신기계기구" [ref=e3237]:
+                        - cell "21" [ref=e3238]
+                        - cell "09" [ref=e3239]
+                        - cell "G390702" [ref=e3240]:
+                          - link "G390702" [ref=e3241] [cursor=pointer]:
+                            - /url: javascript:void(0);
+                        - cell "휴대용 통신기계기구" [ref=e3242]
+              - generic [ref=e3243]:
+                - heading "· 마드리드 출원정보" [level=4] [ref=e3245]
+                - generic [ref=e3246]:
+                  - heading "마드리드 출원현황" [level=5] [ref=e3248]
+                  - table "마드리드 출원현황" [ref=e3249]:
+                    - caption [ref=e3250]: 마드리드 출원현황
+                    - rowgroup [ref=e3251]:
+                      - row "데이터가 존재하지 않습니다." [ref=e3252]:
+                        - cell "데이터가 존재하지 않습니다." [ref=e3253]
+                      - row
+                - generic [ref=e3254]:
+                  - heading "지정국가 정보" [level=5] [ref=e3256]
+                  - table "지정상품" [ref=e3257]:
+                    - caption [ref=e3258]: 지정상품
+                    - rowgroup [ref=e3259]:
+                      - row "데이터가 존재하지 않습니다." [ref=e3260]:
+                        - cell "데이터가 존재하지 않습니다." [ref=e3261]
+                      - row
+              - generic [ref=e3262]:
+                - heading "· 공존동의상표" [level=4] [ref=e3264]
+                - generic [ref=e3265]:
+                  - heading "공존동의상표" [level=5] [ref=e3267]
+                  - table "공존동의상표" [ref=e3268]:
+                    - caption [ref=e3269]: 공존동의상표
+                    - rowgroup [ref=e3270]:
+                      - row "데이터가 존재하지 않습니다." [ref=e3271]:
+                        - cell "데이터가 존재하지 않습니다." [ref=e3272]
+            - text: ·
+          - generic [ref=e3273]:
+            - button "도면 닫기" [ref=e3274] [cursor=pointer]:
+              - generic [ref=e3275]: 도면 닫기
+            - generic [ref=e3278]:
+              - img "대표도면" [ref=e3281]
+              - generic [ref=e3282]:
+                - strong [ref=e3283]: 상표견본
+                - link "다운로드" [ref=e3284] [cursor=pointer]:
+                  - /url: /kdtj/remoteFile.do?method=downloadImgTM&applno=4020080037320&no=4020080037320_tm000001.jpg
+                  - generic [ref=e3285]: 다운로드
+                - button "크게보기" [ref=e3286] [cursor=pointer]:
+                  - generic [ref=e3287]: 크게보기
+  - contentinfo [ref=e212]:
+    - list [ref=e216]:
+      - listitem [ref=e217]:
+        - button "이용문의" [ref=e218] [cursor=pointer]:
+          - generic [ref=e219]: 이용문의
+    - generic [ref=e220]:
+      - list [ref=e221]:
+        - listitem [ref=e222]:
+          - button "국내 지식재산정보 검색사이트" [ref=e224] [cursor=pointer]:
+            - generic [ref=e225]: 국내 지식재산정보 검색사이트
+        - listitem [ref=e226]:
+          - button "해외 지식재산정보 검색사이트" [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 해외 지식재산정보 검색사이트
+        - listitem [ref=e230]:
+          - button "각국 특허청 사이트" [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]: 각국 특허청 사이트
+        - listitem [ref=e234]:
+          - button "유관기관 사이트" [ref=e236] [cursor=pointer]:
+            - generic [ref=e237]: 유관기관 사이트
+      - button "맨 위로" [ref=e238] [cursor=pointer]:
+        - generic [ref=e239]: 맨 위로
+    - generic [ref=e240]:
+      - list [ref=e241]:
+        - listitem [ref=e242]:
+          - link "개인정보 처리방침" [ref=e243] [cursor=pointer]:
+            - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+            - emphasis [ref=e244]: 개인정보 처리방침
+        - listitem [ref=e245]:
+          - link "이용약관" [ref=e246] [cursor=pointer]:
+            - /url: /khome/member/rules/terms.do
+            - generic [ref=e247]: 이용약관
+        - listitem [ref=e248]:
+          - link "저작권정책" [ref=e249] [cursor=pointer]:
+            - /url: /khome/member/rules/copyright.do
+            - generic [ref=e250]: 저작권정책
+        - listitem [ref=e251]:
+          - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e252] [cursor=pointer]:
+            - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+            - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e253]
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - list [ref=e256]:
+            - listitem [ref=e257]:
+              - paragraph [ref=e258]:
+                - emphasis [ref=e259]: 산업재산권 제도·출원 심사 등록 수수료 등
+                - text: "특허고객상담센터 : 1544-8080(유료)"
+            - listitem [ref=e260]:
+              - paragraph [ref=e261]:
+                - emphasis [ref=e262]: 검색시스템
+                - text: "헬프데스크 : 042-483-4710(유료)"
+          - paragraph [ref=e263]: (우)35208 대전광역시 서구 청사로 189
+          - paragraph [ref=e264]: © KIPI. All rights reserved.
+        - generic:
+          - list [ref=e265]:
+            - listitem [ref=e266]:
+              - link "챗봇상담" [ref=e267] [cursor=pointer]:
+                - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                - generic [ref=e268]: 챗봇상담
+            - listitem [ref=e269]:
+              - link "채팅상담" [ref=e270] [cursor=pointer]:
+                - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                - generic [ref=e271]: 채팅상담
+          - list [ref=e272]:
+            - listitem [ref=e273]:
+              - link "지식재산처" [ref=e274] [cursor=pointer]:
+                - /url: https://www.moip.go.kr
+                - img "지식재산처" [ref=e275]
+            - listitem [ref=e276]:
+              - link "한국특허정보원" [ref=e277] [cursor=pointer]:
+                - /url: https://www.kipi.or.kr
+                - img "한국특허정보원" [ref=e278]

@@ -36,3 +36,18 @@ export type RewardedHandle = {
   load: () => void;
   show: () => Promise<void>;
 };
+
+export type RewardedInterstitialOptions = {
+  unitId: string;
+  requestNonPersonalizedAdsOnly?: boolean;
+};
+
+export type RewardedInterstitialHandle = {
+  isSupported: boolean;
+  isLoaded: boolean;
+  isClosed: boolean;
+  isEarnedReward: boolean;
+  error: Error | null;
+  load: () => void;
+  show: () => Promise<void>;
+};

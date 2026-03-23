@@ -1,0 +1,472 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem
+        - listitem [ref=e22]:
+          - button "알림열기 N" [ref=e23] [cursor=pointer]:
+            - generic [ref=e24]: 알림열기
+            - text: "N"
+        - listitem [ref=e25]:
+          - button "로그인" [ref=e26] [cursor=pointer]:
+            - generic [ref=e27]: 로그인
+        - listitem [ref=e28]:
+          - link "회원가입" [ref=e29] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e30]: 회원가입
+        - listitem [ref=e31]:
+          - link "MY KIPRIS" [ref=e32] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e33]: MY KIPRIS
+        - listitem [ref=e34]:
+          - button "영문번역" [ref=e35] [cursor=pointer]:
+            - generic [ref=e36]: 영문번역
+        - listitem [ref=e37]:
+          - button "전체메뉴 열기" [ref=e38] [cursor=pointer]:
+            - generic [ref=e39]: 전체메뉴 열기
+  - main [ref=e40]:
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - list [ref=e44]:
+          - listitem [ref=e45]:
+            - button "내 검색식" [ref=e46] [cursor=pointer]
+          - listitem [ref=e47]:
+            - button "추천검색식" [ref=e48] [cursor=pointer]
+          - listitem [ref=e49]:
+            - generic [ref=e50]:
+              - checkbox "결과 내 재검색" [ref=e51]
+              - generic [ref=e52] [cursor=pointer]: 결과 내 재검색
+        - generic [ref=e53]:
+          - generic [ref=e55]:
+            - textbox "검색어 입력" [ref=e56]: 삼단정리
+            - generic [ref=e57]: 지식재산권 검색
+            - generic [ref=e58]:
+              - button "검색식 저장" [ref=e59] [cursor=pointer]:
+                - generic [ref=e60]: 검색식 저장
+              - button "검색" [ref=e61] [cursor=pointer]:
+                - generic [ref=e62]: 검색
+          - button "상세검색" [ref=e63] [cursor=pointer]
+        - list [ref=e65]:
+          - listitem [ref=e66]:
+            - button "검색도움말" [ref=e67] [cursor=pointer]:
+              - generic [ref=e68]: 검색도움말
+          - listitem [ref=e69]:
+            - button "Tooltip" [ref=e70] [cursor=pointer]:
+              - generic [ref=e71]: Tooltip
+      - generic [ref=e73]:
+        - list [ref=e74]:
+          - listitem [ref=e75]:
+            - tab "특허ㆍ실용신안" [ref=e76] [cursor=pointer]:
+              - emphasis [ref=e77]: 특허ㆍ실용신안
+          - listitem [ref=e78]:
+            - tab "디자인" [ref=e79] [cursor=pointer]:
+              - emphasis [ref=e80]: 디자인
+          - listitem [ref=e81]:
+            - tab "상표 0" [selected] [ref=e1011] [cursor=pointer]:
+              - emphasis [ref=e83]: 상표
+              - generic [ref=e280]: "0"
+          - listitem [ref=e84]:
+            - tab "심판" [ref=e85] [cursor=pointer]:
+              - emphasis [ref=e86]: 심판
+          - listitem [ref=e87]:
+            - tab "기타문헌" [ref=e88] [cursor=pointer]:
+              - emphasis [ref=e89]: 기타문헌
+        - generic "상표" [ref=e281]:
+          - list [ref=e282]:
+            - listitem [ref=e283]:
+              - link "국내 0" [ref=e284] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e285]: 국내
+                - generic [ref=e286]: "0"
+            - listitem [ref=e287]:
+              - link "해외 0" [ref=e1012] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e289]: 해외
+                - generic [ref=e290]: "0"
+    - generic [ref=e98]:
+      - generic [active] [ref=e99]:
+        - generic [ref=e100]:
+          - strong [ref=e101]: 검색필터
+          - button "닫기" [ref=e102] [cursor=pointer]:
+            - generic [ref=e103]: 닫기
+        - list [ref=e1013]:
+          - listitem [ref=e1014]:
+            - strong [ref=e1015]: 권리구분
+            - list [ref=e1016]:
+              - listitem [ref=e1017]:
+                - generic [ref=e1018]:
+                  - checkbox "전체" [checked] [ref=e1019]
+                  - generic [ref=e1020] [cursor=pointer]: 전체
+              - listitem [ref=e1021]:
+                - generic [ref=e1022]:
+                  - checkbox "상표(40)" [checked] [ref=e1023]
+                  - generic [ref=e1024] [cursor=pointer]: 상표(40)
+              - listitem [ref=e1025]:
+                - generic [ref=e1026]:
+                  - checkbox "서비스표(41)" [checked] [ref=e1027]
+                  - generic [ref=e1028] [cursor=pointer]: 서비스표(41)
+              - listitem [ref=e1029]:
+                - generic [ref=e1030]:
+                  - checkbox "업무표장(42)" [checked] [ref=e1031]
+                  - generic [ref=e1032] [cursor=pointer]: 업무표장(42)
+              - listitem [ref=e1033]:
+                - generic [ref=e1034]:
+                  - checkbox "단체표장(43)" [checked] [ref=e1035]
+                  - generic [ref=e1036] [cursor=pointer]: 단체표장(43)
+              - listitem [ref=e1037]:
+                - generic [ref=e1038]:
+                  - checkbox "지리적표시단체표장(44)" [checked] [ref=e1039]
+                  - generic [ref=e1040] [cursor=pointer]: 지리적표시단체표장(44)
+              - listitem [ref=e1041]:
+                - generic [ref=e1042]:
+                  - checkbox "상표/서비스표(45)" [checked] [ref=e1043]
+                  - generic [ref=e1044] [cursor=pointer]: 상표/서비스표(45)
+              - listitem [ref=e1045]:
+                - generic [ref=e1046]:
+                  - checkbox "증명표장(47)" [checked] [ref=e1047]
+                  - generic [ref=e1048] [cursor=pointer]: 증명표장(47)
+              - listitem [ref=e1049]:
+                - generic [ref=e1050]:
+                  - checkbox "지리적표시증명표장(48)" [checked] [ref=e1051]
+                  - generic [ref=e1052] [cursor=pointer]: 지리적표시증명표장(48)
+              - listitem [ref=e1053]:
+                - generic [ref=e1054]:
+                  - checkbox "국제등록상표(마드리드)" [checked] [ref=e1055]
+                  - generic [ref=e1056] [cursor=pointer]: 국제등록상표(마드리드)
+          - listitem [ref=e1057]:
+            - strong [ref=e1058]: 유형
+            - list [ref=e1059]:
+              - listitem [ref=e1060]:
+                - generic [ref=e1061]:
+                  - checkbox "전체" [checked] [ref=e1062]
+                  - generic [ref=e1063] [cursor=pointer]: 전체
+              - listitem [ref=e1064]:
+                - generic [ref=e1065]:
+                  - checkbox "문자상표" [checked] [ref=e1066]
+                  - generic [ref=e1067] [cursor=pointer]: 문자상표
+              - listitem [ref=e1068]:
+                - generic [ref=e1069]:
+                  - checkbox "도형상표" [checked] [ref=e1070]
+                  - generic [ref=e1071] [cursor=pointer]: 도형상표
+              - listitem [ref=e1072]:
+                - generic [ref=e1073]:
+                  - checkbox "복합문자" [checked] [ref=e1074]
+                  - generic [ref=e1075] [cursor=pointer]: 복합문자
+              - listitem [ref=e1076]:
+                - generic [ref=e1077]:
+                  - checkbox "도형복합" [checked] [ref=e1078]
+                  - generic [ref=e1079] [cursor=pointer]: 도형복합
+              - listitem [ref=e1080]:
+                - generic [ref=e1081]:
+                  - checkbox "소리상표" [checked] [ref=e1082]
+                  - generic [ref=e1083] [cursor=pointer]: 소리상표
+              - listitem [ref=e1084]:
+                - generic [ref=e1085]:
+                  - checkbox "냄새상표" [checked] [ref=e1086]
+                  - generic [ref=e1087] [cursor=pointer]: 냄새상표
+              - listitem [ref=e1088]:
+                - generic [ref=e1089]:
+                  - checkbox "일반상표" [checked] [ref=e1090]
+                  - generic [ref=e1091] [cursor=pointer]: 일반상표
+              - listitem [ref=e1092]:
+                - generic [ref=e1093]:
+                  - checkbox "색채상표" [checked] [ref=e1094]
+                  - generic [ref=e1095] [cursor=pointer]: 색채상표
+              - listitem [ref=e1096]:
+                - generic [ref=e1097]:
+                  - checkbox "색채만으로된상표" [checked] [ref=e1098]
+                  - generic [ref=e1099] [cursor=pointer]: 색채만으로된상표
+              - listitem [ref=e1100]:
+                - generic [ref=e1101]:
+                  - checkbox "입체상표" [checked] [ref=e1102]
+                  - generic [ref=e1103] [cursor=pointer]: 입체상표
+              - listitem [ref=e1104]:
+                - generic [ref=e1105]:
+                  - checkbox "색채결합" [checked] [ref=e1106]
+                  - generic [ref=e1107] [cursor=pointer]: 색채결합
+              - listitem [ref=e1108]:
+                - generic [ref=e1109]:
+                  - checkbox "입체상표,색채상표" [checked] [ref=e1110]
+                  - generic [ref=e1111] [cursor=pointer]: 입체상표,색채상표
+              - listitem [ref=e1112]:
+                - generic [ref=e1113]:
+                  - checkbox "홀로그램" [checked] [ref=e1114]
+                  - generic [ref=e1115] [cursor=pointer]: 홀로그램
+              - listitem [ref=e1116]:
+                - generic [ref=e1117]:
+                  - checkbox "동작상표" [checked] [ref=e1118]
+                  - generic [ref=e1119] [cursor=pointer]: 동작상표
+              - listitem [ref=e1120]:
+                - generic [ref=e1121]:
+                  - checkbox "기타시각적으로인식가능" [checked] [ref=e1122]
+                  - generic [ref=e1123] [cursor=pointer]: 기타시각적으로인식가능
+              - listitem [ref=e1124]:
+                - generic [ref=e1125]:
+                  - checkbox "기타시각적으로인식불가능" [checked] [ref=e1126]
+                  - generic [ref=e1127] [cursor=pointer]: 기타시각적으로인식불가능
+          - listitem [ref=e1128]:
+            - strong [ref=e1129]: 행정상태
+            - list [ref=e1130]:
+              - listitem [ref=e1131]:
+                - generic [ref=e1132]:
+                  - checkbox "전체" [ref=e1133]
+                  - generic [ref=e1134] [cursor=pointer]: 전체
+              - listitem [ref=e1135]:
+                - generic [ref=e1136]:
+                  - checkbox "출원" [checked] [ref=e1137]
+                  - generic [ref=e1138] [cursor=pointer]: 출원
+              - listitem [ref=e1139]:
+                - generic [ref=e1140]:
+                  - checkbox "공고" [checked] [ref=e1141]
+                  - generic [ref=e1142] [cursor=pointer]: 공고
+              - listitem [ref=e1143]:
+                - generic [ref=e1144]:
+                  - checkbox "등록" [checked] [ref=e1145]
+                  - generic [ref=e1146] [cursor=pointer]: 등록
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem [ref=e1147]:
+                - button "행정상태 전체보기 ↓" [ref=e1148] [cursor=pointer]:
+                  - generic [ref=e1149]: 행정상태 전체보기
+                  - generic [ref=e1150]: ↓
+          - listitem [ref=e1151]:
+            - strong [ref=e1152]: 실시권정보
+            - list [ref=e1153]:
+              - listitem [ref=e1154]:
+                - generic [ref=e1155]:
+                  - checkbox "전체" [ref=e1156]
+                  - generic [ref=e1157] [cursor=pointer]: 전체
+              - listitem [ref=e1158]:
+                - generic [ref=e1159]:
+                  - checkbox "전용실시권자(EL)" [ref=e1160]
+                  - generic [ref=e1161] [cursor=pointer]: 전용실시권자(EL)
+              - listitem [ref=e1162]:
+                - generic [ref=e1163]:
+                  - checkbox "통상실시권자(NL)" [ref=e1164]
+                  - generic [ref=e1165] [cursor=pointer]: 통상실시권자(NL)
+          - listitem [ref=e1166]:
+            - strong [ref=e1167]: 기타항목
+            - list [ref=e1168]:
+              - listitem [ref=e1169]:
+                - generic [ref=e1170]:
+                  - checkbox "공존동의 여부" [ref=e1171]
+                  - generic [ref=e1172] [cursor=pointer]: 공존동의 여부
+              - listitem [ref=e1173]:
+                - generic [ref=e1174]:
+                  - checkbox "마드리드 출원 여부" [ref=e1175]
+                  - generic [ref=e1176] [cursor=pointer]: 마드리드 출원 여부
+        - generic [ref=e105]:
+          - button "초기화" [ref=e107] [cursor=pointer]:
+            - generic [ref=e108]: 초기화
+          - button "적용" [ref=e110] [cursor=pointer]:
+            - generic [ref=e111]: 적용
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - generic [ref=e118]:
+              - heading [level=3]
+            - list [ref=e120]:
+              - listitem [ref=e121]:
+                - button "결과 분류통계" [ref=e122] [cursor=pointer]:
+                  - generic [ref=e123]: 결과 분류통계
+              - listitem [ref=e124]:
+                - button "다운로드" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 다운로드
+              - listitem [ref=e127]:
+                - button "인쇄" [ref=e128] [cursor=pointer]:
+                  - generic [ref=e129]: 인쇄
+              - listitem [ref=e130]:
+                - button "마이폴더" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e132]: 마이폴더
+              - listitem [ref=e133]:
+                - link "특허로 새창열기" [ref=e134] [cursor=pointer]:
+                  - /url: https://www.patent.go.kr/
+                  - generic [ref=e135]: 특허로 새창열기
+          - generic [ref=e136]:
+            - generic [ref=e138]:
+              - checkbox "전체선택" [ref=e139]
+              - generic [ref=e141] [cursor=pointer]: 전체선택
+            - list [ref=e143]:
+              - listitem [ref=e144]:
+                - button [ref=e145] [cursor=pointer]
+              - listitem [ref=e146]:
+                - button [ref=e147] [cursor=pointer]
+            - generic [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - combobox "정렬" [ref=e155]:
+                    - option "기본정렬" [selected]
+                    - option "출원번호"
+                    - option "출원일자"
+                    - option "출원공고번호"
+                    - option "출원공고일자"
+                    - option "등록번호"
+                    - option "등록일자"
+                    - option "등록공고번호"
+                    - option "등록공고일자"
+                    - option "우선권주장번호"
+                    - option "우선권주장일자"
+                    - option "국제등록번호"
+                    - option "국제등록일자"
+                    - option "행정상태"
+                    - option "상품분류"
+                    - option "도형코드"
+                    - option "출원인"
+                    - option "대리인"
+                    - option "최종권리자"
+                    - option "상표명칭"
+                  - generic [ref=e156]: 정렬
+                - listitem [ref=e157]:
+                  - combobox "정렬 순서" [ref=e158]:
+                    - option "내림차순" [selected]
+                    - option "오름차순"
+                  - generic [ref=e159]: 정렬 순서
+                - listitem [ref=e160]:
+                  - combobox "결과 목록 갯수" [ref=e161]:
+                    - option "10개"
+                    - option "30개" [selected]
+                    - option "60개"
+                    - option "90개"
+                  - generic [ref=e162]: 결과 목록 갯수
+              - button "적용" [ref=e163] [cursor=pointer]:
+                - generic [ref=e164]: 적용
+        - generic [ref=e1177]:
+          - heading "‘삼단정리’에 대한 검색결과가 없습니다." [level=4] [ref=e1178]:
+            - emphasis [ref=e1179]: ‘삼단정리’
+            - text: 에 대한 검색결과가 없습니다.
+          - generic [ref=e1181]:
+            - strong [ref=e1182]: 문제해결 팁
+            - list [ref=e1183]:
+              - listitem [ref=e1184]: · 검색어를 정확히 입력했는지 확인해 보세요.
+              - listitem [ref=e1185]: · 특수문자나 연산식을 잘못 입력하지 않았는지 확인해보세요.
+              - listitem [ref=e1186]: · 검색어의 단어수를 줄이거나 일반적인 검색어를 다시 입력해 보세요.
+              - listitem [ref=e1187]: · 다른 권리를 선택하여 검색해보세요.
+              - listitem [ref=e1188]: · 영문입력의 경우 단어의 스펠링이 정확한지 확인해 보세요.
+              - listitem [ref=e1189]: · 한글입력의 경우 띄어쓰기나 맞춤법이 정확한지 확인해 보세요.
+        - generic "페이지 만족도 조사" [ref=e179]:
+          - generic [ref=e180]:
+            - heading "현재 페이지의 구성과 내용에 만족하시나요?" [level=4] [ref=e182]
+            - group "만족도 점수 선택(5점 만점)" [ref=e183]:
+              - generic [ref=e184]: 만족도 점수 선택(5점 만점)
+              - generic [ref=e185] [cursor=pointer]:
+                - radio "매우 만족" [ref=e186]
+                - generic [ref=e187]: 😊
+                - generic [ref=e188]: 매우 만족
+              - generic [ref=e189] [cursor=pointer]:
+                - radio "만족" [ref=e190]
+                - generic [ref=e191]: 🙂
+                - generic [ref=e192]: 만족
+              - generic [ref=e193] [cursor=pointer]:
+                - radio "보통" [ref=e194]
+                - generic [ref=e195]: 😐
+                - generic [ref=e196]: 보통
+              - generic [ref=e197] [cursor=pointer]:
+                - radio "불만족" [ref=e198]
+                - generic [ref=e199]: 🙁
+                - generic [ref=e200]: 불만족
+              - generic [ref=e201] [cursor=pointer]:
+                - radio "매우 불만족" [ref=e202]
+                - generic [ref=e203]: 😫
+                - generic [ref=e204]: 매우 불만족
+            - generic [ref=e205]: 추가 의견 입력
+            - textbox [ref=e206]:
+              - /placeholder: 추가적인 의견이 있으시면 남겨주세요 (선택사항)
+            - generic [ref=e207]: 0 / 300
+            - button [ref=e208] [cursor=pointer]: 의견 보내기
+  - contentinfo [ref=e212]:
+    - list [ref=e216]:
+      - listitem [ref=e217]:
+        - button "이용문의" [ref=e218] [cursor=pointer]:
+          - generic [ref=e219]: 이용문의
+    - generic [ref=e220]:
+      - list [ref=e221]:
+        - listitem [ref=e222]:
+          - button "국내 지식재산정보 검색사이트" [ref=e224] [cursor=pointer]:
+            - generic [ref=e225]: 국내 지식재산정보 검색사이트
+        - listitem [ref=e226]:
+          - button "해외 지식재산정보 검색사이트" [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 해외 지식재산정보 검색사이트
+        - listitem [ref=e230]:
+          - button "각국 특허청 사이트" [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]: 각국 특허청 사이트
+        - listitem [ref=e234]:
+          - button "유관기관 사이트" [ref=e236] [cursor=pointer]:
+            - generic [ref=e237]: 유관기관 사이트
+      - button "맨 위로" [ref=e238] [cursor=pointer]:
+        - generic [ref=e239]: 맨 위로
+    - generic [ref=e240]:
+      - list [ref=e241]:
+        - listitem [ref=e242]:
+          - link "개인정보 처리방침" [ref=e243] [cursor=pointer]:
+            - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+            - emphasis [ref=e244]: 개인정보 처리방침
+        - listitem [ref=e245]:
+          - link "이용약관" [ref=e246] [cursor=pointer]:
+            - /url: /khome/member/rules/terms.do
+            - generic [ref=e247]: 이용약관
+        - listitem [ref=e248]:
+          - link "저작권정책" [ref=e249] [cursor=pointer]:
+            - /url: /khome/member/rules/copyright.do
+            - generic [ref=e250]: 저작권정책
+        - listitem [ref=e251]:
+          - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e252] [cursor=pointer]:
+            - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+            - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e253]
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - list [ref=e256]:
+            - listitem [ref=e257]:
+              - paragraph [ref=e258]:
+                - emphasis [ref=e259]: 산업재산권 제도·출원 심사 등록 수수료 등
+                - text: "특허고객상담센터 : 1544-8080(유료)"
+            - listitem [ref=e260]:
+              - paragraph [ref=e261]:
+                - emphasis [ref=e262]: 검색시스템
+                - text: "헬프데스크 : 042-483-4710(유료)"
+          - paragraph [ref=e263]: (우)35208 대전광역시 서구 청사로 189
+          - paragraph [ref=e264]: © KIPI. All rights reserved.
+        - generic:
+          - list [ref=e265]:
+            - listitem [ref=e266]:
+              - link "챗봇상담" [ref=e267] [cursor=pointer]:
+                - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                - generic [ref=e268]: 챗봇상담
+            - listitem [ref=e269]:
+              - link "채팅상담" [ref=e270] [cursor=pointer]:
+                - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                - generic [ref=e271]: 채팅상담
+          - list [ref=e272]:
+            - listitem [ref=e273]:
+              - link "지식재산처" [ref=e274] [cursor=pointer]:
+                - /url: https://www.moip.go.kr
+                - img "지식재산처" [ref=e275]
+            - listitem [ref=e276]:
+              - link "한국특허정보원" [ref=e277] [cursor=pointer]:
+                - /url: https://www.kipi.or.kr
+                - img "한국특허정보원" [ref=e278]

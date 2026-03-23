@@ -1,0 +1,1603 @@
+- generic [ref=e2]:
+  - generic:
+    - link "메뉴 바로가기" [ref=e3] [cursor=pointer]:
+      - /url: "#gnb"
+    - link "본문 바로가기" [ref=e4] [cursor=pointer]:
+      - /url: "#content"
+  - banner:
+    - generic [ref=e5]:
+      - heading "KIPRIS" [level=1] [ref=e6]:
+        - link "KIPRIS" [ref=e7] [cursor=pointer]:
+          - /url: /khome/main.do
+          - img "KIPRIS" [ref=e8]
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "지식재산정보 검색" [ref=e12] [cursor=pointer]:
+              - /url: /khome/search/searchResult.do?tab=patent
+              - generic [ref=e13]: 지식재산정보 검색
+          - listitem [ref=e14]:
+            - link "KIPRIS 정보" [ref=e15] [cursor=pointer]:
+              - /url: /khome/info.do?page=intro
+              - generic [ref=e16]: KIPRIS 정보
+          - listitem [ref=e17]:
+            - link "고객지원" [ref=e18] [cursor=pointer]:
+              - /url: /khome/board/notice/list.do
+              - generic [ref=e19]: 고객지원
+      - list [ref=e21]:
+        - listitem
+        - listitem [ref=e22]:
+          - button "알림열기 N" [ref=e23] [cursor=pointer]:
+            - generic [ref=e24]: 알림열기
+            - text: "N"
+        - listitem [ref=e25]:
+          - button "로그인" [ref=e26] [cursor=pointer]:
+            - generic [ref=e27]: 로그인
+        - listitem [ref=e28]:
+          - link "회원가입" [ref=e29] [cursor=pointer]:
+            - /url: /khome/member/join/agreement.do
+            - generic [ref=e30]: 회원가입
+        - listitem [ref=e31]:
+          - link "MY KIPRIS" [ref=e32] [cursor=pointer]:
+            - /url: /khome/myKipris/mainFrame.do?service=myInterest&page=frame2
+            - generic [ref=e33]: MY KIPRIS
+        - listitem [ref=e34]:
+          - button "영문번역" [ref=e35] [cursor=pointer]:
+            - generic [ref=e36]: 영문번역
+        - listitem [ref=e37]:
+          - button "전체메뉴 열기" [ref=e38] [cursor=pointer]:
+            - generic [ref=e39]: 전체메뉴 열기
+  - main [ref=e40]:
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - list [ref=e44]:
+          - listitem [ref=e45]:
+            - button "내 검색식" [ref=e46] [cursor=pointer]
+          - listitem [ref=e47]:
+            - button "추천검색식" [ref=e48] [cursor=pointer]
+          - listitem [ref=e49]:
+            - generic [ref=e50]:
+              - checkbox "결과 내 재검색" [ref=e51]
+              - generic [ref=e52] [cursor=pointer]: 결과 내 재검색
+        - generic [ref=e53]:
+          - generic [ref=e55]:
+            - textbox "검색어 입력" [ref=e56]: ACTION DOG
+            - generic [ref=e57]: 지식재산권 검색
+            - generic [ref=e58]:
+              - button "검색식 저장" [ref=e59] [cursor=pointer]:
+                - generic [ref=e60]: 검색식 저장
+              - button "검색" [ref=e61] [cursor=pointer]:
+                - generic [ref=e62]: 검색
+          - button "상세검색" [ref=e63] [cursor=pointer]
+        - list [ref=e65]:
+          - listitem [ref=e66]:
+            - button "검색도움말" [ref=e67] [cursor=pointer]:
+              - generic [ref=e68]: 검색도움말
+          - listitem [ref=e69]:
+            - button "Tooltip" [ref=e70] [cursor=pointer]:
+              - generic [ref=e71]: Tooltip
+      - generic [ref=e73]:
+        - list [ref=e74]:
+          - listitem [ref=e75]:
+            - tab "특허ㆍ실용신안 372,193" [selected] [ref=e279] [cursor=pointer]:
+              - emphasis [ref=e77]: 특허ㆍ실용신안
+              - generic [ref=e280]: 372,193
+          - listitem [ref=e78]:
+            - tab "디자인" [ref=e79] [cursor=pointer]:
+              - emphasis [ref=e80]: 디자인
+          - listitem [ref=e81]:
+            - tab "상표" [ref=e82] [cursor=pointer]:
+              - emphasis [ref=e83]: 상표
+          - listitem [ref=e84]:
+            - tab "심판" [ref=e85] [cursor=pointer]:
+              - emphasis [ref=e86]: 심판
+          - listitem [ref=e87]:
+            - tab "기타문헌" [ref=e88] [cursor=pointer]:
+              - emphasis [ref=e89]: 기타문헌
+        - generic "특허·실용신안" [ref=e91]:
+          - list [ref=e92]:
+            - listitem
+            - listitem
+            - listitem
+            - listitem [ref=e93]:
+              - link "국내 205" [ref=e281] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e282]: 국내
+                - generic [ref=e283]: "205"
+            - listitem [ref=e94]:
+              - link "KPA 63" [ref=e284] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e285]: KPA
+                - generic [ref=e286]: "63"
+            - listitem [ref=e95]:
+              - link "해외(영문) 367,369" [ref=e287] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e288]: 해외(영문)
+                - generic [ref=e289]: 367,369
+            - listitem [ref=e96]:
+              - link "해외(한글) 4,556" [ref=e290] [cursor=pointer]:
+                - /url: "#"
+                - emphasis [ref=e291]: 해외(한글)
+                - generic [ref=e292]: 4,556
+    - generic [ref=e98]:
+      - generic [active] [ref=e99]:
+        - generic [ref=e100]:
+          - strong [ref=e101]: 검색필터
+          - button "닫기" [ref=e102] [cursor=pointer]:
+            - generic [ref=e103]: 닫기
+        - list [ref=e294]:
+          - listitem [ref=e295]:
+            - strong [ref=e296]: 권리구분
+            - list [ref=e297]:
+              - listitem [ref=e298]:
+                - generic [ref=e299]:
+                  - checkbox "전체" [checked] [ref=e300]
+                  - generic [ref=e301] [cursor=pointer]: 전체
+              - listitem [ref=e302]:
+                - generic [ref=e303]:
+                  - checkbox "특허" [checked] [ref=e304]
+                  - generic [ref=e305] [cursor=pointer]: 특허
+              - listitem [ref=e306]:
+                - generic [ref=e307]:
+                  - checkbox "실용" [checked] [ref=e308]
+                  - generic [ref=e309] [cursor=pointer]: 실용
+          - listitem [ref=e310]:
+            - strong [ref=e311]: 행정상태
+            - list [ref=e312]:
+              - listitem [ref=e313]:
+                - generic [ref=e314]:
+                  - checkbox "전체" [ref=e315]
+                  - generic [ref=e316] [cursor=pointer]: 전체
+              - listitem [ref=e317]:
+                - generic [ref=e318]:
+                  - checkbox "공개" [checked] [ref=e319]
+                  - generic [ref=e320] [cursor=pointer]: 공개
+              - listitem [ref=e321]:
+                - generic [ref=e322]:
+                  - checkbox "등록" [checked] [ref=e323]
+                  - generic [ref=e324] [cursor=pointer]: 등록
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem
+              - listitem [ref=e325]:
+                - button "행정상태 전체보기 ↓" [ref=e326] [cursor=pointer]:
+                  - generic [ref=e327]: 행정상태 전체보기
+                  - generic [ref=e328]: ↓
+          - listitem [ref=e329]:
+            - strong [ref=e330]: 실시권정보
+            - list [ref=e331]:
+              - listitem [ref=e332]:
+                - generic [ref=e333]:
+                  - checkbox "전체" [ref=e334]
+                  - generic [ref=e335] [cursor=pointer]: 전체
+              - listitem [ref=e336]:
+                - generic [ref=e337]:
+                  - checkbox "전용" [ref=e338]
+                  - generic [ref=e339] [cursor=pointer]: 전용
+              - listitem [ref=e340]:
+                - generic [ref=e341]:
+                  - checkbox "통상" [ref=e342]
+                  - generic [ref=e343] [cursor=pointer]: 통상
+          - listitem [ref=e344]:
+            - strong [ref=e345]: 기타
+            - list [ref=e346]:
+              - listitem [ref=e347]:
+                - generic [ref=e348]:
+                  - checkbox "대표화학식" [ref=e349]
+                  - generic [ref=e350] [cursor=pointer]: 대표화학식
+              - listitem [ref=e351]:
+                - generic [ref=e352]:
+                  - checkbox "패밀리정보" [ref=e353]
+                  - generic [ref=e354] [cursor=pointer]: 패밀리정보
+        - generic [ref=e105]:
+          - button "초기화" [ref=e107] [cursor=pointer]:
+            - generic [ref=e108]: 초기화
+          - button "적용" [ref=e110] [cursor=pointer]:
+            - generic [ref=e111]: 적용
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - heading "ACTION DOG에 대해 총 205건이 검색되었습니다." [level=3] [ref=e355]:
+              - emphasis [ref=e356]: ACTION DOG
+              - text: 에 대해 총
+              - emphasis [ref=e357]: "205"
+              - text: 건이 검색되었습니다.
+            - list [ref=e120]:
+              - listitem [ref=e121]:
+                - button "결과 분류통계" [ref=e122] [cursor=pointer]:
+                  - generic [ref=e123]: 결과 분류통계
+              - listitem [ref=e124]:
+                - button "다운로드" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 다운로드
+              - listitem [ref=e127]:
+                - button "인쇄" [ref=e128] [cursor=pointer]:
+                  - generic [ref=e129]: 인쇄
+              - listitem [ref=e130]:
+                - button "마이폴더" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e132]: 마이폴더
+              - listitem [ref=e133]:
+                - link "특허로 새창열기" [ref=e134] [cursor=pointer]:
+                  - /url: https://www.patent.go.kr/
+                  - generic [ref=e135]: 특허로 새창열기
+          - generic [ref=e136]:
+            - generic [ref=e138]:
+              - checkbox "전체선택" [ref=e139]
+              - generic [ref=e141] [cursor=pointer]: 전체선택
+            - list [ref=e143]:
+              - listitem [ref=e144]:
+                - button [ref=e145] [cursor=pointer]
+              - listitem [ref=e146]:
+                - button [ref=e147] [cursor=pointer]
+              - listitem [ref=e148]:
+                - button [ref=e149] [cursor=pointer]
+              - listitem [ref=e150]:
+                - button [ref=e151] [cursor=pointer]
+            - generic [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - combobox "정렬" [ref=e155]:
+                    - option "기본정렬" [selected]
+                    - option "출원번호"
+                    - option "행정상태"
+                    - option "발명의 명칭"
+                    - option "IPC"
+                    - option "출원인"
+                    - option "대리인"
+                    - option "발명자"
+                    - option "최종권리자"
+                    - option "출원일자"
+                    - option "등록번호"
+                    - option "등록일자"
+                    - option "공개번호"
+                    - option "공개일자"
+                    - option "공고번호"
+                    - option "공고일자"
+                    - option "우선권주장국가"
+                    - option "우선권주장번호"
+                    - option "우선권주장일자"
+                    - option "국제출원번호"
+                    - option "국제출원일자"
+                    - option "국제공개번호"
+                    - option "국제공개일자"
+                    - option "피인용횟수"
+                  - generic [ref=e156]: 정렬
+                - listitem [ref=e157]:
+                  - combobox "정렬 순서" [ref=e158]:
+                    - option "내림차순" [selected]
+                    - option "오름차순"
+                  - generic [ref=e159]: 정렬 순서
+                - listitem [ref=e160]:
+                  - combobox "결과 목록 갯수" [ref=e161]:
+                    - option "10개"
+                    - option "30개" [selected]
+                    - option "60개"
+                    - option "90개"
+                  - generic [ref=e162]: 결과 목록 갯수
+              - button "적용" [ref=e163] [cursor=pointer]:
+                - generic [ref=e164]: 적용
+        - generic [ref=e166]:
+          - article [ref=e358]:
+            - generic [ref=e360]:
+              - checkbox "IoT 기반의 반려견 문제 행동 교정 장치 및 방법.(the dog problem behavior correction device and method thereof)" [ref=e361]
+              - generic [ref=e363] [cursor=pointer]: IoT 기반의 반려견 문제 행동 교정 장치 및 방법.(the dog problem behavior correction device and method thereof)
+            - generic [ref=e364]:
+              - generic [ref=e365]:
+                - generic [ref=e366]: 공개
+                - heading "[1] IoT 기반의 반려견 문제 행동 교정 장치 및 방법.(the dog problem behavior correction device and method thereof)" [level=1] [ref=e367]:
+                  - button "[1] IoT 기반의 반려견 문제 행동 교정 장치 및 방법.(the dog problem behavior correction device and method thereof)" [ref=e368] [cursor=pointer]
+              - generic [ref=e369]:
+                - link "IoT 기반의 반려견 문제 행동 교정 장치 및 방법. 도면" [ref=e371] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "IoT 기반의 반려견 문제 행동 교정 장치 및 방법. 도면" [ref=e372]
+                - list [ref=e374]:
+                  - listitem [ref=e375]:
+                    - emphasis [ref=e376]: "IPC :"
+                    - generic [ref=e377]:
+                      - button "A01K15/02" [ref=e378] [cursor=pointer]
+                      - button "더보기" [ref=e380] [cursor=pointer]:
+                        - generic [ref=e381]: 더보기
+                  - listitem [ref=e382]:
+                    - emphasis [ref=e383]: "CPC :"
+                    - generic [ref=e384]:
+                      - button "A01K15/022" [ref=e385] [cursor=pointer]
+                      - button "더보기" [ref=e387] [cursor=pointer]:
+                        - generic [ref=e388]: 더보기
+                  - listitem [ref=e389]:
+                    - emphasis [ref=e390]: "출원번호(일자) :"
+                    - paragraph [ref=e392]: 1020200128497(2020-10-06)
+                  - listitem [ref=e393]:
+                    - emphasis [ref=e394]: "출원인 :"
+                    - generic [ref=e395]:
+                      - button "에이치에이인터랙션 주식회사" [ref=e396] [cursor=pointer]
+                      - button "더보기" [ref=e398] [cursor=pointer]:
+                        - generic [ref=e399]: 더보기
+                  - listitem [ref=e400]:
+                    - emphasis [ref=e401]: "최종권리자 :"
+                    - button [ref=e403] [cursor=pointer]
+                  - listitem [ref=e404]:
+                    - emphasis [ref=e405]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e409]: 본 발명으 IoT 기반의 반려견의 행동 교정 장치 및 방법에 관한 것으로, 좀 더 구체적으로 설명하면 실내 또는 실외 설치되는 동작감지 센서 또는 도어벨 보상버튼 또는 벨인식기 중 어느 하나 이상과 함께 무선 연결되어 반려견에게 자동으로 먹이를 공급하기 위한 보상기기를 포함하여 이루어져, 반려견의 영역 안쪽으로 타인이 들어왔을 때에 반복적으로 짖게 되면서 발생하는 층견 소음 문제를 자동으로 용이하게 해소한 것이다.
+          - article [ref=e410]:
+            - generic [ref=e412]:
+              - checkbox "보스웰리아 추출물이 함유된 반려견 관절건강 개선용 영양제 조성물(NUTRIENT COMPOSITION FOR IMPROVING JOINT HEALTH IN PET DOGS CONTAINING BOSWLLIA EXTRACT)" [ref=e413]
+              - generic [ref=e415] [cursor=pointer]: 보스웰리아 추출물이 함유된 반려견 관절건강 개선용 영양제 조성물(NUTRIENT COMPOSITION FOR IMPROVING JOINT HEALTH IN PET DOGS CONTAINING BOSWLLIA EXTRACT)
+            - generic [ref=e416]:
+              - generic [ref=e417]:
+                - generic [ref=e418]: 등록
+                - heading "[2] 보스웰리아 추출물이 함유된 반려견 관절건강 개선용 영양제 조성물(NUTRIENT COMPOSITION FOR IMPROVING JOINT HEALTH IN PET DOGS CONTAINING BOSWLLIA EXTRACT)" [level=1] [ref=e419]:
+                  - button "[2] 보스웰리아 추출물이 함유된 반려견 관절건강 개선용 영양제 조성물(NUTRIENT COMPOSITION FOR IMPROVING JOINT HEALTH IN PET DOGS CONTAINING BOSWLLIA EXTRACT)" [ref=e420] [cursor=pointer]
+              - generic [ref=e421]:
+                - link "등록된 이미지 없음" [ref=e423] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "등록된 이미지 없음" [ref=e424]
+                - list [ref=e426]:
+                  - listitem [ref=e427]:
+                    - emphasis [ref=e428]: "IPC :"
+                    - generic [ref=e429]:
+                      - button "A23K10/30" [ref=e430] [cursor=pointer]
+                      - button "더보기" [ref=e432] [cursor=pointer]:
+                        - generic [ref=e433]: 더보기
+                  - listitem [ref=e434]:
+                    - emphasis [ref=e435]: "CPC :"
+                    - generic [ref=e436]:
+                      - button "A23K10/20" [ref=e437] [cursor=pointer]
+                      - button "더보기" [ref=e439] [cursor=pointer]:
+                        - generic [ref=e440]: 더보기
+                  - listitem [ref=e441]:
+                    - emphasis [ref=e442]: "출원번호(일자) :"
+                    - paragraph [ref=e444]: 1020230067873(2023-05-25)
+                  - listitem [ref=e445]:
+                    - emphasis [ref=e446]: "출원인 :"
+                    - button "한상민" [ref=e448] [cursor=pointer]
+                  - listitem [ref=e449]:
+                    - emphasis [ref=e450]: "최종권리자 :"
+                    - button "한상민" [ref=e452] [cursor=pointer]
+                  - listitem [ref=e453]:
+                    - emphasis [ref=e454]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e458]: 본 발명은 보스웰리아 추출물이 함유된 반려견 관절건강 개선용 영양제 조성물에 관한 것으로, 더욱 상세하게는 당성분 100 중량부, 보스웰리아 추출물 1 내지 3 중량부, 치즈 분말 5 내지 10 중량부, 글루코사민 3 내지 5 중량부, 프로폴리스 0.5 내지 1 중량부, 산화아연 0.5 내지 1 중량부, 비타민 D 3 0.01 내지 0.1 중량부, 오르니틴 염산염 0.1 내지 0.5 중량부, 홍화씨 혼합물 3 내지 5 중량부, 관절개선용 한약재 1 내지 3 중량부, 천연 보존제 0.01 내지 0.1 중량부, 난소화성말토덱스트린 10 내지 15 중량부 및 결정 셀룰로오스 15 내지 20 중량부로 이루어진다. 상기의 성분으로 이루어지는 반려견 관절건강 개선용 영양제 조성물은 관절에 유익한 영양성분이 풍부하게 함유되어 반려견의 관절건강을 개선하며, 우수한 기호도와 보존성을 나타낸다.
+          - article [ref=e459]:
+            - generic [ref=e461]:
+              - checkbox "물리적 지식 액션 트리거들(PHYSICAL KNOWLEDGE ACTION TRIGGERS)" [ref=e462]
+              - generic [ref=e464] [cursor=pointer]: 물리적 지식 액션 트리거들(PHYSICAL KNOWLEDGE ACTION TRIGGERS)
+            - generic [ref=e465]:
+              - generic [ref=e466]:
+                - generic [ref=e467]: 등록
+                - heading "[3] 물리적 지식 액션 트리거들(PHYSICAL KNOWLEDGE ACTION TRIGGERS)" [level=1] [ref=e468]:
+                  - button "[3] 물리적 지식 액션 트리거들(PHYSICAL KNOWLEDGE ACTION TRIGGERS)" [ref=e469] [cursor=pointer]
+              - generic [ref=e470]:
+                - link "물리적 지식 액션 트리거들 도면" [ref=e472] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "물리적 지식 액션 트리거들 도면" [ref=e473]
+                - list [ref=e475]:
+                  - listitem [ref=e476]:
+                    - emphasis [ref=e477]: "IPC :"
+                    - button "G06F15/16" [ref=e479] [cursor=pointer]
+                  - listitem [ref=e480]:
+                    - emphasis [ref=e481]: "CPC :"
+                    - generic [ref=e482]:
+                      - button "G06F15/16" [ref=e483] [cursor=pointer]
+                      - button "더보기" [ref=e485] [cursor=pointer]:
+                        - generic [ref=e486]: 더보기
+                  - listitem [ref=e487]:
+                    - emphasis [ref=e488]: "출원번호(일자) :"
+                    - paragraph [ref=e490]: 1020177031467(2016-08-19)
+                  - listitem [ref=e491]:
+                    - emphasis [ref=e492]: "출원인 :"
+                    - button "구글 엘엘씨" [ref=e494] [cursor=pointer]
+                  - listitem [ref=e495]:
+                    - emphasis [ref=e496]: "최종권리자 :"
+                    - button "구글 엘엘씨" [ref=e498] [cursor=pointer]
+                  - listitem [ref=e499]:
+                    - emphasis [ref=e500]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e504]: 물리적 엔티티에 대한 이벤트의 정의 및 모니터링과 이벤트의 발생에 응답한 액션의 수행을 위한 방법들, 시스템들, 및 장치. 방법은 물리적 엔티티에 대한 이벤트를 나타내는 데이터를 수신하는 단계 - 상기 이벤트는 데이터 처리 장치에 의해 해당 이벤트의 발생이 모니터링되어야 하는 물리적 환경 특징에 의해 부분적으로 특정됨 -; 상기 이벤트와 연관된 그리고 상기 이벤트의 발생에 응답하여 취해질 액션을 나타내는 데이터를 수신하는 단계; 상기 물리적 엔티티에 대한 상기 이벤트의 발생을 모니터링하는 단계; 및 상기 이벤트의 발생에 응답하여, 상기 이벤트와 연관된 상기 액션이 수행되게 하는 단계를 포함한다.
+          - article [ref=e505]:
+            - generic [ref=e507]:
+              - checkbox "모래 및 실내공기 오염원 살균 소독용 조성물(BACTERICIDAL ACTION AND DISINFECTANT COMPOSITION FOR SAND AND INDOOR AIR POLLUTANTS)" [ref=e508]
+              - generic [ref=e510] [cursor=pointer]: 모래 및 실내공기 오염원 살균 소독용 조성물(BACTERICIDAL ACTION AND DISINFECTANT COMPOSITION FOR SAND AND INDOOR AIR POLLUTANTS)
+            - generic [ref=e511]:
+              - generic [ref=e512]:
+                - generic [ref=e513]: 등록
+                - heading "[4] 모래 및 실내공기 오염원 살균 소독용 조성물(BACTERICIDAL ACTION AND DISINFECTANT COMPOSITION FOR SAND AND INDOOR AIR POLLUTANTS)" [level=1] [ref=e514]:
+                  - button "[4] 모래 및 실내공기 오염원 살균 소독용 조성물(BACTERICIDAL ACTION AND DISINFECTANT COMPOSITION FOR SAND AND INDOOR AIR POLLUTANTS)" [ref=e515] [cursor=pointer]
+              - generic [ref=e516]:
+                - link "모래 및 실내공기 오염원 살균 소독용 조성물 도면" [ref=e518] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "모래 및 실내공기 오염원 살균 소독용 조성물 도면" [ref=e519]
+                - list [ref=e521]:
+                  - listitem [ref=e522]:
+                    - emphasis [ref=e523]: "IPC :"
+                    - generic [ref=e524]:
+                      - button "A01N59/00" [ref=e525] [cursor=pointer]
+                      - button "더보기" [ref=e527] [cursor=pointer]:
+                        - generic [ref=e528]: 더보기
+                  - listitem [ref=e529]:
+                    - emphasis [ref=e530]: "CPC :"
+                    - generic [ref=e531]:
+                      - button "A01N59/00" [ref=e532] [cursor=pointer]
+                      - button "더보기" [ref=e534] [cursor=pointer]:
+                        - generic [ref=e535]: 더보기
+                  - listitem [ref=e536]:
+                    - emphasis [ref=e537]: "출원번호(일자) :"
+                    - paragraph [ref=e539]: 1020120113854(2012-10-12)
+                  - listitem [ref=e540]:
+                    - emphasis [ref=e541]: "출원인 :"
+                    - button "주식회사 왕도지엔비" [ref=e543] [cursor=pointer]
+                  - listitem [ref=e544]:
+                    - emphasis [ref=e545]: "최종권리자 :"
+                    - generic [ref=e546]:
+                      - button "안병은" [ref=e547] [cursor=pointer]
+                      - button "더보기" [ref=e549] [cursor=pointer]:
+                        - generic [ref=e550]: 더보기
+                  - listitem [ref=e551]:
+                    - emphasis [ref=e552]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e556]: 본 발명은 모래 및 실내공기 오염원 살균 소독용 조성물에 관한 것으로서, 보다 구체적으로는, 구연산 3~7중량%, 미네랄 혼합물 7~9중량%, 및 물 잔량을 포함하되, 상기 미네랄 혼합물은, 철(Fe), 구리(Cu), 망간(Mn), 규소(Si), 마그네슘(Mg), 바나디움(V), 유황(S), 알루미늄(Al), 칼슘(Ca), 나트륨(Na), 스트론튬(Sr) 및 치탄(Ti)을 포함하는 것을 그 구성상의 특징으로 한다. 본 발명에서 제안하고 있는 모래 및 실내공기 오염원 살균 소독용 조성물에 따르면, 구연산, 미네랄 혼합물 및 물 잔량을 포함함으로써, 인체에 영향을 미치지 않으면서, 어린이 놀이시설 특히, 모래놀이터의 바닥재인 모래를 살균 소독하거나 실내공기를 정화하는 등 다양한 용도로 사용하는 것이 가능하다. 또한, 본 발명에 따르면, 구연산, 미네랄 혼합물 및 물을 특정 함량 비율로 혼합하고, 미네랄 혼합물이 특정 비율의 철(Fe), 구리(Cu), 망간(Mn), 규소(Si), 마그네슘(Mg), 바나디움(V), 유황(S), 알루미늄(Al), 칼슘(Ca), 나트륨(Na), 스트론튬(Sr) 및 치탄(Ti)을 포함함으로써, 살균 및 소독효과가 높아 실용성이 우수하다.
+          - article [ref=e557]:
+            - generic [ref=e559]:
+              - 'checkbox "TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터(Tailoring classical conditioning behavior in TiO2 NWs: ZnO QDs-based optoelectronic memristors for neuromorphic hardware)" [ref=e560]'
+              - generic [ref=e562] [cursor=pointer]: "TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터(Tailoring classical conditioning behavior in TiO2 NWs: ZnO QDs-based optoelectronic memristors for neuromorphic hardware)"
+            - generic [ref=e563]:
+              - generic [ref=e564]:
+                - generic [ref=e565]: 등록
+                - 'heading "[5] TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터(Tailoring classical conditioning behavior in TiO2 NWs: ZnO QDs-based optoelectronic memristors for neuromorphic hardware)" [level=1] [ref=e566]':
+                  - 'button "[5] TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터(Tailoring classical conditioning behavior in TiO2 NWs: ZnO QDs-based optoelectronic memristors for neuromorphic hardware)" [ref=e567] [cursor=pointer]'
+              - generic [ref=e568]:
+                - link "TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터 도면" [ref=e570] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "TiO2 NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터 도면" [ref=e571]
+                - list [ref=e573]:
+                  - listitem [ref=e574]:
+                    - emphasis [ref=e575]: "IPC :"
+                    - generic [ref=e576]:
+                      - button "G06N3/067" [ref=e577] [cursor=pointer]
+                      - button "더보기" [ref=e579] [cursor=pointer]:
+                        - generic [ref=e580]: 더보기
+                  - listitem [ref=e581]:
+                    - emphasis [ref=e582]: "CPC :"
+                    - generic [ref=e583]:
+                      - button "G06N3/0675" [ref=e584] [cursor=pointer]
+                      - button "더보기" [ref=e586] [cursor=pointer]:
+                        - generic [ref=e587]: 더보기
+                  - listitem [ref=e588]:
+                    - emphasis [ref=e589]: "출원번호(일자) :"
+                    - paragraph [ref=e591]: 1020240021385(2024-02-14)
+                  - listitem [ref=e592]:
+                    - emphasis [ref=e593]: "출원인 :"
+                    - button "광운대학교 산학협력단" [ref=e595] [cursor=pointer]
+                  - listitem [ref=e596]:
+                    - emphasis [ref=e597]: "최종권리자 :"
+                    - button "광운대학교 산학협력단" [ref=e599] [cursor=pointer]
+                  - listitem [ref=e600]:
+                    - emphasis [ref=e601]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e605]: "NW(nanowires)의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터가 개시된다. NW의 일반 조건화 동작 조정을 사용한 뉴로모픽 하드웨어를 위한 ZnO QD 기반 광전자 멤리스터 장치는 Ag/ NW(nonowires): ZnO QDs/FTO를 기반으로 뇌의 생체 신호를 받는 뉴로모픽 동작을 갖는 생체모방 시냅스 광전자 멤리스터(biomimetic synaptic optoelectronic memristor); 및 제어부와, 상기 생체모방 시냅스 광전자 멤리스터로의 빛 자극 또는 전기 자극 펄스를 발생하는 빛 자극 발생기 및/또는 전기 자극 발생기, 및 전원 구동부를 구비하며, 사람과 생물의 뇌신경의 시냅스들의 연관 학습 행동(associative learning behaviors)을 분석하기 위해 획득(acquisition), 소멸(extinction), 복구(recovery), 일반화(generalization) 등 기존 PER의 4 특징을 분석하기 위해 입력층/은닉층/출력층을 구비하는 다층 퍼셉트론 신경망(MLP)을 사용하여 상기 Ag/ NW(nonowires): ZnO QDs/FTO를 기반으로 생체 신호를 받는 뉴로모픽 동작을 갖는 광전자 멤리스터를 구비하는 ATZ 기반 장치를 포함한다. 본 연구는 일반적인 하드웨어 조건 반사(classical hardware conditioning reflex)를 달성하도록 설계된 Ag/ NW: ZnO QD/FTO 기반의 광전자 멤리스터(optoelectronic memristor based on Ag/ NWs: ZnO QDs/FTO)를 제시했다. 전기 자극(electrical stimuli) 하에서 장치는 전도도(conductance)의 점진적인 변화와 함께 hysteresis I-V 곡선을 나타냈는데, 이는 전하 트래핑/디트랩핑에 기인할 수 있다. 또한, LTP/LTD(long-term potentiation/depression) 및 PPF/PPD(paired-pulse facilitation/depression)와 같은 기본 시냅스 동작이 효과적으로 달성되었다. 또한, 단기간 시냅스 가소성 STSP으로부터 장기간 시냅스 가소성 LTSP로의 전환(transition from STSP to LTSP), 빛에 의한 LTP/LTD(light-induced LTP/LTD) 및 학습-망각-재학습 기능들(learning-forgetting-relearning functions)을 포함한 여러 가지 고급 시냅스 가소성(synaptic plasticities)이 빛과 전기 변조(light and electrical modulation)의 시너지 효과를 통해 달성되었다. 100 epoch 동안 훈련한 후, MNIST 데이터 세트에 대해 88.9%의 높은 인식 정확도를 나타내는 인공신경망(ANN)도 조정된 변조 성능을 사용하여 구축되었다. 제안된 ATZ 기반 장치는 3 x 7 멤리스터 어레이를 사용하여 빛 자극 또는 전기 자극이 짧은 시간 내에 인지되고 기억(저장)될 수 있는 인공 시각 기억(artificial visual memory)을 에뮬레이션할 수 있는 가능성을 검증했다. 가장 중요한 것은 꿀벌의 PER이 각각 조건부 자극과 무조건 자극(conditional and unconditional stimuli)으로 기능하는 빛 자극과 전압 자극의 연관 쌍(associative pairs of light and voltage stimuli)을 사용하여 입증되었다. 요약하면, 본 연구는 생체모방 시냅스 광전자 멤리스터(effective biomimetic synaptic optoelectronic memristor) 장치를 제공하며, 이는 하드웨어, 인공지능, 신경보철(neuroprosthetics) 및 신경로봇공학 neurorobotics)의 개발에 가능성을 제시하였다."
+          - article [ref=e606]:
+            - generic [ref=e608]:
+              - checkbox "낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우(CELLULOSE ACETATE TOW WITH LOW DPF AND LOW TITANIUM DIOXIDE CONTENT)" [ref=e609]
+              - generic [ref=e611] [cursor=pointer]: 낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우(CELLULOSE ACETATE TOW WITH LOW DPF AND LOW TITANIUM DIOXIDE CONTENT)
+            - generic [ref=e612]:
+              - generic [ref=e613]:
+                - generic [ref=e614]: 등록
+                - heading "[6] 낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우(CELLULOSE ACETATE TOW WITH LOW DPF AND LOW TITANIUM DIOXIDE CONTENT)" [level=1] [ref=e615]:
+                  - button "[6] 낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우(CELLULOSE ACETATE TOW WITH LOW DPF AND LOW TITANIUM DIOXIDE CONTENT)" [ref=e616] [cursor=pointer]
+              - generic [ref=e617]:
+                - link "낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우 도면" [ref=e619] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "낮은 DPF 및 낮은 이산화티탄 함량을 갖는 셀룰로스 아세테이트 토우 도면" [ref=e620]
+                - list [ref=e622]:
+                  - listitem [ref=e623]:
+                    - emphasis [ref=e624]: "IPC :"
+                    - generic [ref=e625]:
+                      - button "D01F2/28" [ref=e626] [cursor=pointer]
+                      - button "더보기" [ref=e628] [cursor=pointer]:
+                        - generic [ref=e629]: 더보기
+                  - listitem [ref=e630]:
+                    - emphasis [ref=e631]: "CPC :"
+                    - generic [ref=e632]:
+                      - button "A24D3/0204" [ref=e633] [cursor=pointer]
+                      - button "더보기" [ref=e635] [cursor=pointer]:
+                        - generic [ref=e636]: 더보기
+                  - listitem [ref=e637]:
+                    - emphasis [ref=e638]: "출원번호(일자) :"
+                    - paragraph [ref=e640]: 1020227010115(2020-04-17)
+                  - listitem [ref=e641]:
+                    - emphasis [ref=e642]: "출원인 :"
+                    - button "아쎄테이트 인터내셔널 엘엘씨" [ref=e644] [cursor=pointer]
+                  - listitem [ref=e645]:
+                    - emphasis [ref=e646]: "최종권리자 :"
+                    - button "아쎄테이트 인터내셔널 엘엘씨" [ref=e648] [cursor=pointer]
+                  - listitem [ref=e649]:
+                    - emphasis [ref=e650]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e654]: 본원에는 0.1 중량% 미만의 이산화티탄을 갖는 셀룰로스 아세테이트 토우 밴드가 제공되고, 이산화티탄의 함량은 회분화 및/또는 티탄 입자 수 밀도(titanium particle count density)에 의해 측정된다. 또한 본원에는 회분화에 의해 셀룰로스 아세테이트 토우의 이산화티탄 함량을 측정하는 방법이 제공된다. 또한 본원에는 셀룰로스 아세테이트 토우의 색상을 측정하기 위한 방법이 제공된다.
+          - article [ref=e655]:
+            - generic [ref=e657]:
+              - checkbox "가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들(METHODS AND SYSTEMS FOR CREATING VIRTUAL AND AUGMENTED REALITY)" [ref=e658]
+              - generic [ref=e660] [cursor=pointer]: 가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들(METHODS AND SYSTEMS FOR CREATING VIRTUAL AND AUGMENTED REALITY)
+            - generic [ref=e661]:
+              - generic [ref=e662]:
+                - generic [ref=e663]: 등록
+                - heading "[7] 가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들(METHODS AND SYSTEMS FOR CREATING VIRTUAL AND AUGMENTED REALITY)" [level=1] [ref=e664]:
+                  - button "[7] 가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들(METHODS AND SYSTEMS FOR CREATING VIRTUAL AND AUGMENTED REALITY)" [ref=e665] [cursor=pointer]
+              - generic [ref=e666]:
+                - link "가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들 도면" [ref=e668] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "가상 및 증강 현실을 생성하기 위한 방법들 및 시스템들 도면" [ref=e669]
+                - list [ref=e671]:
+                  - listitem [ref=e672]:
+                    - emphasis [ref=e673]: "IPC :"
+                    - generic [ref=e674]:
+                      - button "G06F3/01" [ref=e675] [cursor=pointer]
+                      - button "더보기" [ref=e677] [cursor=pointer]:
+                        - generic [ref=e678]: 더보기
+                  - listitem [ref=e679]:
+                    - emphasis [ref=e680]: "CPC :"
+                    - generic [ref=e681]:
+                      - button "A61B2090/365" [ref=e682] [cursor=pointer]
+                      - button "더보기" [ref=e684] [cursor=pointer]:
+                        - generic [ref=e685]: 더보기
+                  - listitem [ref=e686]:
+                    - emphasis [ref=e687]: "출원번호(일자) :"
+                    - paragraph [ref=e689]: 1020177001117(2015-06-13)
+                  - listitem [ref=e690]:
+                    - emphasis [ref=e691]: "출원인 :"
+                    - button "매직 립, 인코포레이티드" [ref=e693] [cursor=pointer]
+                  - listitem [ref=e694]:
+                    - emphasis [ref=e695]: "최종권리자 :"
+                    - button "매직 립, 인코포레이티드" [ref=e697] [cursor=pointer]
+                  - listitem [ref=e698]:
+                    - emphasis [ref=e699]: "피인용 횟수 :"
+                    - paragraph [ref=e701]: "39"
+              - paragraph [ref=e705]: 사용자들에게 가상 현실 및 증강 현실 경험들을 제시하기 위한 구성들이 개시된다. 시스템은 하나 또는 그 초과의 이미지들을 캡처하기 위한 이미지 캡처링 디바이스 —하나 또는 그 초과의 이미지들은 헤드-장착 증강 현실 디바이스의 사용자의 시야에 대응함—, 및 이미지 캡처링 디바이스에 통신가능하게 커플링된 프로세서를 포함할 수 있으며, 프로세서는 이미지들의 세트로부터 맵 포인트들의 세트를 추출하며, 추출된 맵 포인트들의 세트로부터 드문 포인트들의 세트 및 조밀한 포인트들의 세트를 식별하며 그리고 맵 포인트들의 세트에 대하여 정규화를 수행한다.
+          - article [ref=e706]:
+            - generic [ref=e708]:
+              - checkbox "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [ref=e709]
+              - generic [ref=e711] [cursor=pointer]: 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)
+            - generic [ref=e712]:
+              - generic [ref=e713]:
+                - generic [ref=e714]: 등록
+                - heading "[8] 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [level=1] [ref=e715]:
+                  - button "[8] 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [ref=e716] [cursor=pointer]
+              - generic [ref=e717]:
+                - link "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법 도면" [ref=e719] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법 도면" [ref=e720]
+                - list [ref=e722]:
+                  - listitem [ref=e723]:
+                    - emphasis [ref=e724]: "IPC :"
+                    - generic [ref=e725]:
+                      - button "G06F3/0488" [ref=e726] [cursor=pointer]
+                      - button "더보기" [ref=e728] [cursor=pointer]:
+                        - generic [ref=e729]: 더보기
+                  - listitem [ref=e730]:
+                    - emphasis [ref=e731]: "CPC :"
+                    - generic [ref=e732]:
+                      - button "G06F16/00" [ref=e733] [cursor=pointer]
+                      - button "더보기" [ref=e735] [cursor=pointer]:
+                        - generic [ref=e736]: 더보기
+                  - listitem [ref=e737]:
+                    - emphasis [ref=e738]: "출원번호(일자) :"
+                    - paragraph [ref=e740]: 1020177037413(2016-05-27)
+                  - listitem [ref=e741]:
+                    - emphasis [ref=e742]: "출원인 :"
+                    - button "애플 인크." [ref=e744] [cursor=pointer]
+                  - listitem [ref=e745]:
+                    - emphasis [ref=e746]: "최종권리자 :"
+                    - button "애플 인크." [ref=e748] [cursor=pointer]
+                  - listitem [ref=e749]:
+                    - emphasis [ref=e750]: "피인용 횟수 :"
+                    - paragraph [ref=e752]: "5"
+              - paragraph [ref=e756]: 터치 감응형 디스플레이를 갖는 전자 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템들 및 방법들이 본 명세서에 개시된다. 일 태양에서, 본 방법은, 전자 디바이스 상에서, 전자 디바이스의 사용자로부터의 지시에 응답하여 애플리케이션을 실행하는 단계를 포함한다. 애플리케이션을 실행하는 동안, 본 방법은 사용 데이터를 수집하는 단계를 추가로 포함한다. 사용 데이터는 적어도, 애플리케이션 내에서 사용자에 의해 수행된 하나 이상의 액션들을 포함한다. 본 방법은 또한, 자동으로, 인간의 개입 없이, 수집된 사용 데이터에 기초하여 적어도 하나의 트리거 조건을 획득하는 단계, 및 적어도 하나의 트리거 조건을, 애플리케이션 내에서 사용자에 의해 수행된 하나 이상의 액션들 중 특정 액션과 연관시키는 단계를 포함한다. 적어도 하나의 트리거 조건이 만족되었다고 결정할 시에, 본 방법은 사용자에게 트리거 조건과 연관된 특정 액션이 이용가능하다는 표시를 제공하는 단계를 포함한다.
+          - article [ref=e757]:
+            - generic [ref=e759]:
+              - checkbox "단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체(METHOD AND APPARATUS FOR PREDICTING ADIABATIC EVOLUTION PATH, DEVICE, AND STORAGE MEDIUM)" [ref=e760]
+              - generic [ref=e762] [cursor=pointer]: 단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체(METHOD AND APPARATUS FOR PREDICTING ADIABATIC EVOLUTION PATH, DEVICE, AND STORAGE MEDIUM)
+            - generic [ref=e763]:
+              - generic [ref=e764]:
+                - generic [ref=e765]: 등록
+                - heading "[9] 단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체(METHOD AND APPARATUS FOR PREDICTING ADIABATIC EVOLUTION PATH, DEVICE, AND STORAGE MEDIUM)" [level=1] [ref=e766]:
+                  - button "[9] 단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체(METHOD AND APPARATUS FOR PREDICTING ADIABATIC EVOLUTION PATH, DEVICE, AND STORAGE MEDIUM)" [ref=e767] [cursor=pointer]
+              - generic [ref=e768]:
+                - link "단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체 도면" [ref=e770] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체 도면" [ref=e771]
+                - list [ref=e773]:
+                  - listitem [ref=e774]:
+                    - emphasis [ref=e775]: "IPC :"
+                    - generic [ref=e776]:
+                      - button "G06N10/60" [ref=e777] [cursor=pointer]
+                      - button "더보기" [ref=e779] [cursor=pointer]:
+                        - generic [ref=e780]: 더보기
+                  - listitem [ref=e781]:
+                    - emphasis [ref=e782]: "CPC :"
+                    - generic [ref=e783]:
+                      - button "B82Y10/00" [ref=e784] [cursor=pointer]
+                      - button "더보기" [ref=e786] [cursor=pointer]:
+                        - generic [ref=e787]: 더보기
+                  - listitem [ref=e788]:
+                    - emphasis [ref=e789]: "출원번호(일자) :"
+                    - paragraph [ref=e791]: 1020217028001(2020-10-28)
+                  - listitem [ref=e792]:
+                    - emphasis [ref=e793]: "출원인 :"
+                    - button "텐센트 테크놀로지(센젠) 컴퍼니 리미티드" [ref=e795] [cursor=pointer]
+                  - listitem [ref=e796]:
+                    - emphasis [ref=e797]: "최종권리자 :"
+                    - button "텐센트 테크놀로지(센젠) 컴퍼니 리미티드" [ref=e799] [cursor=pointer]
+                  - listitem [ref=e800]:
+                    - emphasis [ref=e801]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e805]: "본 출원은 인공 지능 분야에 관한 것이며, 단열 진화 경로를 예측하기 위한 방법 및 장치, 디바이스 및 저장 매체를 제공한다. 이 방법은: 양자 컴퓨팅 문제의 타깃 해밀토니언(H1)을 획득하는 단계; 타깃 해밀토니언(H1)에 따라 초기 해밀토니언(H0) 및 타깃 기저 상태 에너지(E1)를 결정하는 단계; 초기 해밀토니언(H0)으로부터의 타깃 기저 상태 에너지(E1)에 대해 검색하는 단열 진화 경로를 체스판 게임으로 컨버팅하는 단계; 뉴럴 네트워크와 결합한 몬테카를로 트리 검색을 사용함으로써 체스판 게임의 최적의 체스판 경로를 해결하는 단계; 및 최적의 체스판 경로에 따라 단열 진화 경로를 출력하는 단계를 포함한다. 본 출원에서, 모바일 단말의 3차원 얼굴 메시(face mesh)의 재구성의 경우, 단열 진화 경로의 각각의 상태에 대한 복수의 후보 액션들이 존재할 때, 안정적인 수렴 단열 진화 경로가 여전히 신속하고 효율적으로 해결될 수 있다."
+          - article [ref=e806]:
+            - generic [ref=e808]:
+              - checkbox "카메라 설정들 및 효과들 바로 가기들(CAMERA SETTINGS AND EFFECTS SHORTCUTS)" [ref=e809]
+              - generic [ref=e811] [cursor=pointer]: 카메라 설정들 및 효과들 바로 가기들(CAMERA SETTINGS AND EFFECTS SHORTCUTS)
+            - generic [ref=e812]:
+              - generic [ref=e813]:
+                - generic [ref=e814]: 공개
+                - heading "[10] 카메라 설정들 및 효과들 바로 가기들(CAMERA SETTINGS AND EFFECTS SHORTCUTS)" [level=1] [ref=e815]:
+                  - button "[10] 카메라 설정들 및 효과들 바로 가기들(CAMERA SETTINGS AND EFFECTS SHORTCUTS)" [ref=e816] [cursor=pointer]
+              - generic [ref=e817]:
+                - link "카메라 설정들 및 효과들 바로 가기들 도면" [ref=e819] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "카메라 설정들 및 효과들 바로 가기들 도면" [ref=e820]
+                - list [ref=e822]:
+                  - listitem [ref=e823]:
+                    - emphasis [ref=e824]: "IPC :"
+                    - generic [ref=e825]:
+                      - button "H04N23/63" [ref=e826] [cursor=pointer]
+                      - button "더보기" [ref=e828] [cursor=pointer]:
+                        - generic [ref=e829]: 더보기
+                  - listitem [ref=e830]:
+                    - emphasis [ref=e831]: "CPC :"
+                    - generic [ref=e832]:
+                      - button "G11B27/031" [ref=e833] [cursor=pointer]
+                      - button "더보기" [ref=e835] [cursor=pointer]:
+                        - generic [ref=e836]: 더보기
+                  - listitem [ref=e837]:
+                    - emphasis [ref=e838]: "출원번호(일자) :"
+                    - paragraph [ref=e840]: 1020247038753(2023-04-06)
+                  - listitem [ref=e841]:
+                    - emphasis [ref=e842]: "출원인 :"
+                    - button "스냅 인코포레이티드" [ref=e844] [cursor=pointer]
+                  - listitem [ref=e845]:
+                    - emphasis [ref=e846]: "최종권리자 :"
+                    - button [ref=e848] [cursor=pointer]
+                  - listitem [ref=e849]:
+                    - emphasis [ref=e850]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e854]: 디스플레이 및 적어도 하나의 카메라를 포함하는 디바이스 상에 커스텀 시각적 설정들을 제공하기 위한 방법이 개시된다. 본 방법은 디바이스의 디스플레이 상에 비디오를 디스플레이하는 단계- 비디오는 비디오의 캡처 동안 적용되었된 카메라 설정들 및 시각적 효과들을 특정하는 데이터를 포함함 -, 카메라 효과들 바로 가기를 디스플레이하는 단계, 카메라 효과들 바로 가기의 사용자 선택을 수신하는 단계, 및 카메라 효과들 바로 가기의 사용자 선택의 수신에 기초하여, 데이터에 의해 특정된 카메라 설정들 및 시각적 효과들을 통해 적어도 하나의 카메라로부터의 비디오 피드를 디스플레이 상에 디스플레이하는 단계를 포함한다.
+          - article [ref=e855]:
+            - generic [ref=e857]:
+              - checkbox "혼합 현실 디스플레이 제공 기법(MIXED REALITY DISPLAY ACCOMMODATION)" [ref=e858]
+              - generic [ref=e860] [cursor=pointer]: 혼합 현실 디스플레이 제공 기법(MIXED REALITY DISPLAY ACCOMMODATION)
+            - generic [ref=e861]:
+              - generic [ref=e862]:
+                - generic [ref=e863]: 등록
+                - heading "[11] 혼합 현실 디스플레이 제공 기법(MIXED REALITY DISPLAY ACCOMMODATION)" [level=1] [ref=e864]:
+                  - button "[11] 혼합 현실 디스플레이 제공 기법(MIXED REALITY DISPLAY ACCOMMODATION)" [ref=e865] [cursor=pointer]
+              - generic [ref=e866]:
+                - link "혼합 현실 디스플레이 제공 기법 도면" [ref=e868] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "혼합 현실 디스플레이 제공 기법 도면" [ref=e869]
+                - list [ref=e871]:
+                  - listitem [ref=e872]:
+                    - emphasis [ref=e873]: "IPC :"
+                    - generic [ref=e874]:
+                      - button "G02B27/01" [ref=e875] [cursor=pointer]
+                      - button "더보기" [ref=e877] [cursor=pointer]:
+                        - generic [ref=e878]: 더보기
+                  - listitem [ref=e879]:
+                    - emphasis [ref=e880]: "CPC :"
+                    - generic [ref=e881]:
+                      - button "G02B2027/014" [ref=e882] [cursor=pointer]
+                      - button "더보기" [ref=e884] [cursor=pointer]:
+                        - generic [ref=e885]: 더보기
+                  - listitem [ref=e886]:
+                    - emphasis [ref=e887]: "출원번호(일자) :"
+                    - paragraph [ref=e889]: 1020157018437(2014-01-10)
+                  - listitem [ref=e890]:
+                    - emphasis [ref=e891]: "출원인 :"
+                    - button "마이크로소프트 테크놀로지 라이센싱, 엘엘씨" [ref=e893] [cursor=pointer]
+                  - listitem [ref=e894]:
+                    - emphasis [ref=e895]: "최종권리자 :"
+                    - button "마이크로소프트 테크놀로지 라이센싱, 엘엘씨" [ref=e897] [cursor=pointer]
+                  - listitem [ref=e898]:
+                    - emphasis [ref=e899]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e903]: 혼합 현실 제공 시스템 및 관련된 방법이 제공된다. 하나의 예에서, 머리 장착 디스플레이 디바이스는 홀로그램 객체를 제시하기 위한 디스플레이 시스템 및 복수의 센서를 포함한다. 혼합 현실 안전 프로그램은 소스로부터 콘텐트 제공자 ID와 연관된 홀로그램 객체를 수신하도록 구성된다. 그 프로그램은 콘텐트 제공자 ID에 기반하여 그 오브젝트에 신뢰 레벨을 할당한다. 신뢰 레벨이 임계치 미만인 경우, 그 오브젝트는 디스플레이 제한의 보호적 레벨을 제공하는 제1 세트의 안전 규칙에 따라 디스플레이된다. 신뢰 레벨이 임계치 이상인 경우, 그 오브젝트는 디스플레이 제한의 보호적 레벨 미만인 디스플레이 제한의 허용적 레벨을 제공하는 제2 세트의 안전 규칙에 따라 디스플레이된다.
+          - article [ref=e904]:
+            - generic [ref=e906]:
+              - checkbox "원통형 잠금 세트(CYLINDRICAL LOCKSET)" [ref=e907]
+              - generic [ref=e909] [cursor=pointer]: 원통형 잠금 세트(CYLINDRICAL LOCKSET)
+            - generic [ref=e910]:
+              - generic [ref=e911]:
+                - generic [ref=e912]: 등록
+                - heading "[12] 원통형 잠금 세트(CYLINDRICAL LOCKSET)" [level=1] [ref=e913]:
+                  - button "[12] 원통형 잠금 세트(CYLINDRICAL LOCKSET)" [ref=e914] [cursor=pointer]
+              - generic [ref=e915]:
+                - link "원통형 잠금 세트 도면" [ref=e917] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "원통형 잠금 세트 도면" [ref=e918]
+                - list [ref=e920]:
+                  - listitem [ref=e921]:
+                    - emphasis [ref=e922]: "IPC :"
+                    - generic [ref=e923]:
+                      - button "E05B15/00" [ref=e924] [cursor=pointer]
+                      - button "더보기" [ref=e926] [cursor=pointer]:
+                        - generic [ref=e927]: 더보기
+                  - listitem [ref=e928]:
+                    - emphasis [ref=e929]: "CPC :"
+                    - generic [ref=e930]:
+                      - button "E05B15/04" [ref=e931] [cursor=pointer]
+                      - button "더보기" [ref=e933] [cursor=pointer]:
+                        - generic [ref=e934]: 더보기
+                  - listitem [ref=e935]:
+                    - emphasis [ref=e936]: "출원번호(일자) :"
+                    - paragraph [ref=e938]: 1020130026688(2013-03-13)
+                  - listitem [ref=e939]:
+                    - emphasis [ref=e940]: "출원인 :"
+                    - button "타운스틸 인코포레이티드" [ref=e942] [cursor=pointer]
+                  - listitem [ref=e943]:
+                    - emphasis [ref=e944]: "최종권리자 :"
+                    - button "타운스틸 인코포레이티드" [ref=e946] [cursor=pointer]
+                  - listitem [ref=e947]:
+                    - emphasis [ref=e948]: "피인용 횟수 :"
+                    - paragraph [ref=e950]: "1"
+              - paragraph [ref=e954]: 원통형 잠금 세트는 금속판으로부터 형성된 다중-구획 잠금 케이지를 포함한다. 리트랙터는 중간 잠금 케이지 구획 내에 내장된다. 대응하는 손잡이-수반 회전축들을 그들의 기본 위치들에 편향하기 위한 회전축 리턴 비틀림 스프링들은 축 방향으로 인접한 잠금 케이지 구획들 내에 내장된다. 리트랙터는 내부 및 외부 리트랙터 조각들로 분리된다. 토크 플레이트는 잠금 케이지 서브어셈블리로부터의 토크를 상대적으로 방사상으로 떨어진 트림 포스트들로 전환한다. 오버토크 공격은 잠금 케이지에 결합된 스프링-로드 트랩에 활성화되어 외부 리트랙터 조각이 수축(retract)하는 것을 막는 것을 유발한다. 각각의 손잡이-수반 회전축에 안착된 노브 캐치 어셈블리는 회전축의 손잡이를 끌어당기는 노력에 의해 생산된 축 방향 로드들을 견디기 위한, 일반적으로 타원형 모양의 랩-주위 캐치 스프링과 노브 캐치 백업 와셔를 포함한다.
+          - article [ref=e955]:
+            - generic [ref=e957]:
+              - checkbox "의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법(Method of extracting Triplets by searching dependency grammar setence tree)" [ref=e958]
+              - generic [ref=e960] [cursor=pointer]: 의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법(Method of extracting Triplets by searching dependency grammar setence tree)
+            - generic [ref=e961]:
+              - generic [ref=e962]:
+                - generic [ref=e963]: 등록
+                - heading "[13] 의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법(Method of extracting Triplets by searching dependency grammar setence tree)" [level=1] [ref=e964]:
+                  - button "[13] 의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법(Method of extracting Triplets by searching dependency grammar setence tree)" [ref=e965] [cursor=pointer]
+              - generic [ref=e966]:
+                - link "의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법 도면" [ref=e968] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출방법 도면" [ref=e969]
+                - list [ref=e971]:
+                  - listitem [ref=e972]:
+                    - emphasis [ref=e973]: "IPC :"
+                    - generic [ref=e974]:
+                      - button "G06F40/191" [ref=e975] [cursor=pointer]
+                      - button "더보기" [ref=e977] [cursor=pointer]:
+                        - generic [ref=e978]: 더보기
+                  - listitem [ref=e979]:
+                    - emphasis [ref=e980]: "CPC :"
+                    - generic [ref=e981]:
+                      - button "G06F17/26" [ref=e982] [cursor=pointer]
+                      - button "더보기" [ref=e984] [cursor=pointer]:
+                        - generic [ref=e985]: 더보기
+                  - listitem [ref=e986]:
+                    - emphasis [ref=e987]: "출원번호(일자) :"
+                    - paragraph [ref=e989]: 1020080106383(2008-10-29)
+                  - listitem [ref=e990]:
+                    - emphasis [ref=e991]: "출원인 :"
+                    - button "한국과학기술원" [ref=e993] [cursor=pointer]
+                  - listitem [ref=e994]:
+                    - emphasis [ref=e995]: "최종권리자 :"
+                    - button "한국과학기술원" [ref=e997] [cursor=pointer]
+                  - listitem [ref=e998]:
+                    - emphasis [ref=e999]: "피인용 횟수 :"
+                    - paragraph [ref=e1001]: "3"
+              - paragraph [ref=e1005]: 본 발명은 문법적으로 올바른 평서문의 문장으로부터 온톨로지를 구축하기 위한 관계 트리플의 정보를 자동으로 추출해내는 방법 및 시스템에 관한 것으로, 본 발명에 따른 의존 문법 구문 트리의 탐색을 통한 자동 관계 트리플 추출 방법은, 대상 문장을 구문 분석하여 의존 문법 구문 트리를 생성하는 제1 단계; 상기 제1 단계 후 생성된 의존 문법 구문 트리를 전처리하여 관계 추출을 위한 형태로 변환하는 제2 단계; 및, 상기 제2 단계에서 변환된 의존 문법 구문 트리를 포스트오더(postorder) 방식으로 탐색하여 자동으로 관계 트리플을 추출하는 제3 단계를 포함한다. 의존 문법 구문 트리, 관계 트리플
+          - article [ref=e1006]:
+            - generic [ref=e1008]:
+              - checkbox "디바이스 장착 시스템(DEVICE MOUNTING SYSTEM)" [ref=e1009]
+              - generic [ref=e1011] [cursor=pointer]: 디바이스 장착 시스템(DEVICE MOUNTING SYSTEM)
+            - generic [ref=e1012]:
+              - generic [ref=e1013]:
+                - generic [ref=e1014]: 등록
+                - heading "[14] 디바이스 장착 시스템(DEVICE MOUNTING SYSTEM)" [level=1] [ref=e1015]:
+                  - button "[14] 디바이스 장착 시스템(DEVICE MOUNTING SYSTEM)" [ref=e1016] [cursor=pointer]
+              - generic [ref=e1017]:
+                - link "디바이스 장착 시스템 도면" [ref=e1019] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "디바이스 장착 시스템 도면" [ref=e1020]
+                - list [ref=e1022]:
+                  - listitem [ref=e1023]:
+                    - emphasis [ref=e1024]: "IPC :"
+                    - generic [ref=e1025]:
+                      - button "H04R1/02" [ref=e1026] [cursor=pointer]
+                      - button "더보기" [ref=e1028] [cursor=pointer]:
+                        - generic [ref=e1029]: 더보기
+                  - listitem [ref=e1030]:
+                    - emphasis [ref=e1031]: "CPC :"
+                    - generic [ref=e1032]:
+                      - button "F21S8/026" [ref=e1033] [cursor=pointer]
+                      - button "더보기" [ref=e1035] [cursor=pointer]:
+                        - generic [ref=e1036]: 더보기
+                  - listitem [ref=e1037]:
+                    - emphasis [ref=e1038]: "출원번호(일자) :"
+                    - paragraph [ref=e1040]: 1020207024154(2019-01-22)
+                  - listitem [ref=e1041]:
+                    - emphasis [ref=e1042]: "출원인 :"
+                    - button "사반트 시스템즈, 인크." [ref=e1044] [cursor=pointer]
+                  - listitem [ref=e1045]:
+                    - emphasis [ref=e1046]: "최종권리자 :"
+                    - button "사반트 시스템즈, 인크." [ref=e1048] [cursor=pointer]
+                  - listitem [ref=e1049]:
+                    - emphasis [ref=e1050]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1054]: 하나의 예시적인 실시예에서, 레트로핏팅 응용 및 신규 시공 응용 양쪽 모두에 적합한 주거용 구조물 및 상업용 구조물에서의 벽내 및/또는 천장내 이용을 위한 디바이스 장착 시스템이 제공된다. 이 시스템은 장착 링과 디바이스 캔을 포함한다. 장착 링은, 벽 또는 천장의 선택된 위치에 뚫린 구멍 내에 또는 벽 또는 천장에 배열된 사전시공 브래킷 내에 직접 설치된다. 디바이스 캔은 나중에 장착 링에 삽입되고 장착 링 플랜지에 끌어 당겨지는 다수의 자석과 장착 링 몸체부의 내측면과 맞물리는 다수의 스프링 클립의 조합에 의해 장착 링 내에 유지된다.
+          - article [ref=e1055]:
+            - generic [ref=e1057]:
+              - checkbox "조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법(METHODS FOR TREATING AND/OR PREVENTING IDIOPATHIC PNEUMONIA SYNDROME (IPS) AND/OR CAPILLARY LEAK SYNDROME (CLS) AND/OR ENGRAFTMENT SYNDROME (ES) AND/OR FLUID OVERLOAD (FO) ASSOCIATED WITH HEMATOPOIETIC STEM CELL TRANSPLANT)" [ref=e1058]
+              - generic [ref=e1060] [cursor=pointer]: 조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법(METHODS FOR TREATING AND/OR PREVENTING IDIOPATHIC PNEUMONIA SYNDROME (IPS) AND/OR CAPILLARY LEAK SYNDROME (CLS) AND/OR ENGRAFTMENT SYNDROME (ES) AND/OR FLUID OVERLOAD (FO) ASSOCIATED WITH HEMATOPOIETIC STEM CELL TRANSPLANT)
+            - generic [ref=e1061]:
+              - generic [ref=e1062]:
+                - generic [ref=e1063]: 공개
+                - heading "[15] 조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법(METHODS FOR TREATING AND/OR PREVENTING IDIOPATHIC PNEUMONIA SYNDROME (IPS) AND/OR CAPILLARY LEAK SYNDROME (CLS) AND/OR ENGRAFTMENT SYNDROME (ES) AND/OR FLUID OVERLOAD (FO) ASSOCIATED WITH HEMATOPOIETIC STEM CELL TRANSPLANT)" [level=1] [ref=e1064]:
+                  - button "[15] 조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법(METHODS FOR TREATING AND/OR PREVENTING IDIOPATHIC PNEUMONIA SYNDROME (IPS) AND/OR CAPILLARY LEAK SYNDROME (CLS) AND/OR ENGRAFTMENT SYNDROME (ES) AND/OR FLUID OVERLOAD (FO) ASSOCIATED WITH HEMATOPOIETIC STEM CELL TRANSPLANT)" [ref=e1065] [cursor=pointer]
+              - generic [ref=e1066]:
+                - link "조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법 도면" [ref=e1068] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "조혈 줄기 세포 이식과 관련된 특발성 폐렴 증후군 (IPS) 및/또는 모세혈관 누출 증후군 (CLS) 및/또는 생착 증후군 (ES) 및/또는 체액 과부하 (FO)를 치료 및/또는 예방하는 방법 도면" [ref=e1069]
+                - list [ref=e1071]:
+                  - listitem [ref=e1072]:
+                    - emphasis [ref=e1073]: "IPC :"
+                    - generic [ref=e1074]:
+                      - button "C07K16/40" [ref=e1075] [cursor=pointer]
+                      - button "더보기" [ref=e1077] [cursor=pointer]:
+                        - generic [ref=e1078]: 더보기
+                  - listitem [ref=e1079]:
+                    - emphasis [ref=e1080]: "CPC :"
+                    - generic [ref=e1081]:
+                      - button "A01K67/0276" [ref=e1082] [cursor=pointer]
+                      - button "더보기" [ref=e1084] [cursor=pointer]:
+                        - generic [ref=e1085]: 더보기
+                  - listitem [ref=e1086]:
+                    - emphasis [ref=e1087]: "출원번호(일자) :"
+                    - paragraph [ref=e1089]: 1020227020672(2020-11-24)
+                  - listitem [ref=e1090]:
+                    - emphasis [ref=e1091]: "출원인 :"
+                    - button "오메로스 코포레이션" [ref=e1093] [cursor=pointer]
+                  - listitem [ref=e1094]:
+                    - emphasis [ref=e1095]: "최종권리자 :"
+                    - button [ref=e1097] [cursor=pointer]
+                  - listitem [ref=e1098]:
+                    - emphasis [ref=e1099]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1103]: 한 측면으로, 발명은 HSCT-IPS를 앓고 있거나, 또는 발병 위험이 있는 및/또는 HSCT-CLS를 앓고 있거나, 또는 발병 위험이 있는 및/또는 HSCT-FO를 앓고 있거나, 또는 발병 위험이 있는 및/또는 HSCT-ES를 앓고 있거나, 또는 발병 위험이 있는 인간 대상체에서 MASP-2-의존성 보체 활성화의 효과를 억제하는 방법을 제공한다. 방법은 MASP-2-의존성 보체 활성화를 억제하기에 효과적인 양의 MASP-2 억제제를 그것을 필요로 하는 대상체에게 투여하는 단계를 포함한다.
+          - article [ref=e1104]:
+            - generic [ref=e1106]:
+              - checkbox "그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비(Grouting, bio grouting, microbial grouting method, material and equipment)" [ref=e1107]
+              - generic [ref=e1109] [cursor=pointer]: 그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비(Grouting, bio grouting, microbial grouting method, material and equipment)
+            - generic [ref=e1110]:
+              - generic [ref=e1111]:
+                - generic [ref=e1112]: 공개
+                - heading "[16] 그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비(Grouting, bio grouting, microbial grouting method, material and equipment)" [level=1] [ref=e1113]:
+                  - button "[16] 그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비(Grouting, bio grouting, microbial grouting method, material and equipment)" [ref=e1114] [cursor=pointer]
+              - generic [ref=e1115]:
+                - link "그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비 도면" [ref=e1117] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비 도면" [ref=e1118]
+                - list [ref=e1120]:
+                  - listitem [ref=e1121]:
+                    - emphasis [ref=e1122]: "IPC :"
+                    - generic [ref=e1123]:
+                      - button "E02D3/12" [ref=e1124] [cursor=pointer]
+                      - button "더보기" [ref=e1126] [cursor=pointer]:
+                        - generic [ref=e1127]: 더보기
+                  - listitem [ref=e1128]:
+                    - emphasis [ref=e1129]: "CPC :"
+                    - generic [ref=e1130]:
+                      - button "C04B18/18" [ref=e1131] [cursor=pointer]
+                      - button "더보기" [ref=e1133] [cursor=pointer]:
+                        - generic [ref=e1134]: 더보기
+                  - listitem [ref=e1135]:
+                    - emphasis [ref=e1136]: "출원번호(일자) :"
+                    - paragraph [ref=e1138]: 1020240117772(2024-08-30)
+                  - listitem [ref=e1139]:
+                    - emphasis [ref=e1140]: "출원인 :"
+                    - button "에코산업 주식회사" [ref=e1142] [cursor=pointer]
+                  - listitem [ref=e1143]:
+                    - emphasis [ref=e1144]: "최종권리자 :"
+                    - button [ref=e1146] [cursor=pointer]
+                  - listitem [ref=e1147]:
+                    - emphasis [ref=e1148]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1152]: 본 발명은 미생물, 불가사리, 바이오제, 바이오폴리머가 이용되는 그라우팅, 바이오그라우팅, 미생물그라우팅 방법, 재료, 장비에 관한 것이다. 상기 미생물 내지 바이오폴리머의 적용에 의하여 강도증가, 차수향상, 내구성향상, 부산물재활용, 탄소저감, 지구온난화방지 등이 되는 인젝션 또는 그라우팅 공법이 개발되었다. 본 발명은 에코, 퓨리, 친환경, 스마트, 인터넷, 디지탈, 가상, 사이버,저탄소, 녹색성장, 메타버스, 하이브리드, 인텔리전트 등의 AI, IT, AR, IoT, CoT, ToT, CPS, CPU, GPU, NPU, TPU, MPU, EPU, BPU, HPU, IPU, ICT, LTE, App, 장치, 장비, 머신, 시설, 로봇, 수단, 자재, 재료, 물질, 물품, 물체, 드론, 통신, 전기, 전자, 작업, 공사, 정화, 청정, 공법, 방법, 인터넷, 배터리, 시스템, 플랫폼, 메타버스 등에 관한 것이다.
+          - article [ref=e1153]:
+            - generic [ref=e1155]:
+              - checkbox "원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(REMOTE ROBOT CONTROL METHOD, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1156]
+              - generic [ref=e1158] [cursor=pointer]: 원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(REMOTE ROBOT CONTROL METHOD, COMPUTING DEVICE AND COMPUTER PROGRAM)
+            - generic [ref=e1159]:
+              - generic [ref=e1160]:
+                - generic [ref=e1161]: 공개
+                - heading "[17] 원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(REMOTE ROBOT CONTROL METHOD, COMPUTING DEVICE AND COMPUTER PROGRAM)" [level=1] [ref=e1162]:
+                  - button "[17] 원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(REMOTE ROBOT CONTROL METHOD, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1163] [cursor=pointer]
+              - generic [ref=e1164]:
+                - link "원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1166] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "원격 로봇 제어 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1167]
+                - list [ref=e1169]:
+                  - listitem [ref=e1170]:
+                    - emphasis [ref=e1171]: "IPC :"
+                    - button "B25J9/16" [ref=e1173] [cursor=pointer]
+                  - listitem [ref=e1174]:
+                    - emphasis [ref=e1175]: "CPC :"
+                    - generic [ref=e1176]:
+                      - button "B25J9/161" [ref=e1177] [cursor=pointer]
+                      - button "더보기" [ref=e1179] [cursor=pointer]:
+                        - generic [ref=e1180]: 더보기
+                  - listitem [ref=e1181]:
+                    - emphasis [ref=e1182]: "출원번호(일자) :"
+                    - paragraph [ref=e1184]: 1020240116788(2024-08-29)
+                  - listitem [ref=e1185]:
+                    - emphasis [ref=e1186]: "출원인 :"
+                    - button "주식회사 도구공간" [ref=e1188] [cursor=pointer]
+                  - listitem [ref=e1189]:
+                    - emphasis [ref=e1190]: "최종권리자 :"
+                    - button [ref=e1192] [cursor=pointer]
+                  - listitem [ref=e1193]:
+                    - emphasis [ref=e1194]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1198]: 본 발명은 서울특별시 서울경제진흥원 2023년 돌봄로봇 기술사업화 지원사업(RO230036) “얼굴 인식 인증 스마트 적재함 자율 주행 로봇 개발”을 통해 개발된 기술이다. 본 발명은 컴퓨팅 장치에서 수행되는 원격으로 로봇을 제어하는 방법으로, 사용자가 원하는 서비스에 대한 서비스 시나리오를 로봇에 배포하는 단계, 배포된 서비스 시나리오를 기초로 동작하는 로봇을 실시간 모니터링하는 단계, 모니터링 결과에 따라 상기 로봇의 동작을 원격 제어하는 단계를 포함할 수 있다.
+          - article [ref=e1199]:
+            - generic [ref=e1201]:
+              - checkbox "가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR VERIFYING SERVICE SCENARIOS THROUGH SIMULATION OF A VIRTUAL ENVIRONMENT, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1202]
+              - generic [ref=e1204] [cursor=pointer]: 가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR VERIFYING SERVICE SCENARIOS THROUGH SIMULATION OF A VIRTUAL ENVIRONMENT, COMPUTING DEVICE AND COMPUTER PROGRAM)
+            - generic [ref=e1205]:
+              - generic [ref=e1206]:
+                - generic [ref=e1207]: 공개
+                - heading "[18] 가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR VERIFYING SERVICE SCENARIOS THROUGH SIMULATION OF A VIRTUAL ENVIRONMENT, COMPUTING DEVICE AND COMPUTER PROGRAM)" [level=1] [ref=e1208]:
+                  - button "[18] 가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR VERIFYING SERVICE SCENARIOS THROUGH SIMULATION OF A VIRTUAL ENVIRONMENT, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1209] [cursor=pointer]
+              - generic [ref=e1210]:
+                - link "가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1212] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "가상 환경의 시뮬레이션을 통해 서비스 시나리오 검증 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1213]
+                - list [ref=e1215]:
+                  - listitem [ref=e1216]:
+                    - emphasis [ref=e1217]: "IPC :"
+                    - button "B25J9/16" [ref=e1219] [cursor=pointer]
+                  - listitem [ref=e1220]:
+                    - emphasis [ref=e1221]: "CPC :"
+                    - generic [ref=e1222]:
+                      - button "B25J9/1602" [ref=e1223] [cursor=pointer]
+                      - button "더보기" [ref=e1225] [cursor=pointer]:
+                        - generic [ref=e1226]: 더보기
+                  - listitem [ref=e1227]:
+                    - emphasis [ref=e1228]: "출원번호(일자) :"
+                    - paragraph [ref=e1230]: 1020240116644(2024-08-29)
+                  - listitem [ref=e1231]:
+                    - emphasis [ref=e1232]: "출원인 :"
+                    - button "주식회사 도구공간" [ref=e1234] [cursor=pointer]
+                  - listitem [ref=e1235]:
+                    - emphasis [ref=e1236]: "최종권리자 :"
+                    - button [ref=e1238] [cursor=pointer]
+                  - listitem [ref=e1239]:
+                    - emphasis [ref=e1240]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1244]: 본 발명은 서울특별시 서울경제진흥원 2023년 돌봄로봇 기술사업화 지원사업(RO230036) “얼굴 인식 인증 스마트 적재함 자율 주행 로봇 개발”을 통해 개발된 기술이다. 본 발명은 수행되는 가상 환경 시뮬레이션을 통한 서비스 시나리오 검증 방법에 대한 것으로, 서비스 시나리오가 실행될 실제 환경에 대응되는 가상 환경을 생성하는 단계, 생성된 가상 환경에서 서비스 시나리오를 기초로 로봇의 동작을 시뮬레이션하는 단계, 시뮬레이션의 결과 데이터를 이용하여 서비스 시나리오를 검증하는 단계를 포함할 수 있다.
+          - article [ref=e1245]:
+            - generic [ref=e1247]:
+              - checkbox "로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(SCENARIO GENERATION METHOD, COMPUTING DEVICE, AND COMPUTER PROGRAM FOR ROBOT CONTROL)" [ref=e1248]
+              - generic [ref=e1250] [cursor=pointer]: 로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(SCENARIO GENERATION METHOD, COMPUTING DEVICE, AND COMPUTER PROGRAM FOR ROBOT CONTROL)
+            - generic [ref=e1251]:
+              - generic [ref=e1252]:
+                - generic [ref=e1253]: 공개
+                - heading "[19] 로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(SCENARIO GENERATION METHOD, COMPUTING DEVICE, AND COMPUTER PROGRAM FOR ROBOT CONTROL)" [level=1] [ref=e1254]:
+                  - button "[19] 로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(SCENARIO GENERATION METHOD, COMPUTING DEVICE, AND COMPUTER PROGRAM FOR ROBOT CONTROL)" [ref=e1255] [cursor=pointer]
+              - generic [ref=e1256]:
+                - link "로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1258] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "로봇 제어를 위한 시나리오 생성 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1259]
+                - list [ref=e1261]:
+                  - listitem [ref=e1262]:
+                    - emphasis [ref=e1263]: "IPC :"
+                    - button "B25J9/16" [ref=e1265] [cursor=pointer]
+                  - listitem [ref=e1266]:
+                    - emphasis [ref=e1267]: "CPC :"
+                    - generic [ref=e1268]:
+                      - button "B25J9/1602" [ref=e1269] [cursor=pointer]
+                      - button "더보기" [ref=e1271] [cursor=pointer]:
+                        - generic [ref=e1272]: 더보기
+                  - listitem [ref=e1273]:
+                    - emphasis [ref=e1274]: "출원번호(일자) :"
+                    - paragraph [ref=e1276]: 1020240116569(2024-08-29)
+                  - listitem [ref=e1277]:
+                    - emphasis [ref=e1278]: "출원인 :"
+                    - button "주식회사 도구공간" [ref=e1280] [cursor=pointer]
+                  - listitem [ref=e1281]:
+                    - emphasis [ref=e1282]: "최종권리자 :"
+                    - button [ref=e1284] [cursor=pointer]
+                  - listitem [ref=e1285]:
+                    - emphasis [ref=e1286]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1290]: 본 발명은 서울특별시 서울경제진흥원 2023년 돌봄로봇 기술사업화 지원사업(RO230036) “얼굴 인식 인증 스마트 적재함 자율 주행 로봇 개발”을 통해 개발된 기술이다. 본 발명은 컴퓨팅 장치에서 수행되는 로봇 제어를 위한 시나리오 생성 방법으로 사용자로부터 로봇이 수행할 서비스에 대한 초안 시나리오를 입력받는 단계, 입력된 초안 시나리오로부터 로봇 제어와 관련된 키워드를 검출하는 단계, 검출된 키워드를 기초로 로봇의 메인 액션 및 서브 액션을 사용자에게 추천하는 단계, 추천에 대한 사용자 승인에 따라 서비스에 대한 시나리오를 생성하는 단계를 포함할 수 있다.
+          - article [ref=e1291]:
+            - generic [ref=e1293]:
+              - checkbox "MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법(METHODS FOR TREATING CONDITIONS ASSOCIATED WITH MASP-2 DEPENDENT COMPLEMENT ACTIVATION)" [ref=e1294]
+              - generic [ref=e1296] [cursor=pointer]: MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법(METHODS FOR TREATING CONDITIONS ASSOCIATED WITH MASP-2 DEPENDENT COMPLEMENT ACTIVATION)
+            - generic [ref=e1297]:
+              - generic [ref=e1298]:
+                - generic [ref=e1299]: 등록
+                - heading "[20] MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법(METHODS FOR TREATING CONDITIONS ASSOCIATED WITH MASP-2 DEPENDENT COMPLEMENT ACTIVATION)" [level=1] [ref=e1300]:
+                  - button "[20] MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법(METHODS FOR TREATING CONDITIONS ASSOCIATED WITH MASP-2 DEPENDENT COMPLEMENT ACTIVATION)" [ref=e1301] [cursor=pointer]
+              - generic [ref=e1302]:
+                - link "MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법 도면" [ref=e1304] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "MASP-2 의존적 보체 활성화와 관련된 질병을 치료하는 방법 도면" [ref=e1305]
+                - list [ref=e1307]:
+                  - listitem [ref=e1308]:
+                    - emphasis [ref=e1309]: "IPC :"
+                    - generic [ref=e1310]:
+                      - button "A61K39/395" [ref=e1311] [cursor=pointer]
+                      - button "더보기" [ref=e1313] [cursor=pointer]:
+                        - generic [ref=e1314]: 더보기
+                  - listitem [ref=e1315]:
+                    - emphasis [ref=e1316]: "CPC :"
+                    - generic [ref=e1317]:
+                      - button "A61K2039/505" [ref=e1318] [cursor=pointer]
+                      - button "더보기" [ref=e1320] [cursor=pointer]:
+                        - generic [ref=e1321]: 더보기
+                  - listitem [ref=e1322]:
+                    - emphasis [ref=e1323]: "출원번호(일자) :"
+                    - paragraph [ref=e1325]: 1020137029501(2012-04-06)
+                  - listitem [ref=e1326]:
+                    - emphasis [ref=e1327]: "출원인 :"
+                    - generic [ref=e1328]:
+                      - button "유니버시티 오브 레스터" [ref=e1329] [cursor=pointer]
+                      - button "더보기" [ref=e1331] [cursor=pointer]:
+                        - generic [ref=e1332]: 더보기
+                  - listitem [ref=e1333]:
+                    - emphasis [ref=e1334]: "최종권리자 :"
+                    - generic [ref=e1335]:
+                      - button "유니버시티 오브 레스터" [ref=e1336] [cursor=pointer]
+                      - button "더보기" [ref=e1338] [cursor=pointer]:
+                        - generic [ref=e1339]: 더보기
+                  - listitem [ref=e1340]:
+                    - emphasis [ref=e1341]: "피인용 횟수 :"
+                    - paragraph [ref=e1343]: "6"
+              - paragraph [ref=e1347]: 한 양태에서, 본 발명은 살아있는 대상체에서 MASP-2-의존적 보체 활성화의 효과를 억제하는 방법을 제공한다. 방법은 MASP-2-의존적 보체 활성화를 억제하는 MASP-2 억제제의 유효량을 이것이 필요한 대상체에 투여하는 단계를 포함한다. 일부 구체예에서, MASP-2 억제제는 MASP-2-매개된 대체 보체 경로 활성화와 관련된 세포적 손상을 억제하는 한편, 면역 시스템의 고전적 (C1q-의존적) 경로 성분을 온전하게 유지한다. 또 다른 양태에서, 본 발명은 렉틴-의존적 보체 활성화의 효과를 억제하는 조성물을 제공하며, MASP-2 억제제의 치료적 유효량 및 약학적으로 허용 가능한 담체를 포함한다.
+          - article [ref=e1348]:
+            - generic [ref=e1350]:
+              - checkbox "서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR ALLOCATING AND PLANNING TASKS OF ROBOTS TO OPTIMIZE SERVICE SCENARIOS, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1351]
+              - generic [ref=e1353] [cursor=pointer]: 서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR ALLOCATING AND PLANNING TASKS OF ROBOTS TO OPTIMIZE SERVICE SCENARIOS, COMPUTING DEVICE AND COMPUTER PROGRAM)
+            - generic [ref=e1354]:
+              - generic [ref=e1355]:
+                - generic [ref=e1356]: 공개
+                - heading "[21] 서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR ALLOCATING AND PLANNING TASKS OF ROBOTS TO OPTIMIZE SERVICE SCENARIOS, COMPUTING DEVICE AND COMPUTER PROGRAM)" [level=1] [ref=e1357]:
+                  - button "[21] 서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램(METHOD FOR ALLOCATING AND PLANNING TASKS OF ROBOTS TO OPTIMIZE SERVICE SCENARIOS, COMPUTING DEVICE AND COMPUTER PROGRAM)" [ref=e1358] [cursor=pointer]
+              - generic [ref=e1359]:
+                - link "서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1361] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "서비스 시나리오를 최적화하기 위한 로봇의 작업 할당 및 계획 방법, 컴퓨팅 장치 및 컴퓨터 프로그램 도면" [ref=e1362]
+                - list [ref=e1364]:
+                  - listitem [ref=e1365]:
+                    - emphasis [ref=e1366]: "IPC :"
+                    - button "B25J9/16" [ref=e1368] [cursor=pointer]
+                  - listitem [ref=e1369]:
+                    - emphasis [ref=e1370]: "CPC :"
+                    - generic [ref=e1371]:
+                      - button "B25J9/1602" [ref=e1372] [cursor=pointer]
+                      - button "더보기" [ref=e1374] [cursor=pointer]:
+                        - generic [ref=e1375]: 더보기
+                  - listitem [ref=e1376]:
+                    - emphasis [ref=e1377]: "출원번호(일자) :"
+                    - paragraph [ref=e1379]: 1020240116656(2024-08-29)
+                  - listitem [ref=e1380]:
+                    - emphasis [ref=e1381]: "출원인 :"
+                    - button "주식회사 도구공간" [ref=e1383] [cursor=pointer]
+                  - listitem [ref=e1384]:
+                    - emphasis [ref=e1385]: "최종권리자 :"
+                    - button [ref=e1387] [cursor=pointer]
+                  - listitem [ref=e1388]:
+                    - emphasis [ref=e1389]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1393]: 본 발명은 서울특별시 서울경제진흥원 2023년 돌봄로봇 기술사업화 지원사업(RO230036) "얼굴 인식 인증 스마트 적재함 자율 주행 로봇 개발"을 통해 개발된 기술이다. 본 발명은 컴퓨팅 장치에서 수행되는 로봇의 작업 할당 및 계획 방법은 사용자가 원하는 서비스에 대한 시나리오를 실행 가능한 로봇의 로봇 데이터와 서비스가 이루어질 장소의 환경 데이터를 획득하는 단계, 로봇 데이터 및 환경 데이터를 기초로 시나리오 내 작업을 수행할 수 있는 로봇의 작업 할당 및 계획하는 단계를 포함할 수 있다.
+          - article [ref=e1394]:
+            - generic [ref=e1396]:
+              - checkbox "미소 검출 기반 얼굴 분석 장치 및 방법(APPARATUS AND METHOD FOR ANALYZING FACE BASED ON SMILE DETECTION)" [ref=e1397]
+              - generic [ref=e1399] [cursor=pointer]: 미소 검출 기반 얼굴 분석 장치 및 방법(APPARATUS AND METHOD FOR ANALYZING FACE BASED ON SMILE DETECTION)
+            - generic [ref=e1400]:
+              - generic [ref=e1401]:
+                - generic [ref=e1402]: 등록
+                - heading "[22] 미소 검출 기반 얼굴 분석 장치 및 방법(APPARATUS AND METHOD FOR ANALYZING FACE BASED ON SMILE DETECTION)" [level=1] [ref=e1403]:
+                  - button "[22] 미소 검출 기반 얼굴 분석 장치 및 방법(APPARATUS AND METHOD FOR ANALYZING FACE BASED ON SMILE DETECTION)" [ref=e1404] [cursor=pointer]
+              - generic [ref=e1405]:
+                - link "미소 검출 기반 얼굴 분석 장치 및 방법 도면" [ref=e1407] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "미소 검출 기반 얼굴 분석 장치 및 방법 도면" [ref=e1408]
+                - list [ref=e1410]:
+                  - listitem [ref=e1411]:
+                    - emphasis [ref=e1412]: "IPC :"
+                    - generic [ref=e1413]:
+                      - button "G06V40/16" [ref=e1414] [cursor=pointer]
+                      - button "더보기" [ref=e1416] [cursor=pointer]:
+                        - generic [ref=e1417]: 더보기
+                  - listitem [ref=e1418]:
+                    - emphasis [ref=e1419]: "CPC :"
+                    - generic [ref=e1420]:
+                      - button "G06V10/7553" [ref=e1421] [cursor=pointer]
+                      - button "더보기" [ref=e1423] [cursor=pointer]:
+                        - generic [ref=e1424]: 더보기
+                  - listitem [ref=e1425]:
+                    - emphasis [ref=e1426]: "출원번호(일자) :"
+                    - paragraph [ref=e1428]: 1020160158468(2016-11-25)
+                  - listitem [ref=e1429]:
+                    - emphasis [ref=e1430]: "출원인 :"
+                    - button "가톨릭대학교 산학협력단" [ref=e1432] [cursor=pointer]
+                  - listitem [ref=e1433]:
+                    - emphasis [ref=e1434]: "최종권리자 :"
+                    - button "가톨릭대학교 산학협력단" [ref=e1436] [cursor=pointer]
+                  - listitem [ref=e1437]:
+                    - emphasis [ref=e1438]: "피인용 횟수 :"
+                    - paragraph [ref=e1440]: "1"
+              - paragraph [ref=e1444]: 미소 검출 기반 얼굴 분석 장치 및 방법이 개시된다. 본 발명의 일실시예에 따른 미소 검출 기반 얼굴 분석 장치는 사용자의 얼굴을 촬영하여 얼굴 영상 데이터를 생성하는 영상 촬영부; 상기 얼굴 영상 데이터를 능동 형태 모델(Active Appearance Model, AAM) 알고리즘에 기반하여 학습하는 학습부; 상기 얼굴 영상 데이터에서 상기 사용자의 입술 영역 및 치아 영역을 검출하는 특징 검출부 및 상기 입술 영역과 치아 영역을 분석하여 상기 사용자의 미소 정보를 생성하는 영상 분석부를 포함한다.
+          - article [ref=e1445]:
+            - generic [ref=e1447]:
+              - checkbox "대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템(METHOD OF AND SYSTEM FOR INFERRING USER INTENT IN SEARCH INPUT IN A CONVERSΑTIONAL INTERACTION SYSTEM)" [ref=e1448]
+              - generic [ref=e1450] [cursor=pointer]: 대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템(METHOD OF AND SYSTEM FOR INFERRING USER INTENT IN SEARCH INPUT IN A CONVERSΑTIONAL INTERACTION SYSTEM)
+            - generic [ref=e1451]:
+              - generic [ref=e1452]:
+                - generic [ref=e1453]: 등록
+                - heading "[23] 대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템(METHOD OF AND SYSTEM FOR INFERRING USER INTENT IN SEARCH INPUT IN A CONVERSΑTIONAL INTERACTION SYSTEM)" [level=1] [ref=e1454]:
+                  - button "[23] 대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템(METHOD OF AND SYSTEM FOR INFERRING USER INTENT IN SEARCH INPUT IN A CONVERSΑTIONAL INTERACTION SYSTEM)" [ref=e1455] [cursor=pointer]
+              - generic [ref=e1456]:
+                - link "대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템 도면" [ref=e1458] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "대화형 상호작용 시스템에서 서치 입력에서의 사용자 의도를 추론하는 방법 및 이를 위한 시스템 도면" [ref=e1459]
+                - list [ref=e1461]:
+                  - listitem [ref=e1462]:
+                    - emphasis [ref=e1463]: "IPC :"
+                    - generic [ref=e1464]:
+                      - button "G06F16/2457" [ref=e1465] [cursor=pointer]
+                      - button "더보기" [ref=e1467] [cursor=pointer]:
+                        - generic [ref=e1468]: 더보기
+                  - listitem [ref=e1469]:
+                    - emphasis [ref=e1470]: "CPC :"
+                    - generic [ref=e1471]:
+                      - button "G06F16/2457" [ref=e1472] [cursor=pointer]
+                      - button "더보기" [ref=e1474] [cursor=pointer]:
+                        - generic [ref=e1475]: 더보기
+                  - listitem [ref=e1476]:
+                    - emphasis [ref=e1477]: "출원번호(일자) :"
+                    - paragraph [ref=e1479]: 1020197028910(2013-07-19)
+                  - listitem [ref=e1480]:
+                    - emphasis [ref=e1481]: "출원인 :"
+                    - button "비비오, 인크." [ref=e1483] [cursor=pointer]
+                  - listitem [ref=e1484]:
+                    - emphasis [ref=e1485]: "최종권리자 :"
+                    - button "비비오, 인크." [ref=e1487] [cursor=pointer]
+                  - listitem [ref=e1488]:
+                    - emphasis [ref=e1489]: "피인용 횟수 :"
+                    - paragraph [ref=e1491]: "2"
+              - paragraph [ref=e1495]: 대화형 상호작용 시스템에서 서치 입력(search input)에서의 사용자 의도를 추론하는 방법이 개시되어 있다. 서치 입력에서의 사용자 의도를 추론하는 방법은, 사용자의 선호도들을 설명하는 사용자 선호도 시그니처를 제공하는 단계, 적어도 하나의 희망하는 항목을 식별하도록 사용자에 의해 의도된 사용자로부터의 서치 입력을 수신하는 단계, 및 서치 입력의 일부가 모호한 식별자를 포함하는 것으로 결정하는 단계를 포함한다. 모호한 식별자는 적어도 부분적으로, 희망하는 항목을 식별하도록 사용자에 의해 의도된다. 상기 방법은 사용자 선호도 시그니처에 의해 설명된 사용자의 선호도들에 대한 서치 입력의 일치하는 부분에 기초하여 모호한 식별자에 대한 의미를 추론하는 단계, 및 서치 입력 및 모호한 식별자의 추론된 의미를 컨텐츠 항목들과 연관된 메타데이터와 비교하는 것에 기초하여 컨텐츠 항목들의 세트로부터 항목들을 선택하는 단계를 더 포함한다.
+          - article [ref=e1496]:
+            - generic [ref=e1498]:
+              - checkbox "항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법(COMBINATION THERAPY COMPRISING AN ANTI-CD19 ANTIBODY DRUG CONJUGATE AND A PI3K INHIBITOR OR A SECONDARY AGENT)" [ref=e1499]
+              - generic [ref=e1501] [cursor=pointer]: 항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법(COMBINATION THERAPY COMPRISING AN ANTI-CD19 ANTIBODY DRUG CONJUGATE AND A PI3K INHIBITOR OR A SECONDARY AGENT)
+            - generic [ref=e1502]:
+              - generic [ref=e1503]:
+                - generic [ref=e1504]: 공개
+                - heading "[24] 항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법(COMBINATION THERAPY COMPRISING AN ANTI-CD19 ANTIBODY DRUG CONJUGATE AND A PI3K INHIBITOR OR A SECONDARY AGENT)" [level=1] [ref=e1505]:
+                  - button "[24] 항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법(COMBINATION THERAPY COMPRISING AN ANTI-CD19 ANTIBODY DRUG CONJUGATE AND A PI3K INHIBITOR OR A SECONDARY AGENT)" [ref=e1506] [cursor=pointer]
+              - generic [ref=e1507]:
+                - link "항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법 도면" [ref=e1509] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "항-CD19 항체 약물 접합체 및 PI3K 억제제 또는 2차 제제를 포함하는 조합 요법 도면" [ref=e1510]
+                - list [ref=e1512]:
+                  - listitem [ref=e1513]:
+                    - emphasis [ref=e1514]: "IPC :"
+                    - generic [ref=e1515]:
+                      - button "A61K47/68" [ref=e1516] [cursor=pointer]
+                      - button "더보기" [ref=e1518] [cursor=pointer]:
+                        - generic [ref=e1519]: 더보기
+                  - listitem [ref=e1520]:
+                    - emphasis [ref=e1521]: "CPC :"
+                    - generic [ref=e1522]:
+                      - button "A61K2300/00" [ref=e1523] [cursor=pointer]
+                      - button "더보기" [ref=e1525] [cursor=pointer]:
+                        - generic [ref=e1526]: 더보기
+                  - listitem [ref=e1527]:
+                    - emphasis [ref=e1528]: "출원번호(일자) :"
+                    - paragraph [ref=e1530]: 1020227000169(2020-06-08)
+                  - listitem [ref=e1531]:
+                    - emphasis [ref=e1532]: "출원인 :"
+                    - generic [ref=e1533]:
+                      - button "에이디씨 테라퓨틱스 에스에이" [ref=e1534] [cursor=pointer]
+                      - button "더보기" [ref=e1536] [cursor=pointer]:
+                        - generic [ref=e1537]: 더보기
+                  - listitem [ref=e1538]:
+                    - emphasis [ref=e1539]: "최종권리자 :"
+                    - button [ref=e1541] [cursor=pointer]
+                  - listitem [ref=e1542]:
+                    - emphasis [ref=e1543]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1547]: 본 개시내용은 암과 같은 병리학적 상태의 치료를 위한 조합 요법에 관한 것이다. 특히, 본 개시내용은 항-CD19 항체 약물 접합체(anti-CD19 Antibody Drug Conjugate:anti-CD19 ADC) 및 포스포이노시티드 3-키나제(Phosphoinositide 3-kinase:PI3K) 억제제 또는 2차 제제를 사용한 치료를 포함하는 조합 요법에 관한 것이다.
+          - article [ref=e1548]:
+            - generic [ref=e1550]:
+              - checkbox "운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩(OPERATION CONTROL METHOD AND DEVICE FOR OPERATING SYSTEM, EMBEDDED SYSTEM AND CHIP)" [ref=e1551]
+              - generic [ref=e1553] [cursor=pointer]: 운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩(OPERATION CONTROL METHOD AND DEVICE FOR OPERATING SYSTEM, EMBEDDED SYSTEM AND CHIP)
+            - generic [ref=e1554]:
+              - generic [ref=e1555]:
+                - generic [ref=e1556]: 공개
+                - heading "[25] 운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩(OPERATION CONTROL METHOD AND DEVICE FOR OPERATING SYSTEM, EMBEDDED SYSTEM AND CHIP)" [level=1] [ref=e1557]:
+                  - button "[25] 운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩(OPERATION CONTROL METHOD AND DEVICE FOR OPERATING SYSTEM, EMBEDDED SYSTEM AND CHIP)" [ref=e1558] [cursor=pointer]
+              - generic [ref=e1559]:
+                - link "운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩 도면" [ref=e1561] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩 도면" [ref=e1562]
+                - list [ref=e1564]:
+                  - listitem [ref=e1565]:
+                    - emphasis [ref=e1566]: "IPC :"
+                    - generic [ref=e1567]:
+                      - button "G06F9/4401" [ref=e1568] [cursor=pointer]
+                      - button "더보기" [ref=e1570] [cursor=pointer]:
+                        - generic [ref=e1571]: 더보기
+                  - listitem [ref=e1572]:
+                    - emphasis [ref=e1573]: "CPC :"
+                    - generic [ref=e1574]:
+                      - button "G06F13/40" [ref=e1575] [cursor=pointer]
+                      - button "더보기" [ref=e1577] [cursor=pointer]:
+                        - generic [ref=e1578]: 더보기
+                  - listitem [ref=e1579]:
+                    - emphasis [ref=e1580]: "출원번호(일자) :"
+                    - paragraph [ref=e1582]: 1020237045143(2023-04-28)
+                  - listitem [ref=e1583]:
+                    - emphasis [ref=e1584]: "출원인 :"
+                    - button "쑤저우 메타브레인 인텔리전트 테크놀로지 컴퍼니 리미티드" [ref=e1586] [cursor=pointer]
+                  - listitem [ref=e1587]:
+                    - emphasis [ref=e1588]: "최종권리자 :"
+                    - button [ref=e1590] [cursor=pointer]
+                  - listitem [ref=e1591]:
+                    - emphasis [ref=e1592]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1596]: 본 출원의 실시예는 운영체제 실행 제어 방법과 장치, 및 임베디드 시스템과 칩을 제공한다. 상기 임베디드 시스템은 칩 및 적어도 두 개의 운영체제를 포함하되, 칩은 프로세서, 하드웨어 컨트롤러, 제1 버스 및 제2 버스를 포함하고, 제1 버스의 대역폭은 제2 버스의 대역폭보다 높으며, 제1 버스는 다중 마스터 다중 슬레이브 모드로 구성되고, 제2 버스는 1-마스터 다중 슬레이브 모드로 구성되며; 적어도 두 개의 운영체제는 프로세서에 의해 실행되고; 적어도 두 개의 운영체제는 제1 버스를 통해 통신하며; 적어도 두 개의 운영체제는 제2 버스를 통해 하드웨어 컨트롤러에 대한 제어를 구현한다. 본 출원을 통해 운영체제의 실행 효율이 낮은 문제를 해결하여, 운영체제의 실행 효율을 향상시키는 효과를 달성한다.
+          - article [ref=e1597]:
+            - generic [ref=e1599]:
+              - checkbox "비디오 컨텐츠의 기계-기반 객체 인식(MACHINE-BASED OBJECT RECOGNITION OF VIDEO CONTENT)" [ref=e1600]
+              - generic [ref=e1602] [cursor=pointer]: 비디오 컨텐츠의 기계-기반 객체 인식(MACHINE-BASED OBJECT RECOGNITION OF VIDEO CONTENT)
+            - generic [ref=e1603]:
+              - generic [ref=e1604]:
+                - generic [ref=e1605]: 등록
+                - heading "[26] 비디오 컨텐츠의 기계-기반 객체 인식(MACHINE-BASED OBJECT RECOGNITION OF VIDEO CONTENT)" [level=1] [ref=e1606]:
+                  - button "[26] 비디오 컨텐츠의 기계-기반 객체 인식(MACHINE-BASED OBJECT RECOGNITION OF VIDEO CONTENT)" [ref=e1607] [cursor=pointer]
+              - generic [ref=e1608]:
+                - link "비디오 컨텐츠의 기계-기반 객체 인식 도면" [ref=e1610] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "비디오 컨텐츠의 기계-기반 객체 인식 도면" [ref=e1611]
+                - list [ref=e1613]:
+                  - listitem [ref=e1614]:
+                    - emphasis [ref=e1615]: "IPC :"
+                    - generic [ref=e1616]:
+                      - button "G06F16/78" [ref=e1617] [cursor=pointer]
+                      - button "더보기" [ref=e1619] [cursor=pointer]:
+                        - generic [ref=e1620]: 더보기
+                  - listitem [ref=e1621]:
+                    - emphasis [ref=e1622]: "CPC :"
+                    - generic [ref=e1623]:
+                      - button "G06F16/78" [ref=e1624] [cursor=pointer]
+                      - button "더보기" [ref=e1626] [cursor=pointer]:
+                        - generic [ref=e1627]: 더보기
+                  - listitem [ref=e1628]:
+                    - emphasis [ref=e1629]: "출원번호(일자) :"
+                    - paragraph [ref=e1631]: 1020197013525(2017-11-17)
+                  - listitem [ref=e1632]:
+                    - emphasis [ref=e1633]: "출원인 :"
+                    - button "페인티드 도그, 인크." [ref=e1635] [cursor=pointer]
+                  - listitem [ref=e1636]:
+                    - emphasis [ref=e1637]: "최종권리자 :"
+                    - button "페인티드 도그, 인크." [ref=e1639] [cursor=pointer]
+                  - listitem [ref=e1640]:
+                    - emphasis [ref=e1641]: "피인용 횟수 :"
+                    - paragraph [ref=e1643]: "5"
+              - paragraph [ref=e1647]: 비디오들에 나타나는 아이템들에 관한 정보를 디스플레이하기 위한 현재 인터페이스들은 눈에 거슬리고 비직관적이다. 이들은 또한 비디오의 프레임들에 손으로 부가되고, 비디오들의 아이템들에 관한 정보를 디스플레이하기 위한 능력을 제한하는 주석들, 또는 메타데이터 태그들에 의존한다. 대조하여, 본원에 개시된 시스템들의 예들은 직관적인 사용자 음성 질의들, 터치스크린 탭들 및/또는 커서 이동들에 응답하여 온- 및 오프-스크린 상에 나타나는 아이템들을 식별하기 위해 뉴럴 네트워크들을 사용한다. 이들 시스템들은 시청 경험을 방해하는 것을 회피시키기 위해 동적으로 그리고 보이지 않게 온- 및 오프-스크린 아이템들에 관한 정보를 디스플레이한다.
+          - article [ref=e1648]:
+            - generic [ref=e1650]:
+              - checkbox "트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법(TRANSTHYRETIN (TTR) iRNA COMPOSITIONS AND METHODS OF USE THEREOF FOR TREATING OR PREVENTING TTR-ASSOCIATED DISEASES)" [ref=e1651]
+              - generic [ref=e1653] [cursor=pointer]: 트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법(TRANSTHYRETIN (TTR) iRNA COMPOSITIONS AND METHODS OF USE THEREOF FOR TREATING OR PREVENTING TTR-ASSOCIATED DISEASES)
+            - generic [ref=e1654]:
+              - generic [ref=e1655]:
+                - generic [ref=e1656]: 공개
+                - heading "[27] 트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법(TRANSTHYRETIN (TTR) iRNA COMPOSITIONS AND METHODS OF USE THEREOF FOR TREATING OR PREVENTING TTR-ASSOCIATED DISEASES)" [level=1] [ref=e1657]:
+                  - button "[27] 트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법(TRANSTHYRETIN (TTR) iRNA COMPOSITIONS AND METHODS OF USE THEREOF FOR TREATING OR PREVENTING TTR-ASSOCIATED DISEASES)" [ref=e1658] [cursor=pointer]
+              - generic [ref=e1659]:
+                - link "트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법 도면" [ref=e1661] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "트랜스티레틴(TTR) iRNA 조성물 및 TTR-관련 질병을 치료하거나, 예방하기 위한 그의 사용 방법 도면" [ref=e1662]
+                - list [ref=e1664]:
+                  - listitem [ref=e1665]:
+                    - emphasis [ref=e1666]: "IPC :"
+                    - generic [ref=e1667]:
+                      - button "C12N15/113" [ref=e1668] [cursor=pointer]
+                      - button "더보기" [ref=e1670] [cursor=pointer]:
+                        - generic [ref=e1671]: 더보기
+                  - listitem [ref=e1672]:
+                    - emphasis [ref=e1673]: "CPC :"
+                    - generic [ref=e1674]:
+                      - button "A61K31/713" [ref=e1675] [cursor=pointer]
+                      - button "더보기" [ref=e1677] [cursor=pointer]:
+                        - generic [ref=e1678]: 더보기
+                  - listitem [ref=e1679]:
+                    - emphasis [ref=e1680]: "출원번호(일자) :"
+                    - paragraph [ref=e1682]: 1020247015927(2016-07-28)
+                  - listitem [ref=e1683]:
+                    - emphasis [ref=e1684]: "출원인 :"
+                    - button "알닐람 파마슈티칼스 인코포레이티드" [ref=e1686] [cursor=pointer]
+                  - listitem [ref=e1687]:
+                    - emphasis [ref=e1688]: "최종권리자 :"
+                    - button [ref=e1690] [cursor=pointer]
+                  - listitem [ref=e1691]:
+                    - emphasis [ref=e1692]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1696]: 본 발명은 트랜스티레틴(TTR) 유전자를 표적화하는 iRNA 작용제, 예를 들어, 이중 가닥 iRNA 작용제, 및 TTR-관련 질병을 치료하거나 예방하기 위해 이러한 iRNA 작용제를 사용하는 방법을 제공한다.
+          - article [ref=e1697]:
+            - generic [ref=e1699]:
+              - checkbox "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [ref=e1700]
+              - generic [ref=e1702] [cursor=pointer]: 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)
+            - generic [ref=e1703]:
+              - generic [ref=e1704]:
+                - generic [ref=e1705]: 공개
+                - heading "[28] 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [level=1] [ref=e1706]:
+                  - button "[28] 터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법(SYSTEMS AND METHODS FOR PROACTIVELY IDENTIFYING AND SURFACING RELEVANT CONTENT ON A TOUCH-SENSITIVE DEVICE)" [ref=e1707] [cursor=pointer]
+              - generic [ref=e1708]:
+                - link "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법 도면" [ref=e1710] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "터치 감응형 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템 및 방법 도면" [ref=e1711]
+                - list [ref=e1713]:
+                  - listitem [ref=e1714]:
+                    - emphasis [ref=e1715]: "IPC :"
+                    - generic [ref=e1716]:
+                      - button "G06F3/04883" [ref=e1717] [cursor=pointer]
+                      - button "더보기" [ref=e1719] [cursor=pointer]:
+                        - generic [ref=e1720]: 더보기
+                  - listitem [ref=e1721]:
+                    - emphasis [ref=e1722]: "CPC :"
+                    - generic [ref=e1723]:
+                      - button "G06F2203/04808" [ref=e1724] [cursor=pointer]
+                      - button "더보기" [ref=e1726] [cursor=pointer]:
+                        - generic [ref=e1727]: 더보기
+                  - listitem [ref=e1728]:
+                    - emphasis [ref=e1729]: "출원번호(일자) :"
+                    - paragraph [ref=e1731]: 1020257038693(2016-05-27)
+                  - listitem [ref=e1732]:
+                    - emphasis [ref=e1733]: "출원인 :"
+                    - button "애플 인크." [ref=e1735] [cursor=pointer]
+                  - listitem [ref=e1736]:
+                    - emphasis [ref=e1737]: "최종권리자 :"
+                    - button [ref=e1739] [cursor=pointer]
+                  - listitem [ref=e1740]:
+                    - emphasis [ref=e1741]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1745]: 터치 감응형 디스플레이를 갖는 전자 디바이스 상의 관련 콘텐츠를 사전행동적으로 식별 및 표면화하기 위한 시스템들 및 방법들이 본 명세서에 개시된다. 일 태양에서, 본 방법은, 전자 디바이스 상에서, 전자 디바이스의 사용자로부터의 지시에 응답하여 애플리케이션을 실행하는 단계를 포함한다. 애플리케이션을 실행하는 동안, 본 방법은 사용 데이터를 수집하는 단계를 추가로 포함한다. 사용 데이터는 적어도, 애플리케이션 내에서 사용자에 의해 수행된 하나 이상의 액션들을 포함한다. 본 방법은 또한, 자동으로, 인간의 개입 없이, 수집된 사용 데이터에 기초하여 적어도 하나의 트리거 조건을 획득하는 단계, 및 적어도 하나의 트리거 조건을, 애플리케이션 내에서 사용자에 의해 수행된 하나 이상의 액션들 중 특정 액션과 연관시키는 단계를 포함한다. 적어도 하나의 트리거 조건이 만족되었다고 결정할 시에, 본 방법은 사용자에게 트리거 조건과 연관된 특정 액션이 이용가능하다는 표시를 제공하는 단계를 포함한다.
+          - article [ref=e1746]:
+            - generic [ref=e1748]:
+              - checkbox "인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법(APPARATUS AND METHOD FOR FILTERING PROFANITY BASED ON ARTIFICIAL INTELLIGENCE ALGORITHM)" [ref=e1749]
+              - generic [ref=e1751] [cursor=pointer]: 인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법(APPARATUS AND METHOD FOR FILTERING PROFANITY BASED ON ARTIFICIAL INTELLIGENCE ALGORITHM)
+            - generic [ref=e1752]:
+              - generic [ref=e1753]:
+                - generic [ref=e1754]: 등록
+                - heading "[29] 인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법(APPARATUS AND METHOD FOR FILTERING PROFANITY BASED ON ARTIFICIAL INTELLIGENCE ALGORITHM)" [level=1] [ref=e1755]:
+                  - button "[29] 인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법(APPARATUS AND METHOD FOR FILTERING PROFANITY BASED ON ARTIFICIAL INTELLIGENCE ALGORITHM)" [ref=e1756] [cursor=pointer]
+              - generic [ref=e1757]:
+                - link "인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법 도면" [ref=e1759] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "인공지능 알고리즘 기반의 비속어 필터링 장치 및 방법 도면" [ref=e1760]
+                - list [ref=e1762]:
+                  - listitem [ref=e1763]:
+                    - emphasis [ref=e1764]: "IPC :"
+                    - generic [ref=e1765]:
+                      - button "G06F40/295" [ref=e1766] [cursor=pointer]
+                      - button "더보기" [ref=e1768] [cursor=pointer]:
+                        - generic [ref=e1769]: 더보기
+                  - listitem [ref=e1770]:
+                    - emphasis [ref=e1771]: "CPC :"
+                    - generic [ref=e1772]:
+                      - button "G06F18/2325" [ref=e1773] [cursor=pointer]
+                      - button "더보기" [ref=e1775] [cursor=pointer]:
+                        - generic [ref=e1776]: 더보기
+                  - listitem [ref=e1777]:
+                    - emphasis [ref=e1778]: "출원번호(일자) :"
+                    - paragraph [ref=e1780]: 1020230036533(2023-03-21)
+                  - listitem [ref=e1781]:
+                    - emphasis [ref=e1782]: "출원인 :"
+                    - button "㈜노웨어소프트" [ref=e1784] [cursor=pointer]
+                  - listitem [ref=e1785]:
+                    - emphasis [ref=e1786]: "최종권리자 :"
+                    - button "㈜노웨어소프트" [ref=e1788] [cursor=pointer]
+                  - listitem [ref=e1789]:
+                    - emphasis [ref=e1790]: "피인용 횟수 :"
+                    - paragraph [ref=e1792]: "1"
+              - paragraph [ref=e1796]: AI 알고리즘 기반의 비속어 필터링 방법 및 장치가 개시된다. 본 개시의 일 실시예에 따른, 장치에 의해 수행되는, AI 알고리즘 기반의 비속어 필터링 방법은, 코퍼스(corpus) 데이터에 대해 노이즈(noise)를 제거하는 단계; 상기 노이즈가 제거된 코퍼스 데이터에 대해 토큰화(tokenization)를 수행하여 복수의 토큰(token)을 획득하는 단계; 상기 복수의 토큰에 대해 임베딩(embedding)을 수행하여 상기 복수의 토큰 각각에 대응되는 복수의 벡터를 획득하는 단계; 상기 복수의 벡터 중 미리 등록된 특정 비속어에 대응되는 벡터와의 유사도가 제1 임계값을 초과하는 적어도 하나의 벡터를 식별하고, 상기 식별된 적어도 하나의 벡터를 특정 비속어 그룹으로 군집화(clustering)하는 단계; 및 사용자로부터 입력된 제1 음성 데이터 또는 텍스트 데이터에 상기 식별된 적어도 하나의 벡터와의 유사도가 제2 임계값을 초과하는 벡터에 대응되는 단어가 존재하는지 여부를 식별하도록 AI 모델을 학습시키는 단계를 포함할 수 있다.
+          - article [ref=e1797]:
+            - generic [ref=e1799]:
+              - checkbox "리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달(TEMPORALLY AND SPATIALLY TARGETED DYNAMIC NITROGEN DELIVERY BY REMODELED MICROBES)" [ref=e1800]
+              - generic [ref=e1802] [cursor=pointer]: 리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달(TEMPORALLY AND SPATIALLY TARGETED DYNAMIC NITROGEN DELIVERY BY REMODELED MICROBES)
+            - generic [ref=e1803]:
+              - generic [ref=e1804]:
+                - generic [ref=e1805]: 공개
+                - heading "[30] 리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달(TEMPORALLY AND SPATIALLY TARGETED DYNAMIC NITROGEN DELIVERY BY REMODELED MICROBES)" [level=1] [ref=e1806]:
+                  - button "[30] 리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달(TEMPORALLY AND SPATIALLY TARGETED DYNAMIC NITROGEN DELIVERY BY REMODELED MICROBES)" [ref=e1807] [cursor=pointer]
+              - generic [ref=e1808]:
+                - link "리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달 도면" [ref=e1810] [cursor=pointer]:
+                  - /url: javascript:void(0)
+                  - img "리모델링된 미생물에 의한 시간적 및 공간적 표적화 동적 질소 전달 도면" [ref=e1811]
+                - list [ref=e1813]:
+                  - listitem [ref=e1814]:
+                    - emphasis [ref=e1815]: "IPC :"
+                    - generic [ref=e1816]:
+                      - button "A01H1/00" [ref=e1817] [cursor=pointer]
+                      - button "더보기" [ref=e1819] [cursor=pointer]:
+                        - generic [ref=e1820]: 더보기
+                  - listitem [ref=e1821]:
+                    - emphasis [ref=e1822]: "CPC :"
+                    - generic [ref=e1823]:
+                      - button "A01H1/12" [ref=e1824] [cursor=pointer]
+                      - button "더보기" [ref=e1826] [cursor=pointer]:
+                        - generic [ref=e1827]: 더보기
+                  - listitem [ref=e1828]:
+                    - emphasis [ref=e1829]: "출원번호(일자) :"
+                    - paragraph [ref=e1831]: 1020217003763(2019-07-11)
+                  - listitem [ref=e1832]:
+                    - emphasis [ref=e1833]: "출원인 :"
+                    - button "피벗 바이오, 인크." [ref=e1835] [cursor=pointer]
+                  - listitem [ref=e1836]:
+                    - emphasis [ref=e1837]: "최종권리자 :"
+                    - button [ref=e1839] [cursor=pointer]
+                  - listitem [ref=e1840]:
+                    - emphasis [ref=e1841]: "피인용 횟수 :"
+                    - generic:
+                      - paragraph
+              - paragraph [ref=e1845]: 본 발명은 대기 질소를 고정하고 이를 표적화되고 효율적이며 환경적으로 지속 가능한 방식으로 식물에 전달할 수 있는 비-속간 리모델링된 미생물을 제공한다. 교시된 미생물 제품의 활용을 통해 농부들은 외인성 질소 함유 비료의 필요성을 줄이거나 제거함으로써 기존의 합성 질소 비료와 관련된 영양 분해, 침출 또는 독성 유출 없이 더 생산적이고 예측 가능한 작물 수확량을 실현할 수 있다. 리모델링된 미생물은 고유 한 군집화 및 질소 고정 능력을 가지고 있어 미생물이 공간적(예를 들어, 근권) 및 시간적으로 목표로 한(예를 들어, 식물의 생명 주기의 유리한 단계 동안) 방식으로 곡물 식물에 질소를 전달할 수 있다. 미생물은 시비의 표준 농업 관행을 대체할 수 있으며 보다 환경적으로 지속 가능한 형태의 농업을 가능하게 한다. 본 발명은 또한, 예를 들어, 외인성 질소 함유 비료에 대한 필요성을 감소 또는 제거함으로써 대기 질소를 고정하고, 수확량을 증가시키고, 수확량의 현장 변동성을 감소시키기 위해 비-속간 리모델링된 미생물을 사용하는 방법을 제공한다.
+        - generic [ref=e178]:
+          - generic [ref=e1846]:
+            - generic [ref=e1847]:
+              - link "이전" [ref=e1848] [cursor=pointer]:
+                - /url: javascript:return false;
+              - generic [ref=e1849]:
+                - link "1" [ref=e1850] [cursor=pointer]:
+                  - /url: javascript:return false;
+                - link "2" [ref=e1851] [cursor=pointer]:
+                  - /url: javascript:goPage(2, 'searchResult');
+                - link "3" [ref=e1852] [cursor=pointer]:
+                  - /url: javascript:goPage(3, 'searchResult');
+                - link "4" [ref=e1853] [cursor=pointer]:
+                  - /url: javascript:goPage(4, 'searchResult');
+                - link "5" [ref=e1854] [cursor=pointer]:
+                  - /url: javascript:goPage(5, 'searchResult');
+                - link "6" [ref=e1855] [cursor=pointer]:
+                  - /url: javascript:goPage(6, 'searchResult');
+                - link "7" [ref=e1856] [cursor=pointer]:
+                  - /url: javascript:goPage(7, 'searchResult');
+              - link "다음" [ref=e1857] [cursor=pointer]:
+                - /url: javascript:goPage(2, 'searchResult');
+            - generic [ref=e1859]:
+              - generic [ref=e1860]:
+                - textbox "이동할 페이지 번호" [ref=e1861]: "1"
+                - generic [ref=e1862]: 이동할 페이지 번호
+                - generic [ref=e1863]: /
+                - generic [ref=e1864]:
+                  - generic [ref=e1865]: 마지막 페이지 번호
+                  - text: "7"
+              - button "이동" [ref=e1866] [cursor=pointer]
+          - generic "페이지 만족도 조사" [ref=e179]:
+            - generic [ref=e180]:
+              - heading "현재 페이지의 구성과 내용에 만족하시나요?" [level=4] [ref=e182]
+              - group "만족도 점수 선택(5점 만점)" [ref=e183]:
+                - generic [ref=e184]: 만족도 점수 선택(5점 만점)
+                - generic [ref=e185] [cursor=pointer]:
+                  - radio "매우 만족" [ref=e186]
+                  - generic [ref=e187]: 😊
+                  - generic [ref=e188]: 매우 만족
+                - generic [ref=e189] [cursor=pointer]:
+                  - radio "만족" [ref=e190]
+                  - generic [ref=e191]: 🙂
+                  - generic [ref=e192]: 만족
+                - generic [ref=e193] [cursor=pointer]:
+                  - radio "보통" [ref=e194]
+                  - generic [ref=e195]: 😐
+                  - generic [ref=e196]: 보통
+                - generic [ref=e197] [cursor=pointer]:
+                  - radio "불만족" [ref=e198]
+                  - generic [ref=e199]: 🙁
+                  - generic [ref=e200]: 불만족
+                - generic [ref=e201] [cursor=pointer]:
+                  - radio "매우 불만족" [ref=e202]
+                  - generic [ref=e203]: 😫
+                  - generic [ref=e204]: 매우 불만족
+              - generic [ref=e205]: 추가 의견 입력
+              - textbox [ref=e206]:
+                - /placeholder: 추가적인 의견이 있으시면 남겨주세요 (선택사항)
+              - generic [ref=e207]: 0 / 300
+              - button [ref=e208] [cursor=pointer]: 의견 보내기
+  - contentinfo [ref=e212]:
+    - list [ref=e216]:
+      - listitem [ref=e217]:
+        - button "이용문의" [ref=e218] [cursor=pointer]:
+          - generic [ref=e219]: 이용문의
+    - generic [ref=e220]:
+      - list [ref=e221]:
+        - listitem [ref=e222]:
+          - button "국내 지식재산정보 검색사이트" [ref=e224] [cursor=pointer]:
+            - generic [ref=e225]: 국내 지식재산정보 검색사이트
+        - listitem [ref=e226]:
+          - button "해외 지식재산정보 검색사이트" [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 해외 지식재산정보 검색사이트
+        - listitem [ref=e230]:
+          - button "각국 특허청 사이트" [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]: 각국 특허청 사이트
+        - listitem [ref=e234]:
+          - button "유관기관 사이트" [ref=e236] [cursor=pointer]:
+            - generic [ref=e237]: 유관기관 사이트
+      - button "맨 위로" [ref=e238] [cursor=pointer]:
+        - generic [ref=e239]: 맨 위로
+    - generic [ref=e240]:
+      - list [ref=e241]:
+        - listitem [ref=e242]:
+          - link "개인정보 처리방침" [ref=e243] [cursor=pointer]:
+            - /url: https://www.kipo.go.kr/kipo/kipoContentView.do?menuCd=SCD0201371
+            - emphasis [ref=e244]: 개인정보 처리방침
+        - listitem [ref=e245]:
+          - link "이용약관" [ref=e246] [cursor=pointer]:
+            - /url: /khome/member/rules/terms.do
+            - generic [ref=e247]: 이용약관
+        - listitem [ref=e248]:
+          - link "저작권정책" [ref=e249] [cursor=pointer]:
+            - /url: /khome/member/rules/copyright.do
+            - generic [ref=e250]: 저작권정책
+        - listitem [ref=e251]:
+          - link "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e252] [cursor=pointer]:
+            - /url: https://www.wa.or.kr/board/list.asp?BoardID=0006
+            - img "(사)한국장애인단체총연합회 한국웹접근성인증평가원 웹 접근성 우수사이트 인증마크(WA인증마크)" [ref=e253]
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - list [ref=e256]:
+            - listitem [ref=e257]:
+              - paragraph [ref=e258]:
+                - emphasis [ref=e259]: 산업재산권 제도·출원 심사 등록 수수료 등
+                - text: "특허고객상담센터 : 1544-8080(유료)"
+            - listitem [ref=e260]:
+              - paragraph [ref=e261]:
+                - emphasis [ref=e262]: 검색시스템
+                - text: "헬프데스크 : 042-483-4710(유료)"
+          - paragraph [ref=e263]: (우)35208 대전광역시 서구 청사로 189
+          - paragraph [ref=e264]: © KIPI. All rights reserved.
+        - generic:
+          - list [ref=e265]:
+            - listitem [ref=e266]:
+              - link "챗봇상담" [ref=e267] [cursor=pointer]:
+                - /url: https://chatbot.ips.go.kr/chatbotPop.ndo?bnrId=cuO6jXZLsIFMFrO
+                - generic [ref=e268]: 챗봇상담
+            - listitem [ref=e269]:
+              - link "채팅상담" [ref=e270] [cursor=pointer]:
+                - /url: https://chat.patent.go.kr:10443/#/ttalk_main/KIPO_160635643985448436
+                - generic [ref=e271]: 채팅상담
+          - list [ref=e272]:
+            - listitem [ref=e273]:
+              - link "지식재산처" [ref=e274] [cursor=pointer]:
+                - /url: https://www.moip.go.kr
+                - img "지식재산처" [ref=e275]
+            - listitem [ref=e276]:
+              - link "한국특허정보원" [ref=e277] [cursor=pointer]:
+                - /url: https://www.kipi.or.kr
+                - img "한국특허정보원" [ref=e278]
