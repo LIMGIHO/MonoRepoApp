@@ -68,6 +68,9 @@ importers:
       react-native:
         specifier: 0.79.6
         version: 0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0)
+      react-native-google-mobile-ads:
+        specifier: 15.7.0
+        version: 15.7.0(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react@19.0.0)
       react-native-keyevent:
         specifier: ^0.3.2
         version: 0.3.2(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))
