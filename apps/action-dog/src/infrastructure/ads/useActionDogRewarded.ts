@@ -55,23 +55,17 @@ export function useActionDogRewarded() {
     rewarded.load();
   }, [rewarded]);
 
-  const ensureLoaded = useCallback(
-    async (timeoutMs = 7000) => {
-      await (initPromiseRef.current ?? Promise.resolve());
-      if (isLoadedRef.current) {
-        return true;
-      }
+  const ensureInitialized = useCallback(async () => {
+    await (initPromiseRef.current ?? Promise.resolve());
+  }, []);
 
-      rewarded.load();
-      const start = Date.now();
-      while (!isLoadedRef.current && Date.now() - start < timeoutMs) {
-        await sleep(150);
-      }
-
-      return isLoadedRef.current;
-    },
-    [rewarded],
-  );
+  const preload = useCallback(async () => {
+    await ensureInitialized();
+    if (!rewarded.isSupported || isLoadedRef.current || showingRef.current) {
+      return;
+    }
+    rewarded.load();
+  }, [ensureInitialized, rewarded]);
 
   const showIfEligible = useCallback(async (): Promise<ShowResult> => {
     if (!rewarded.isSupported) {
@@ -83,8 +77,9 @@ export function useActionDogRewarded() {
 
     showingRef.current = true;
     try {
-      const loaded = await ensureLoaded();
-      if (!loaded) {
+      await ensureInitialized();
+      if (!isLoadedRef.current) {
+        rewarded.load();
         return { shown: false, earned: false, reason: 'not_loaded' };
       }
 
@@ -103,10 +98,11 @@ export function useActionDogRewarded() {
     } finally {
       showingRef.current = false;
     }
-  }, [ensureLoaded, rewarded]);
+  }, [ensureInitialized, rewarded]);
 
   return {
     showIfEligible,
+    preload,
     isAdSupported: rewarded.isSupported,
     isAdLoaded: rewarded.isLoaded,
   };

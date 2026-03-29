@@ -22,7 +22,7 @@ const ITEM_DANGER_BONUS_CHANCE = 0.04;
 const ITEM_DANGER_SPECIAL_BONUS_CHANCE = 0.05;
 const ITEM_COOLDOWN_MS = 10_000;
 const ITEM_PITY_ROWS = 12;
-const TIME_STOP_MS = 3_500;
+const TIME_STOP_MS = 5_000;
 const ITEM_TYPES: ItemBlockType[] = ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop'];
 
 const getItemScoreBonusChance = (score: number): number => {

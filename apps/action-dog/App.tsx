@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
+import * as Application from 'expo-application';
+import Constants from 'expo-constants';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { update } from '@packages/lib';
 
 import { ActionDogGameScreen } from './src/presentation/screens/ActionDogGameScreen';
 import { ActionDogStartScreen } from './src/presentation/screens/ActionDogStartScreen';
@@ -12,10 +16,17 @@ import { ACTION_DOG_GAMES_UNTIL_REWARDED_KEY } from './src/application/storageKe
 
 void actionDogAudioManager.prime().catch(() => undefined);
 
-const DEFAULT_GAMES_UNTIL_REWARDED = 2;
+const DEFAULT_GAMES_UNTIL_REWARDED = 3;
+
+const VersionBadge: React.FC<{ currentVersion: string }> = ({ currentVersion }) => (
+  <View pointerEvents="none" style={styles.versionBadge}>
+    <Text style={styles.versionText}>v{currentVersion}</Text>
+  </View>
+);
 
 export default function App() {
   const [started, setStarted] = React.useState(false);
+  const [gameSessionKey, setGameSessionKey] = React.useState(0);
   const [starting, setStarting] = React.useState(false);
   const [audioReady, setAudioReady] = React.useState(false);
   const [rewardedCounterReady, setRewardedCounterReady] = React.useState(false);
@@ -23,6 +34,29 @@ export default function App() {
   const audioWarmupRef = React.useRef<Promise<void> | null>(null);
   const rewardedAd = useActionDogRewarded();
   const gamesUntilRewardedRef = React.useRef(DEFAULT_GAMES_UNTIL_REWARDED);
+  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
+  const defaultUpdatePolicyUrl = 'https://limgiho.github.io/privacy-pages/action-dog/version.json';
+  const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
+  const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
+  const currentVersion =
+    Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? Constants.manifest2?.extra?.expoClient?.version ?? '0.0.0';
+
+  update.useUpdatePrompt({
+    currentVersion,
+    policyUrl,
+    fallbackPolicy: {
+      storeUrl: 'https://play.google.com/store/apps/details?id=com.giholim.actiondog',
+      title: '업데이트 안내',
+      optionalMessage: '새 버전이 있습니다. 업데이트 후 더 안정적으로 사용할 수 있어요.',
+      forceMessage: '계속 사용하려면 최신 버전으로 업데이트해 주세요.',
+    },
+    requiredOpenStrategy: 'immediate',
+    onError: (error) => {
+      if (__DEV__) {
+        console.warn('[ActionDog][UpdatePrompt] check failed', error);
+      }
+    },
+  });
 
   React.useEffect(() => {
     actionDogAudioManager.prime().catch(() => undefined);
@@ -52,6 +86,9 @@ export default function App() {
         const parsed = Number(stored ?? String(DEFAULT_GAMES_UNTIL_REWARDED));
         gamesUntilRewardedRef.current =
           Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_GAMES_UNTIL_REWARDED;
+        if (gamesUntilRewardedRef.current <= 1) {
+          void rewardedAd.preload();
+        }
         setRewardedCounterReady(true);
       })
       .catch((error) => {
@@ -68,7 +105,7 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [rewardedAd]);
 
   const handleSubmitScore = React.useCallback(
     async (score: number) => {
@@ -84,6 +121,9 @@ export default function App() {
   const handleGameCompleted = React.useCallback(async () => {
     const nextValue = Math.max(0, gamesUntilRewardedRef.current - 1);
     gamesUntilRewardedRef.current = nextValue;
+    if (nextValue <= 1) {
+      void rewardedAd.preload();
+    }
     try {
       await AsyncStorage.setItem(ACTION_DOG_GAMES_UNTIL_REWARDED_KEY, String(nextValue));
     } catch (error) {
@@ -91,9 +131,9 @@ export default function App() {
         console.warn('[App] rewarded counter save failed', error);
       }
     }
-  }, []);
+  }, [rewardedAd]);
 
-  const handleStart = React.useCallback(async () => {
+  const startRun = React.useCallback(async () => {
     setStarting(true);
     try {
       if (!rewardedCounterReady) {
@@ -115,7 +155,12 @@ export default function App() {
         }
       }
 
+      if (gamesUntilRewardedRef.current <= 1) {
+        void rewardedAd.preload();
+      }
+
       setStarted(true);
+      setGameSessionKey((prev) => prev + 1);
     } catch (error) {
       if (__DEV__) {
         console.warn('[App] start blocked until audio ready', error);
@@ -125,11 +170,22 @@ export default function App() {
     }
   }, [rewardedAd, rewardedCounterReady]);
 
+  const handleStart = React.useCallback(async () => {
+    await startRun();
+  }, [startRun]);
+
+  const handleRestartRun = React.useCallback(async () => {
+    await startRun();
+  }, [startRun]);
+
   return (
     <SafeAreaProvider>
       {started ? (
         <ActionDogGameScreen
+          key={gameSessionKey}
           onGoHome={() => setStarted(false)}
+          onRestartRun={handleRestartRun}
+          restartLoading={starting}
           onSubmitScore={handleSubmitScore}
           onGameCompleted={handleGameCompleted}
         />
@@ -144,6 +200,24 @@ export default function App() {
           onLogout={logout}
         />
       )}
+      <VersionBadge currentVersion={currentVersion} />
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  versionBadge: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(8, 12, 22, 0.66)',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  versionText: {
+    color: '#dfe8ff',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+});

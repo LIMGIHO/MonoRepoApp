@@ -33,6 +33,8 @@ const resolveLaneFromTouch = (touchX: number, width: number): number => {
 
 interface ActionDogGameScreenProps {
   onGoHome: () => void;
+  onRestartRun?: () => Promise<void> | void;
+  restartLoading?: boolean;
   onSubmitScore?: (score: number) => Promise<void> | void;
   onGameCompleted?: () => Promise<void> | void;
 }
@@ -54,7 +56,13 @@ type CelebrationPopup = {
   translateY: Animated.Value;
 };
 
-export function ActionDogGameScreen({ onGoHome, onSubmitScore, onGameCompleted }: ActionDogGameScreenProps) {
+export function ActionDogGameScreen({
+  onGoHome,
+  onRestartRun,
+  restartLoading = false,
+  onSubmitScore,
+  onGameCompleted,
+}: ActionDogGameScreenProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const {
@@ -649,6 +657,14 @@ export function ActionDogGameScreen({ onGoHome, onSubmitScore, onGameCompleted }
               <View style={styles.pausedBoardBadge}>
                 <Text style={styles.pausedBoardBadgeTitle}>PAUSED</Text>
                 <Text style={styles.pausedBoardBadgeSub}>보드 확인 방지 중</Text>
+                <View style={styles.pausedBoardButtonRow}>
+                  <Pressable style={[styles.pausedBoardButton, styles.pausedBoardHomeButton]} onPress={onGoHome}>
+                    <Text style={styles.pausedBoardHomeButtonText}>메인화면</Text>
+                  </Pressable>
+                  <Pressable style={[styles.pausedBoardButton, styles.pausedBoardResumeButton]} onPress={togglePause}>
+                    <Text style={styles.pausedBoardResumeButtonText}>재개</Text>
+                  </Pressable>
+                </View>
               </View>
             </View>
           ) : null}
@@ -705,8 +721,16 @@ export function ActionDogGameScreen({ onGoHome, onSubmitScore, onGameCompleted }
                 <Pressable style={[styles.gameOverActionButton, styles.gameOverSecondaryButton]} onPress={onGoHome}>
                   <Text style={styles.secondaryButtonText}>메인화면</Text>
                 </Pressable>
-                <Pressable style={[styles.gameOverActionButton, styles.gameOverRestartButton]} onPress={restart}>
-                  <Text style={styles.primaryButtonText}>다시 시작</Text>
+                <Pressable
+                  style={[
+                    styles.gameOverActionButton,
+                    styles.gameOverRestartButton,
+                    restartLoading ? styles.disabledActionButton : null,
+                  ]}
+                  disabled={restartLoading}
+                  onPress={onRestartRun ?? restart}
+                >
+                  <Text style={styles.primaryButtonText}>{restartLoading ? '준비 중...' : '다시 시작'}</Text>
                 </Pressable>
               </View>
             </View>
@@ -867,6 +891,37 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  pausedBoardButtonRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  pausedBoardButton: {
+    minWidth: 92,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  pausedBoardHomeButton: {
+    backgroundColor: '#202946',
+    borderColor: '#5c6b9c',
+  },
+  pausedBoardResumeButton: {
+    backgroundColor: '#4d72f8',
+    borderColor: '#92abff',
+  },
+  pausedBoardHomeButtonText: {
+    color: '#dbe5ff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  pausedBoardResumeButtonText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '900',
+  },
   specialItemEffectOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 20,
@@ -928,6 +983,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
+  },
+  disabledActionButton: {
+    opacity: 0.58,
   },
   gameOverRestartButton: {
     backgroundColor: '#4d72f8',

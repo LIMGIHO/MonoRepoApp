@@ -1,6 +1,14 @@
 {
   "updatedAt": "2026-02-28",
   "apps": {
+    "action-dog": {
+      "android": {
+        "minimumVersion": "0.1.0",
+        "latestVersion": "0.1.0",
+        "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.giholim.actiondog",
+        "storeUrl": "https://play.google.com/store/apps/details?id=com.giholim.actiondog"
+      }
+    },
     "health-dog": {
       "android": {
         "minimumVersion": "1.0.0",
