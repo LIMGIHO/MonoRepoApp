@@ -64,6 +64,7 @@ const SPECIAL_BLOCK_IMAGES = {
   item_bomb: require('../../../assets/blocks/bomb.png'),
   item_time_stop: require('../../../assets/blocks/time_stop_block_439x200.png'),
   item_color_clear: require('../../../assets/blocks/random_block_color_delete_439x200.png'),
+  item_board_clear: require('../../../assets/effects/item_board_clear.png'),
 } as const;
 
 const getBottomRows = (board: BoardCell[][]): number[] => {
@@ -83,12 +84,13 @@ const getBottomRows = (board: BoardCell[][]): number[] => {
 
 const isItemBlock = (
   color: BlockColor,
-): color is 'item_bomb' | 'item_col_clear' | 'item_row_clear' | 'item_color_clear' | 'item_time_stop' =>
+): color is 'item_bomb' | 'item_col_clear' | 'item_row_clear' | 'item_color_clear' | 'item_time_stop' | 'item_board_clear' =>
   color === 'item_bomb' ||
   color === 'item_col_clear' ||
   color === 'item_row_clear' ||
   color === 'item_color_clear' ||
-  color === 'item_time_stop';
+  color === 'item_time_stop' ||
+  color === 'item_board_clear';
 
 const getMatchInfo = (board: BoardCell[][], bottomRows: number[]): MatchInfo => {
   const cells = new Set<string>();
@@ -148,7 +150,7 @@ const NormalDogSprite = ({ color }: { color: NormalBlockColor }) => {
 const SpecialBlockSprite = ({
   color,
 }: {
-  color: 'item_bomb' | 'item_time_stop' | 'item_color_clear';
+  color: 'item_bomb' | 'item_time_stop' | 'item_color_clear' | 'item_board_clear';
 }) => {
   return (
     <View pointerEvents="none" style={styles.spriteClip}>
@@ -161,7 +163,9 @@ const SpecialBlockSprite = ({
             ? styles.specialBombBlockImage
             : color === 'item_time_stop'
               ? styles.specialTimeStopBlockImage
-              : styles.specialColorClearBlockImage,
+              : color === 'item_color_clear'
+                ? styles.specialColorClearBlockImage
+                : styles.specialBoardClearBlockImage,
         ]}
       />
     </View>
@@ -169,7 +173,7 @@ const SpecialBlockSprite = ({
 };
 
 const renderItemGlyph = (color: BlockColor) => {
-  if (color === 'item_bomb' || color === 'item_time_stop' || color === 'item_color_clear') {
+  if (color === 'item_bomb' || color === 'item_time_stop' || color === 'item_color_clear' || color === 'item_board_clear') {
     return null;
   }
 
@@ -253,7 +257,8 @@ const BrickCell = ({
             ) : null}
           </>
         ) : null}
-        {isItem && (color === 'item_bomb' || color === 'item_time_stop' || color === 'item_color_clear') ? (
+        {isItem &&
+        (color === 'item_bomb' || color === 'item_time_stop' || color === 'item_color_clear' || color === 'item_board_clear') ? (
           <SpecialBlockSprite color={color} />
         ) : null}
 
@@ -396,7 +401,8 @@ export function GameBoard({
                       itemPreviewColor={color === 'item_color_clear' ? colorClearPreviewColor : undefined}
                     />
                   ) : null}
-                  {onActivateItem && (color === 'item_bomb' || color === 'item_color_clear' || color === 'item_time_stop') ? (
+                  {onActivateItem &&
+                  (color === 'item_bomb' || color === 'item_color_clear' || color === 'item_time_stop' || color === 'item_board_clear') ? (
                     <Pressable
                       style={[
                         styles.activeItemTapOverlay,
@@ -408,6 +414,7 @@ export function GameBoard({
                           transform: [{ scale: colorClearPulse > 1 ? 1.03 : 1 }],
                         },
                         color === 'item_time_stop' && styles.activeTimeStopOverlay,
+                        color === 'item_board_clear' && styles.activeBoardClearOverlay,
                       ]}
                       onPress={() => onActivateItem(rowIndex, lane)}
                     />
@@ -721,6 +728,9 @@ const styles = StyleSheet.create({
   },
   specialColorClearBlockImage: {
     transform: [{ scaleX: 1.24 }, { scaleY: 1.08 }, { translateX: 4 }],
+  },
+  specialBoardClearBlockImage: {
+    transform: [{ scaleX: 1.18 }, { scaleY: 1.06 }, { translateX: 1 }],
   },
   brickTop: {
     position: 'absolute',
@@ -1391,6 +1401,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   activeBombOverlay: {
+    backgroundColor: 'transparent',
+  },
+  activeBoardClearOverlay: {
     backgroundColor: 'transparent',
   },
   surpriseBubble: {

@@ -14,6 +14,7 @@ const LANE_LABELS = ['LEFT', 'CENTER', 'RIGHT'] as const;
 const SPECIAL_ITEM_EFFECT_IMAGES: Record<SpecialItemEffectKind, ReturnType<typeof require>> = {
   time_stop: require('../../../assets/effects/time_stop_effect.png'),
   color_clear: require('../../../assets/effects/color_clear_effect.png'),
+  board_clear: require('../../../assets/effects/item_board_clear.png'),
 };
 
 const resolveLaneFromTouch = (touchX: number, width: number): number => {
@@ -519,21 +520,21 @@ export function ActionDogGameScreen({
     effectOpacity.stopAnimation();
     effectScale.stopAnimation();
     effectOpacity.setValue(0);
-    effectScale.setValue(nextEffect === 'time_stop' ? 0.82 : 0.72);
-    const peakOpacity = nextEffect === 'time_stop' ? 0.72 : 0.58;
+    effectScale.setValue(nextEffect === 'time_stop' ? 0.82 : nextEffect === 'board_clear' ? 0.68 : 0.72);
+    const peakOpacity = nextEffect === 'time_stop' ? 0.72 : nextEffect === 'board_clear' ? 0.62 : 0.58;
 
     Animated.sequence([
       Animated.parallel([
         Animated.timing(effectOpacity, {
           toValue: peakOpacity,
-          duration: nextEffect === 'time_stop' ? 70 : 95,
+          duration: nextEffect === 'time_stop' ? 70 : nextEffect === 'board_clear' ? 100 : 95,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.spring(effectScale, {
-          toValue: nextEffect === 'time_stop' ? 1.04 : 1.14,
+          toValue: nextEffect === 'time_stop' ? 1.04 : nextEffect === 'board_clear' ? 1.18 : 1.14,
           tension: 110,
-          friction: nextEffect === 'time_stop' ? 10 : 8,
+          friction: nextEffect === 'time_stop' ? 10 : nextEffect === 'board_clear' ? 7 : 8,
           useNativeDriver: true,
         }),
       ]),
@@ -541,23 +542,23 @@ export function ActionDogGameScreen({
         ? []
         : [
             Animated.timing(effectScale, {
-              toValue: 1.01,
-              duration: 85,
+              toValue: nextEffect === 'board_clear' ? 1.04 : 1.01,
+              duration: nextEffect === 'board_clear' ? 95 : 85,
               easing: Easing.out(Easing.quad),
               useNativeDriver: true,
             }),
           ]),
-      Animated.delay(nextEffect === 'time_stop' ? 40 : 70),
+      Animated.delay(nextEffect === 'time_stop' ? 40 : nextEffect === 'board_clear' ? 90 : 70),
       Animated.parallel([
         Animated.timing(effectOpacity, {
           toValue: 0,
-          duration: nextEffect === 'time_stop' ? 90 : 115,
+          duration: nextEffect === 'time_stop' ? 90 : nextEffect === 'board_clear' ? 125 : 115,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(effectScale, {
-          toValue: nextEffect === 'time_stop' ? 0.9 : 0.96,
-          duration: nextEffect === 'time_stop' ? 90 : 115,
+          toValue: nextEffect === 'time_stop' ? 0.9 : nextEffect === 'board_clear' ? 0.98 : 0.96,
+          duration: nextEffect === 'time_stop' ? 90 : nextEffect === 'board_clear' ? 125 : 115,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),

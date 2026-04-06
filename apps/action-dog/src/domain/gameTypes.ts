@@ -1,10 +1,16 @@
 export type NormalBlockColor = 'red' | 'blue' | 'yellow' | 'green' | 'orange' | 'purple' | 'white';
-export type ItemBlockType = 'item_bomb' | 'item_col_clear' | 'item_row_clear' | 'item_color_clear' | 'item_time_stop';
+export type ItemBlockType =
+  | 'item_bomb'
+  | 'item_col_clear'
+  | 'item_row_clear'
+  | 'item_color_clear'
+  | 'item_time_stop'
+  | 'item_board_clear';
 export type BlockColor = NormalBlockColor | ItemBlockType;
 export type BoardCell = BlockColor | null;
 export type GamePhase = 'playing' | 'paused' | 'game_over';
 export type GameOverReason = 'danger_line';
-export type SpecialItemEffectKind = 'time_stop' | 'color_clear';
+export type SpecialItemEffectKind = 'time_stop' | 'color_clear' | 'board_clear';
 
 export interface ClearedCell {
   row: number;
@@ -17,7 +23,8 @@ export interface ClearedCell {
     | 'row_clear'
     | 'color_clear_source'
     | 'color_clear_target'
-    | 'time_stop';
+    | 'time_stop'
+    | 'board_clear';
   sequence?: number;
 }
 

@@ -19,7 +19,7 @@ const laneHeight = (board, lane) => {
 };
 
 const isAnyItem = (cell) =>
-  ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop'].includes(cell);
+  ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop', 'item_board_clear'].includes(cell);
 
 describe('action-dog game engine (엄마의 3단정리 룰)', () => {
   it('재시작 시 시작 줄이 생성된다', () => {
@@ -130,7 +130,7 @@ describe('action-dog game engine (엄마의 3단정리 룰)', () => {
     const next = stepGame(state, 0, () => 0.99);
     const topRow = next.board[0];
     const hasItem = topRow.some((cell) =>
-      ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop'].includes(cell),
+      ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop', 'item_board_clear'].includes(cell),
     );
 
     expect(hasItem).toBe(true);
@@ -160,6 +160,62 @@ describe('action-dog game engine (엄마의 3단정리 룰)', () => {
 
     expect(isAnyItem(lowScoreNext.board[0][0])).toBe(false);
     expect(isAnyItem(highScoreNext.board[0][0])).toBe(true);
+  });
+
+  it('위험 상태가 아니면 보드 전체삭제 아이템은 등장하지 않는다', () => {
+    const state = {
+      ...createInitialGameState(),
+      board: makeEmptyBoard(),
+      score: 120_000,
+      itemCooldownMs: 0,
+      rowAccumulatorMs: ROW_GENERATE_INTERVAL_MS,
+    };
+
+    const rolls = [0, 0, 0, 0];
+    const next = stepGame(state, 0, () => rolls.shift() ?? 0);
+
+    expect(next.board[0][0]).not.toBe('item_board_clear');
+  });
+
+  it('위험 상태에서는 보드 전체삭제 아이템이 추가 확률로 등장할 수 있다', () => {
+    const board = makeEmptyBoard();
+    for (let row = 0; row < 10; row += 1) {
+      board[row][1] = 'red';
+    }
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+      score: 120_000,
+      itemCooldownMs: 0,
+      rowAccumulatorMs: ROW_GENERATE_INTERVAL_MS,
+    };
+
+    const rolls = [0, 0, 0];
+    const next = stepGame(state, 0, () => rolls.shift() ?? 0);
+
+    expect(next.board[0][0]).toBe('item_board_clear');
+  });
+
+  it('보드 전체삭제 아이템을 누르면 보드의 모든 블록이 제거된다', () => {
+    const board = makeEmptyBoard();
+    board[0][0] = 'item_board_clear';
+    board[0][1] = 'yellow';
+    board[1][1] = 'green';
+    board[0][2] = 'red';
+
+    const state = {
+      ...createInitialGameState(),
+      board,
+      selectedLane: null,
+    };
+
+    const next = tapLane(state, 0);
+
+    expect(next.lastTriggeredSpecialEffect).toBe('board_clear');
+    expect(next.board.every((row) => row.every((cell) => cell === null))).toBe(true);
+    expect(next.removedBlocks).toBe(4);
+    expect(next.score).toBeGreaterThan(0);
   });
 
   it('점수 구간에 따라 줄 생성 속도가 빨라진다', () => {

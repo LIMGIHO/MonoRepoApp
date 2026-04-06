@@ -23,7 +23,6 @@ const ITEM_DANGER_SPECIAL_BONUS_CHANCE = 0.05;
 const ITEM_COOLDOWN_MS = 10_000;
 const ITEM_PITY_ROWS = 12;
 const TIME_STOP_MS = 5_000;
-const ITEM_TYPES: ItemBlockType[] = ['item_bomb', 'item_col_clear', 'item_row_clear', 'item_color_clear', 'item_time_stop'];
 
 const getItemScoreBonusChance = (score: number): number => {
   if (score >= 1_200_000) {
@@ -79,10 +78,13 @@ const isItemBlock = (cell: BoardCell): cell is ItemBlockType =>
   cell === 'item_col_clear' ||
   cell === 'item_row_clear' ||
   cell === 'item_color_clear' ||
-  cell === 'item_time_stop';
+  cell === 'item_time_stop' ||
+  cell === 'item_board_clear';
 
-const isTapActivatedItem = (cell: BoardCell): cell is 'item_bomb' | 'item_color_clear' | 'item_time_stop' =>
-  cell === 'item_bomb' || cell === 'item_color_clear' || cell === 'item_time_stop';
+const isTapActivatedItem = (
+  cell: BoardCell,
+): cell is 'item_bomb' | 'item_color_clear' | 'item_time_stop' | 'item_board_clear' =>
+  cell === 'item_bomb' || cell === 'item_color_clear' || cell === 'item_time_stop' || cell === 'item_board_clear';
 
 const getSpecialEffectKindFromItem = (item: ItemBlockType): SpecialItemEffectKind | null => {
   if (item === 'item_color_clear') {
@@ -90,6 +92,9 @@ const getSpecialEffectKindFromItem = (item: ItemBlockType): SpecialItemEffectKin
   }
   if (item === 'item_time_stop') {
     return 'time_stop';
+  }
+  if (item === 'item_board_clear') {
+    return 'board_clear';
   }
   return null;
 };
@@ -124,6 +129,25 @@ const isInDangerState = (board: BoardCell[][]): boolean => {
     }
   }
   return false;
+};
+
+const getHighestLaneHeight = (board: BoardCell[][]): number => {
+  let maxHeight = 0;
+  for (let lane = 0; lane < LANE_COUNT; lane += 1) {
+    maxHeight = Math.max(maxHeight, getLaneHeight(board, lane));
+  }
+  return maxHeight;
+};
+
+const getBoardClearSpawnChance = (board: BoardCell[][]): number => {
+  const highestLaneHeight = getHighestLaneHeight(board);
+  if (highestLaneHeight >= 10) {
+    return 0.1;
+  }
+  if (highestLaneHeight >= 8) {
+    return 0.05;
+  }
+  return 0;
 };
 
 const pickRandomColor = (random: () => number, availableColors: BlockColor[]): BlockColor => {
@@ -189,14 +213,17 @@ const pushNewRow = (
   const nextBoard = cloneBoard(board);
   const availableColors = getAvailableColors(score);
   const canSpawnItem = score >= ITEM_MIN_SCORE && itemCooldownMs <= 0;
+  const boardClearChance = canSpawnItem ? getBoardClearSpawnChance(board) : 0;
+  const shouldSpawnBoardClear = boardClearChance > 0 && random() < boardClearChance;
   const itemSpawnChance =
     ITEM_BASE_SPAWN_CHANCE +
     getItemScoreBonusChance(score) +
     (isInDangerState(board) ? ITEM_DANGER_BONUS_CHANCE : 0);
-  const shouldForceSpawnItem = canSpawnItem && rowsWithoutItem >= ITEM_PITY_ROWS;
-  const shouldSpawnItem = shouldForceSpawnItem || (canSpawnItem && random() < itemSpawnChance);
+  const shouldForceSpawnItem = !shouldSpawnBoardClear && canSpawnItem && rowsWithoutItem >= ITEM_PITY_ROWS;
+  const shouldSpawnRegularItem = shouldForceSpawnItem || (!shouldSpawnBoardClear && canSpawnItem && random() < itemSpawnChance);
+  const shouldSpawnItem = shouldSpawnBoardClear || shouldSpawnRegularItem;
   const itemLane = shouldSpawnItem ? Math.floor(random() * LANE_COUNT) : -1;
-  const itemType = shouldSpawnItem ? pickRandomItemType(random, board) : null;
+  const itemType = shouldSpawnBoardClear ? 'item_board_clear' : shouldSpawnRegularItem ? pickRandomItemType(random, board) : null;
 
   for (let lane = 0; lane < LANE_COUNT; lane += 1) {
     for (let row = BOARD_ROWS - 1; row >= 1; row -= 1) {
@@ -351,9 +378,15 @@ const applyItemEffect = (
       .forEach((target, index) => {
         clearCell(target.row, target.lane, { effect: 'color_clear_target', sequence: index });
       });
-  } else {
+  } else if (item === 'item_time_stop') {
     clearCell(row, lane, { effect: 'time_stop' });
     timeStopMs = TIME_STOP_MS;
+  } else {
+    for (let targetRow = 0; targetRow < BOARD_ROWS; targetRow += 1) {
+      for (let targetLane = 0; targetLane < LANE_COUNT; targetLane += 1) {
+        clearCell(targetRow, targetLane, { effect: 'board_clear' });
+      }
+    }
   }
 
   return { board: compactBoard(nextBoard), removed, clearedCells, timeStopMs };

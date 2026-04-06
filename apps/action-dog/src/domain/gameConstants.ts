@@ -32,6 +32,7 @@ export const BLOCK_COLOR_HEX: Record<BlockColor, string> = {
   item_row_clear: '#ffd24a',
   item_color_clear: '#ff68d2',
   item_time_stop: '#7f86ff',
+  item_board_clear: '#ff7b8a',
 };
 
 export const BLOCK_ACCENT_HEX: Record<BlockColor, string> = {
@@ -47,6 +48,7 @@ export const BLOCK_ACCENT_HEX: Record<BlockColor, string> = {
   item_row_clear: '#ffeaa1',
   item_color_clear: '#ffb5ef',
   item_time_stop: '#c7caff',
+  item_board_clear: '#ffd0d6',
 };
 
 export const BLOCK_BORDER_HEX: Record<BlockColor, string> = {
@@ -62,4 +64,5 @@ export const BLOCK_BORDER_HEX: Record<BlockColor, string> = {
   item_row_clear: '#9e7500',
   item_color_clear: '#9f327b',
   item_time_stop: '#3941b4',
+  item_board_clear: '#b43e52',
 };

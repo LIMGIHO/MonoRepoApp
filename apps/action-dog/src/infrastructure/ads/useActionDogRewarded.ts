@@ -83,6 +83,10 @@ export function useActionDogRewarded() {
         return { shown: false, earned: false, reason: 'not_loaded' };
       }
 
+      // `useRewardedInterstitialAd` keeps the last close/reward flags until a new event arrives.
+      // Reset them before showing so the caller does not continue while the ad is still visible.
+      isClosedRef.current = false;
+      isEarnedRef.current = false;
       await rewarded.show();
 
       const start = Date.now();

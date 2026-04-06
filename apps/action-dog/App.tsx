@@ -17,6 +17,7 @@ import { ACTION_DOG_GAMES_UNTIL_REWARDED_KEY } from './src/application/storageKe
 void actionDogAudioManager.prime().catch(() => undefined);
 
 const DEFAULT_GAMES_UNTIL_REWARDED = 3;
+const waitForUnmount = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const VersionBadge: React.FC<{ currentVersion: string }> = ({ currentVersion }) => (
   <View pointerEvents="none" style={styles.versionBadge}>
@@ -32,6 +33,7 @@ export default function App() {
   const [rewardedCounterReady, setRewardedCounterReady] = React.useState(false);
   const { user, authLoading, errorMessage, login, logout } = useActionDogAuth();
   const audioWarmupRef = React.useRef<Promise<void> | null>(null);
+  const startingRef = React.useRef(false);
   const rewardedAd = useActionDogRewarded();
   const gamesUntilRewardedRef = React.useRef(DEFAULT_GAMES_UNTIL_REWARDED);
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
@@ -107,6 +109,17 @@ export default function App() {
     };
   }, [rewardedAd]);
 
+  const persistRewardedCounter = React.useCallback(async (value: number) => {
+    gamesUntilRewardedRef.current = value;
+    try {
+      await AsyncStorage.setItem(ACTION_DOG_GAMES_UNTIL_REWARDED_KEY, String(value));
+    } catch (error) {
+      if (__DEV__) {
+        console.warn('[App] rewarded counter save failed', error);
+      }
+    }
+  }, []);
+
   const handleSubmitScore = React.useCallback(
     async (score: number) => {
       if (!user) {
@@ -120,24 +133,42 @@ export default function App() {
 
   const handleGameCompleted = React.useCallback(async () => {
     const nextValue = Math.max(0, gamesUntilRewardedRef.current - 1);
-    gamesUntilRewardedRef.current = nextValue;
+    await persistRewardedCounter(nextValue);
     if (nextValue <= 1) {
       void rewardedAd.preload();
     }
-    try {
-      await AsyncStorage.setItem(ACTION_DOG_GAMES_UNTIL_REWARDED_KEY, String(nextValue));
-    } catch (error) {
-      if (__DEV__) {
-        console.warn('[App] rewarded counter save failed', error);
-      }
+
+    if (nextValue > 0) {
+      return;
     }
-  }, [rewardedAd]);
+
+    const result = await rewardedAd.showIfEligible();
+    if (result.shown) {
+      await persistRewardedCounter(DEFAULT_GAMES_UNTIL_REWARDED);
+      return;
+    }
+
+    if (__DEV__) {
+      console.warn('[App] rewarded not shown after game over', result.reason);
+    }
+    void rewardedAd.preload();
+  }, [persistRewardedCounter, rewardedAd]);
 
   const startRun = React.useCallback(async () => {
+    if (startingRef.current) {
+      return;
+    }
+
+    startingRef.current = true;
     setStarting(true);
     try {
       if (!rewardedCounterReady) {
         return;
+      }
+
+      if (started) {
+        setStarted(false);
+        await waitForUnmount();
       }
 
       const warmupPromise = audioWarmupRef.current ?? actionDogAudioManager.warmup();
@@ -148,8 +179,7 @@ export default function App() {
       if (gamesUntilRewardedRef.current <= 0) {
         const result = await rewardedAd.showIfEligible();
         if (result.shown) {
-          gamesUntilRewardedRef.current = DEFAULT_GAMES_UNTIL_REWARDED;
-          await AsyncStorage.setItem(ACTION_DOG_GAMES_UNTIL_REWARDED_KEY, String(DEFAULT_GAMES_UNTIL_REWARDED));
+          await persistRewardedCounter(DEFAULT_GAMES_UNTIL_REWARDED);
         } else if (__DEV__) {
           console.warn('[App] rewarded not shown before start', result.reason);
         }
@@ -166,9 +196,10 @@ export default function App() {
         console.warn('[App] start blocked until audio ready', error);
       }
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
-  }, [rewardedAd, rewardedCounterReady]);
+  }, [persistRewardedCounter, rewardedAd, rewardedCounterReady, started]);
 
   const handleStart = React.useCallback(async () => {
     await startRun();
