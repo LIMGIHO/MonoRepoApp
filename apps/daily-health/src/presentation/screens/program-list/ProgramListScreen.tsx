@@ -219,9 +219,21 @@ export const ProgramListScreen: React.FC = () => {
 
   const handleRemove = useCallback(
     (programId: string) => {
-      removeProgram(programId);
+      const targetProgram = programs.find((program) => program.id === programId);
+      const programName = targetProgram?.name ?? '이 프로그램';
+
+      Alert.alert('프로그램 삭제', `"${programName}"을(를) 삭제할까요?`, [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '삭제',
+          style: 'destructive',
+          onPress: () => {
+            removeProgram(programId);
+          },
+        },
+      ]);
     },
-    [removeProgram]
+    [programs, removeProgram]
   );
 
   const handleDuplicate = useCallback(
