@@ -330,16 +330,16 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
 
 export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuthContext();
-  const userId = user?.id ?? 'local';
+  const storageUserId = user?.provider === 'google' ? user.id : 'local';
   const [programs, setPrograms] = useState<WorkoutProgram[]>([]);
 
   const reloadPrograms = useCallback(async () => {
     await AppStorage.init();
-    const stored = await AppStorage.getPrograms(userId);
+    const stored = await AppStorage.getPrograms(storageUserId);
     if (stored.length === 0) {
       const starter = buildFiveByFiveProgram();
       setPrograms([starter]);
-      await AppStorage.saveProgram(starter, userId);
+      await AppStorage.saveProgram(starter, storageUserId);
       return;
     }
     const normalized = dedupeDefaultPrograms(dedupeById(stored).map(withDefaultFlag));
@@ -347,10 +347,10 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     normalized.forEach((program) => {
       const original = stored.find((p) => p.id === program.id);
       if (original && program.isDefault !== original.isDefault) {
-        AppStorage.saveProgram(program, userId).catch(console.error);
+        AppStorage.saveProgram(program, storageUserId).catch(console.error);
       }
     });
-  }, [userId]);
+  }, [storageUserId]);
 
   useEffect(() => {
     reloadPrograms().catch(console.error);
@@ -386,9 +386,9 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const next = [...current.filter((p) => p.id !== program.id), program].sort((a, b) => b.updatedAt - a.updatedAt);
       return next;
     });
-    AppStorage.saveProgram(program).catch(console.error);
+    AppStorage.saveProgram(program, storageUserId).catch(console.error);
     return program;
-  }, [userId]);
+  }, [storageUserId]);
 
   const updateProgram = useCallback((programId: string, updater: (program: WorkoutProgram) => WorkoutProgram) => {
     setPrograms((current) =>
@@ -412,16 +412,16 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           isDefault: next.isDefault ?? program.isDefault ?? false,
           updatedAt: Date.now(),
         };
-        AppStorage.saveProgram(updatedProgram, userId).catch(console.error);
+        AppStorage.saveProgram(updatedProgram, storageUserId).catch(console.error);
         return updatedProgram;
       })
     );
-  }, [userId]);
+  }, [storageUserId]);
 
   const removeProgram = useCallback((programId: string) => {
     setPrograms((current) => current.filter((program) => program.id !== programId));
-    AppStorage.deleteProgram(programId, userId).catch(console.error);
-  }, [userId]);
+    AppStorage.deleteProgram(programId, storageUserId).catch(console.error);
+  }, [storageUserId]);
 
   const value = useMemo<ProgramContextValue>(
     () => ({

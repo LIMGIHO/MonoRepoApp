@@ -238,7 +238,7 @@ export default function FilterModal({
           onLayout={handleLayout}
         >
           <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 12 }}>
-            댓글 필터
+            필터 설정
           </Text>
 
           <View style={{ position: 'relative' }}>
@@ -304,11 +304,11 @@ export default function FilterModal({
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                   <Switch value={settings.enableSearchFilter} onValueChange={onToggleSearch} />
                   <Text style={{ marginLeft: 8, fontSize: 16, fontWeight: '600' }}>
-                    키워드 검색
+                    댓글 키워드 검색
                   </Text>
                 </View>
                 <Text style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
-                  쉼표나 공백으로 여러 단어를 입력할 수 있어요.
+                  댓글 내용과 작성자 이름에서 쉼표나 공백 기준 키워드를 찾아요.
                 </Text>
                 <TextInput
                   value={searchInput}

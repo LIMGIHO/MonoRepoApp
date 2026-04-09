@@ -15,6 +15,8 @@ export type FilterSettings = {
   ownerOnly: boolean;
   enableSearchFilter: boolean;
   searchKeyword: string;
+  enablePostSearchFilter: boolean;
+  postSearchKeyword: string;
   enableFavoriteFilter: boolean;
   favoriteUsers: string[];
 };
@@ -31,6 +33,8 @@ export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   ownerOnly: false,
   enableSearchFilter: false,
   searchKeyword: '',
+  enablePostSearchFilter: false,
+  postSearchKeyword: '',
   enableFavoriteFilter: false,
   favoriteUsers: [],
 };
@@ -55,6 +59,10 @@ export const normalizeFilterSettings = (
     searchKeyword:
       typeof base.searchKeyword === 'string'
         ? base.searchKeyword.trim()
+        : '',
+    postSearchKeyword:
+      typeof base.postSearchKeyword === 'string'
+        ? base.postSearchKeyword.trim()
         : '',
   };
 };

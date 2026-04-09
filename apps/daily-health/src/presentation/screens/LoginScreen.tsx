@@ -64,6 +64,7 @@ const GoogleGIcon = ({ size = 18 }: { size?: number }) => (
 export const LoginScreen: React.FC = () => {
   const { signIn } = useAuthContext();
   const { updateProfile } = useProfileContext();
+  const currentVersion = Constants.expoConfig?.version ?? '0.0.0';
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
   const [uiLocked, setUiLocked] = useState(false);
@@ -448,6 +449,9 @@ export const LoginScreen: React.FC = () => {
           </Pressable>
         </View>
       </View>
+      <View pointerEvents="none" style={styles.versionBadge}>
+        <Text style={styles.versionText}>v{currentVersion}</Text>
+      </View>
     </SafeAreaView>
   );
 };
@@ -537,5 +541,19 @@ const styles = StyleSheet.create({
     color: '#E5E7EB',
     fontSize: 15,
     fontWeight: '500',
+  },
+  versionBadge: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  versionText: {
+    color: '#C7D2FE',
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

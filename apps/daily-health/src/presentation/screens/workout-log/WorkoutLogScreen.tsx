@@ -44,7 +44,7 @@ import SetAdjustModal from './modals/SetAdjustModal';
 import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
-import { INTENSITY_LABELS } from './utils/constants';
+import { INTENSITY_LABELS, INTENSITY_OPTIONS } from './utils/constants';
 import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
@@ -277,7 +277,35 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [programPickerVisible, setProgramPickerVisible] = useState(false);
   const [dayPickerVisible, setDayPickerVisible] = useState(false);
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
-  const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration);
+  const lastPipAlarmAtRef = useRef(0);
+  const consumeRecentPipAlarm = useCallback((windowMs = 8000) => {
+    if (Platform.OS !== 'android') {
+      return false;
+    }
+    const now = Date.now();
+    if (now - lastPipAlarmAtRef.current < windowMs) {
+      lastPipAlarmAtRef.current = 0;
+      try {
+        PipAndroid?.getAndClearLastAlarmAt?.();
+      } catch {
+        // ignore
+      }
+      return true;
+    }
+    try {
+      const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
+      if (typeof lastAlarmAt === 'number' && now - lastAlarmAt < windowMs) {
+        lastPipAlarmAtRef.current = 0;
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }, []);
+  const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration, {
+    consumeExternalAlarm: consumeRecentPipAlarm,
+  });
   const completionPromptShownRef = useRef(false);
   const lastCompletionPromptTimeRef = useRef(0);
   const isCompletingSessionRef = useRef(false);
@@ -297,6 +325,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [coachIndex, setCoachIndex] = useState(0);
   const [coachOverlayVersion, setCoachOverlayVersion] = useState(0);
   const [completeWithTimeModalVisible, setCompleteWithTimeModalVisible] = useState(false);
+  const [completionIntensityModalVisible, setCompletionIntensityModalVisible] = useState(false);
   const [manualFinishTime, setManualFinishTime] = useState('');
   const activeSession = useMemo(() => {
     const anySessionOnDate = sessions.find((session) => session.date === selectedDate);
@@ -1039,15 +1068,18 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!sessionId) {
         return;
       }
+      const skipAlarm = consumeRecentPipAlarm();
 
-      // 타이머 완료 시 진동 발생 (설정에 따라)
-      if (restVibrationDuration > 0) {
-        Vibration.vibrate(restVibrationDuration);
-      }
+      if (!skipAlarm) {
+        // 타이머 완료 시 진동 발생 (설정에 따라)
+        if (restVibrationDuration > 0) {
+          Vibration.vibrate(restVibrationDuration);
+        }
 
-      // 타이머 완료 시 알람음 발생 (설정에 따라)
-      if (alarmSoundEnabled) {
-        restTimer.playAlarmSound();
+        // 타이머 완료 시 알람음 발생 (설정에 따라)
+        if (alarmSoundEnabled) {
+          restTimer.playAlarmSound();
+        }
       }
 
       updateSession(sessionId, (session: WorkoutSessionLog) => ({
@@ -1072,7 +1104,16 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }
       setActiveTimeSet(null);
     },
-    [activeSession, alarmSoundEnabled, restTimer.playAlarmSound, restVibrationDuration, sessionId, startRestTimer, updateSession]
+    [
+      activeSession,
+      alarmSoundEnabled,
+      consumeRecentPipAlarm,
+      restTimer.playAlarmSound,
+      restVibrationDuration,
+      sessionId,
+      startRestTimer,
+      updateSession,
+    ]
   );
 
   const handleCancelTimeSet = useCallback(() => {
@@ -1584,11 +1625,16 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           return;
         }
         pipAlarmThrottleRef.current = now;
+        lastPipAlarmAtRef.current = now;
       }
     });
 
     return () => subscription?.remove?.();
   }, [handleCompleteNextPendingSet, nextPendingTarget]);
+
+  const openCompletionIntensityModal = useCallback(() => {
+    setCompletionIntensityModalVisible(true);
+  }, []);
 
   const handleLongPressSet = useCallback((exerciseId: string, setId: string) => {
     const currentSession = sessions.find((s) => s.id === sessionId);
@@ -1796,6 +1842,21 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [sessionId, updateSession]
   );
 
+  const applyIntensitySelection = useCallback(
+    async (value: PerceivedIntensity) => {
+      if (!sessionId || !activeSession || activeSession.status === 'aborted') {
+        return false;
+      }
+      setSelectedIntensity(value);
+      await updateSession(sessionId, (session: WorkoutSessionLog) => ({
+        ...session,
+        perceivedIntensity: value,
+      }));
+      return true;
+    },
+    [activeSession, sessionId, updateSession]
+  );
+
   useEffect(() => {
     isCompletingSessionRef.current = isCompletingSession;
   }, [isCompletingSession]);
@@ -1886,6 +1947,26 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     setCompleteWithTimeModalVisible(false);
   }, [activeSession, manualFinishTime, performCompletion]);
 
+  const handleSelectCompletionIntensity = useCallback(
+    async (value: PerceivedIntensity) => {
+      setCompletionIntensityModalVisible(false);
+      const applied = await applyIntensitySelection(value);
+      if (!applied) {
+        return;
+      }
+      completionPromptShownRef.current = true;
+      lastCompletionPromptTimeRef.current = Date.now();
+      await handleComplete({ skipTimePrompt: true });
+    },
+    [applyIntensitySelection, handleComplete]
+  );
+
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'in-progress' || hasPendingSets) {
+      setCompletionIntensityModalVisible(false);
+    }
+  }, [activeSession, hasPendingSets]);
+
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'in-progress') {
       completionPromptShownRef.current = false;
@@ -1900,14 +1981,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (now - lastCompletionPromptTimeRef.current > 3000) {
         completionPromptShownRef.current = true;
         lastCompletionPromptTimeRef.current = now;
-        // Auto prompt invokes handleComplete which now asks for time
-        handleComplete();
+        if (selectedIntensity) {
+          handleComplete();
+        } else {
+          openCompletionIntensityModal();
+        }
       }
     }
     if (hasPendingSets) {
       completionPromptShownRef.current = false;
     }
-  }, [activeSession, hasPendingSets, handleComplete, isCompletingSession]);
+  }, [activeSession, hasPendingSets, handleComplete, isCompletingSession, openCompletionIntensityModal, selectedIntensity]);
 
   const handleUndoCompletion = useCallback(() => {
     if (!sessionId || !activeSession || activeSession.status !== 'completed') {
@@ -1968,11 +2052,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!sessionId || !activeSession || activeSession.status === 'aborted') {
         return;
       }
-      setSelectedIntensity(value);
-      updateSession(sessionId, (session: WorkoutSessionLog) => ({
-        ...session,
-        perceivedIntensity: value,
-      }));
+      void applyIntensitySelection(value);
       if (isCompletingSessionRef.current) {
         return;
       }
@@ -1998,7 +2078,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         }
       }
     },
-    [activeSession, handleComplete, hasPendingSets, sessionId, updateSession]
+    [activeSession, applyIntensitySelection, handleComplete, hasPendingSets, sessionId]
   );
 
   useEffect(() => {
@@ -2089,7 +2169,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const intensityHelperText = activeSession
     ? activeSession.status === 'completed'
       ? '완료된 세션도 언제든 강도를 수정할 수 있어요.'
-      : '선택 후 ‘세션 완료’를 누르면 오늘 운동이 마무리돼요.'
+      : !hasPendingSets && !selectedIntensity
+        ? '마지막 세트를 마쳤어요. 강도를 선택하면 오늘 운동을 마무리할 수 있어요.'
+        : '선택 후 ‘세션 완료’를 누르면 오늘 운동이 마무리돼요.'
     : '세션을 시작하면 강도를 기록할 수 있어요.';
 
   const sessionQuickStats = useMemo(() => {
@@ -2429,6 +2511,49 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         onSubmit={handleConfirmAddExercise}
         recommendedExercises={allExerciseNames}
       />
+      <Modal
+        visible={completionIntensityModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCompletionIntensityModalVisible(false)}
+      >
+        <View style={styles.addExerciseOverlay}>
+          <Pressable style={styles.addExerciseBackdrop} onPress={() => setCompletionIntensityModalVisible(false)} />
+          <View style={styles.addExerciseCard}>
+            <Text style={styles.addExerciseTitle}>운동 강도 선택</Text>
+            <Text style={styles.addExerciseSubtitle}>
+              오늘 운동 강도를 선택하면 바로 운동 완료 처리됩니다.
+            </Text>
+            <View style={[styles.addExerciseSection, styles.completionIntensitySection]}>
+              <View style={styles.intensityRow}>
+                {INTENSITY_OPTIONS.map((option) => (
+                  <Pressable
+                    key={option.value}
+                    style={[styles.intensityChip, isCompletingSession && styles.intensityChipDisabled]}
+                    onPress={() => {
+                      void handleSelectCompletionIntensity(option.value);
+                    }}
+                    disabled={isCompletingSession}
+                  >
+                    <Text style={[styles.intensityChipText, isCompletingSession && styles.intensityChipTextDisabled]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            <View style={styles.addExerciseActions}>
+              <Pressable
+                style={styles.addExerciseCancel}
+                onPress={() => setCompletionIntensityModalVisible(false)}
+                disabled={isCompletingSession}
+              >
+                <Text style={styles.addExerciseCancelText}>나중에</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={completeWithTimeModalVisible}
         transparent

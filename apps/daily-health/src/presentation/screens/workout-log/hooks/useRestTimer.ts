@@ -15,6 +15,9 @@ const ALARM_RETRY_DELAY_MS = 1200;
 const ALARM_RETRY_WINDOW_MS = 120000;
 const REST_ALARM_ASSET = require('../../../../../assets/rest-alarm-whistle.wav');
 type AlarmRetryCause = 'audio_interrupted' | 'play_failed';
+type UseRestTimerOptions = {
+  consumeExternalAlarm?: (windowMs?: number) => boolean;
+};
 
 let persistedRestTimer: RestTimerState | null = null;
 
@@ -60,7 +63,12 @@ const buildVibrationPattern = (durationMs: number): number[] => {
   return pattern;
 };
 
-export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: number) => {
+export const useRestTimer = (
+  alarmSoundEnabled: boolean,
+  vibrationDurationMs: number,
+  options: UseRestTimerOptions = {}
+) => {
+  const { consumeExternalAlarm } = options;
   const [restTimerState, setRestTimerState] = useState<RestTimerState | null>(() => restorePersistedRestTimer());
   const [restCompleteMessage, setRestCompleteMessage] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -253,9 +261,13 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
       let skipAlarm = false;
       if (Platform.OS === 'android') {
         try {
-          const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
-          if (typeof lastAlarmAt === 'number' && Date.now() - lastAlarmAt < 8000) {
+          if (consumeExternalAlarm?.(8000)) {
             skipAlarm = true;
+          } else {
+            const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
+            if (typeof lastAlarmAt === 'number' && Date.now() - lastAlarmAt < 8000) {
+              skipAlarm = true;
+            }
           }
         } catch {
           // ignore
@@ -293,6 +305,7 @@ export const useRestTimer = (alarmSoundEnabled: boolean, vibrationDurationMs: nu
     restTimer,
     setRestTimer,
     showRestCompleteMessage,
+    consumeExternalAlarm,
     vibrationDurationMs,
   ]);
 

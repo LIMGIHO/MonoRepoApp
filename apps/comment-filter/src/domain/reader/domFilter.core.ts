@@ -24,6 +24,7 @@ export const DOM_FILTER_IIFE_FILTERS = `
       enableUserFilter:false, blockedUsers:[],
       ownerOnly:false,
       enableSearchFilter:false, searchKeyword:'',
+      enablePostSearchFilter:false, postSearchKeyword:'',
       enableFavoriteFilter:false, favoriteUsers:[]
     };
 
@@ -31,6 +32,7 @@ export const DOM_FILTER_IIFE_FILTERS = `
     const q  = (el,sel)=> el?.querySelector?.(sel) || null;
     const qa = (el,sel)=> el?.querySelectorAll ? Array.from(el.querySelectorAll(sel)) : [];
     const txt= (n)=> (n?.textContent||'').trim();
+    const cleanText = (s)=> String(s || '').replace(/\s+/g, ' ').trim();
     const norm= (s)=> String(s || '').replace(/\s+/g, '').trim().toLowerCase();
     const PROMO_TEXT_TOKENS = ['당신을위한추천글', '추천글', '추천포스트', '추천콘텐츠', '핫토픽', 'hottopic'];
     const HOT_TOPIC_PATTERNS = [/hot\\s*topic/i, /hottopic/i, /핫\\s*토픽/i, /핫토픽/i];
@@ -311,6 +313,250 @@ export const DOM_FILTER_IIFE_FILTERS = `
       return arr;
     }
 
+    function isCommentPage(){
+      try{
+        return /CommentList\\.naver/i.test(location.pathname || '');
+      }catch(_){}
+      return false;
+    }
+
+    function isPostDetailPage(){
+      try{
+        const u = new URL(location.href);
+        const path = u.pathname || '';
+        if (/CommentList\\.naver/i.test(path)) return false;
+        if (/postview\\.naver/i.test(path)) return true;
+        if (/^m\\.blog\\.naver\\.com$/i.test(u.hostname || '')) {
+          const seg = path.split('/').filter(Boolean);
+          if (seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1])) return true;
+        }
+      }catch(_){}
+      return false;
+    }
+
+    function isPostSearchPage(){
+      return !isCommentPage() && !isPostDetailPage();
+    }
+
+    function isPostHref(rawHref){
+      try{
+        const href = String(rawHref || '').trim();
+        if (!href) return false;
+        const u = new URL(href, location.href);
+        const host = (u.hostname || '').toLowerCase();
+        const path = u.pathname || '';
+        const seg = path.split('/').filter(Boolean);
+
+        if (!/(^|\\.)blog\\.naver\\.com$/.test(host)) return false;
+        if (/CommentList\\.naver/i.test(path)) return false;
+        if (/postview\\.naver/i.test(path)) return true;
+        if (u.searchParams.get('logNo')) return true;
+        if (/^m\\.blog\\.naver\\.com$/.test(host)) {
+          return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
+        }
+        if (/^blog\\.naver\\.com$/.test(host)) {
+          return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
+        }
+      }catch(_){}
+      return false;
+    }
+
+    function isVisibleNode(node){
+      try{
+        if (!node) return false;
+        const style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+        if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+        const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+        if (!rect) return true;
+        return rect.width > 0 && rect.height > 0;
+      }catch(_){}
+      return true;
+    }
+
+    function isSafePostContainer(node){
+      try{
+        if (!node) return false;
+        const tag = (node.tagName || '').toLowerCase();
+        if (tag === 'html' || tag === 'body') return false;
+        if ((node.id || '').toLowerCase() === 'root') return false;
+        if (hasCommentNodes(node)) return false;
+
+        const textLen = cleanText(txt(node)).length;
+        const childCount = node.childElementCount || 0;
+        const linkCount = qa(node, 'a[href]').length;
+        if (textLen < 8) return false;
+        if (textLen > 1600) return false;
+        if (childCount > 60) return false;
+        if (linkCount > 30) return false;
+        return true;
+      }catch(_){}
+      return false;
+    }
+
+    function scorePostContainer(node, anchor){
+      let score = 0;
+      try{
+        const tag = (node.tagName || '').toLowerCase();
+        const hint = ((node.id || '') + ' ' + (typeof node.className === 'string' ? node.className : '')).toLowerCase();
+        const textLen = cleanText(txt(node)).length;
+        const linkCount = qa(node, 'a[href]').length;
+
+        if (tag === 'article') score += 60;
+        else if (tag === 'li') score += 50;
+        else if (tag === 'section') score += 44;
+        else if (tag === 'div') score += 30;
+
+        if (/feed|list|item|card|post|article|wrap|box|inner|group|unit|contents|content/.test(hint)) {
+          score += 20;
+        }
+        if (node.contains(anchor)) score += 12;
+        if (textLen >= 20 && textLen <= 500) score += 20;
+        else if (textLen <= 900) score += 10;
+        if (linkCount >= 1 && linkCount <= 6) score += 14;
+        else if (linkCount <= 12) score += 8;
+        if (q(node, 'img')) score += 4;
+        if (q(node, 'strong, h2, h3, [class*="title"], [class*="subject"]')) score += 10;
+      }catch(_){}
+      return score;
+    }
+
+    function findPostContainer(anchor){
+      let node = anchor;
+      let best = null;
+      let bestScore = -1;
+      for (let depth = 0; depth < 8 && node; depth++, node = node.parentElement){
+        if (!isSafePostContainer(node)) continue;
+        const score = scorePostContainer(node, anchor);
+        if (score > bestScore){
+          bestScore = score;
+          best = node;
+        }
+      }
+      return best;
+    }
+
+    function pickTextBySelectors(scope, selectors){
+      for (let i = 0; i < selectors.length; i++){
+        const nodes = qa(scope, selectors[i]);
+        for (let j = 0; j < nodes.length; j++){
+          const node = nodes[j];
+          const value = cleanText(
+            txt(node) ||
+            node?.getAttribute?.('data-author') ||
+            node?.getAttribute?.('aria-label') ||
+            node?.getAttribute?.('title')
+          );
+          if (!value) continue;
+          if (value.length > 120) continue;
+          return value;
+        }
+      }
+      return '';
+    }
+
+    function getPostCardTitle(card){
+      const fromSelectors = pickTextBySelectors(card, [
+        '[class*="title"]',
+        '[class*="subject"]',
+        'strong',
+        'h2',
+        'h3'
+      ]);
+      if (fromSelectors) return fromSelectors;
+
+      const postLinks = qa(card, 'a[href]')
+        .filter((node)=> isPostHref(node?.getAttribute?.('href') || node?.href))
+        .map((node)=> cleanText(txt(node)))
+        .filter(Boolean)
+        .sort((a, b)=> b.length - a.length);
+      if (postLinks.length > 0) return postLinks[0];
+
+      return cleanText(txt(card)).slice(0, 120);
+    }
+
+    function getPostCardAuthor(card){
+      const fromSelectors = pickTextBySelectors(card, [
+        '[data-author]',
+        '[class*="author"]',
+        '[class*="nick"]',
+        '[class*="writer"]',
+        '[class*="blogger"]',
+        '[class*="name"]'
+      ]);
+      if (fromSelectors) return fromSelectors;
+
+      const candidates = qa(card, 'span, strong, div, a')
+        .map((node)=> cleanText(txt(node)))
+        .filter((value)=> value.length >= 2 && value.length <= 24);
+      for (let i = 0; i < candidates.length; i++){
+        const value = candidates[i];
+        if (/[가-힣a-z]/i.test(value) && !/^https?:/i.test(value)) return value;
+      }
+      return '';
+    }
+
+    function getPostCards(){
+      const cards = [];
+      const seen = new Set();
+      qa(document, 'a[href]').forEach((anchor)=>{
+        try{
+          const href = anchor?.getAttribute?.('href') || anchor?.href || '';
+          if (!isPostHref(href)) return;
+          const card = findPostContainer(anchor);
+          if (!card || seen.has(card)) return;
+          if (!isVisibleNode(card)) return;
+          seen.add(card);
+          cards.push(card);
+        }catch(_){}
+      });
+      return cards;
+    }
+
+    function applyPostSearchFilters(){
+      const tokens = (RULES.enablePostSearchFilter && typeof RULES.postSearchKeyword === 'string')
+        ? RULES.postSearchKeyword.split(/[\\s,]+/).map((t)=> t.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const active = isPostSearchPage() && tokens.length > 0;
+      const cards = getPostCards();
+      let hidden = 0;
+
+      for (let i = 0; i < cards.length; i++){
+        const card = cards[i];
+        const title = getPostCardTitle(card);
+        const author = getPostCardAuthor(card);
+        const haystack = cleanText((title || '') + ' ' + (author || '') + ' ' + txt(card)).toLowerCase();
+        const keep = !active || tokens.some((token)=> haystack.includes(token));
+
+        if (keep){
+          card.style.display = '';
+          card.style.visibility = '';
+          card.classList.remove('rf-hide');
+        }else{
+          card.style.display = 'none';
+          card.style.visibility = 'hidden';
+          card.classList.add('rf-hide');
+          hidden++;
+        }
+      }
+
+      const diag = {
+        total: cards.length,
+        hidden,
+        active,
+        pageHost: location.hostname,
+        pagePath: location.pathname
+      };
+
+      try{
+        window.ReactNativeWebView?.postMessage(JSON.stringify({
+          type:'POST_STATS',
+          ...diag
+        }));
+      }catch(_){}
+
+      return diag;
+    }
+
     /* ====== 좋아요 파싱 ====== */
     function getLikeCount(el){
       const cand = q(el, '.u_cbox_cnt_recomm, .u_cbox_cnt_recommd, .comment_like_count, [data-recomm-count]');
@@ -415,10 +661,11 @@ export const DOM_FILTER_IIFE_FILTERS = `
     /* ====== 필터 적용 ====== */
     function applyFilters(){
       const promoDiag = hideNeighborPromoCards();
+      const postDiag = applyPostSearchFilters();
       const items = getItems();
       const itemsSet = new Set(items);
       if (!items.length){
-        log('applyFilters:no-items', { promoDiag });
+        log('applyFilters:no-items', { promoDiag, postDiag });
         return;
       }
 
@@ -578,6 +825,9 @@ export const DOM_FILTER_IIFE_FILTERS = `
           promoHidden,
           promoCardsHidden: promoDiag.hidden,
           promoDiag,
+          postSearchTotal: postDiag.total,
+          postSearchHidden: postDiag.hidden,
+          postSearchActive: postDiag.active,
           ownerOnly: !!RULES.ownerOnly,
           ownerThreads: ownerThreads.size,
           pageHost: location.hostname, pagePath: location.pathname

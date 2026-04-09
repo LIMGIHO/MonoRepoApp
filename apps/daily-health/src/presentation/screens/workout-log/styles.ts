@@ -1007,6 +1007,9 @@ export const styles = StyleSheet.create({
   addExerciseSection: {
     gap: 8,
   },
+  completionIntensitySection: {
+    marginTop: 16,
+  },
   addExerciseChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

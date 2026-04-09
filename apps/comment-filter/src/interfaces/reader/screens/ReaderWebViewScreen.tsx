@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Pressable,
   Text,
+  TextInput,
   BackHandler,
   Alert,
   StatusBar,
@@ -57,6 +58,12 @@ type DeviceSpeechVoice = {
   language?: string;
   quality?: string;
 };
+type PlaylistItem = {
+  url: string;
+  title: string;
+  author: string;
+};
+type ReaderPageKind = 'list' | 'post' | 'comment';
 
 // 제목 프로브(IIFE) – 포스트 및 댓글 페이지에서 제목을 RN으로 전송
 const TITLE_PROBE_IIFE = `(function(){
@@ -94,7 +101,7 @@ const TITLE_PROBE_IIFE = `(function(){
       var titleEl = document.querySelector('.se_textarea, .se-title-text, .pcol1, h3.se_textarea, h2.se_textarea, .blog_title, .post_title');
       if (titleEl && titleEl.textContent) return titleEl.textContent.trim();
       
-      __rf_log('dom', dt);
+      __rf_log('title-fallback', { href: location.href });
       // 4) document.title 사용
       if (document.title && document.title !== '네이버 블로그') return document.title.trim();
       
@@ -303,6 +310,177 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
   }
 })();true;`;
 
+const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
+  try{
+    function cleanText(s){ return String(s || '').replace(/\\s+/g, ' ').trim(); }
+    function normalizeHref(raw){
+      try{
+        var u = new URL(String(raw || ''), location.href);
+        u.hash = '';
+        return u.href.replace(/\\/$/, '');
+      }catch(_){
+        return String(raw || '').trim();
+      }
+    }
+    function isVisible(node){
+      try{
+        if (!node) return false;
+        var style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+        if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+        var rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+        if (!rect) return true;
+        return rect.width > 0 && rect.height > 0;
+      }catch(_){}
+      return true;
+    }
+    function isPostHref(raw){
+      try{
+        var u = new URL(String(raw || ''), location.href);
+        var host = (u.hostname || '').toLowerCase();
+        var path = u.pathname || '';
+        var seg = path.split('/').filter(Boolean);
+        if (!/(^|\\.)blog\\.naver\\.com$/.test(host)) return false;
+        if (/CommentList\\.naver/i.test(path)) return false;
+        if (/postview\\.naver/i.test(path)) return true;
+        if (u.searchParams.get('logNo')) return true;
+        if (/^m\\.blog\\.naver\\.com$/.test(host)) return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
+        if (/^blog\\.naver\\.com$/.test(host)) return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
+      }catch(_){}
+      return false;
+    }
+    function scoreContainer(node, anchor){
+      var score = 0;
+      try{
+        var tag = (node.tagName || '').toLowerCase();
+        var hint = ((node.id || '') + ' ' + (typeof node.className === 'string' ? node.className : '')).toLowerCase();
+        var textLen = cleanText(node.textContent || '').length;
+        var linkCount = node.querySelectorAll ? node.querySelectorAll('a[href]').length : 0;
+        if (tag === 'article') score += 60;
+        else if (tag === 'li') score += 50;
+        else if (tag === 'section') score += 42;
+        else if (tag === 'div') score += 30;
+        if (/feed|list|item|card|post|article|wrap|box|inner|unit|contents|content/.test(hint)) score += 20;
+        if (textLen >= 20 && textLen <= 500) score += 20;
+        else if (textLen <= 900) score += 10;
+        if (linkCount >= 1 && linkCount <= 6) score += 12;
+        else if (linkCount <= 12) score += 8;
+        if (node.contains(anchor)) score += 10;
+        if (node.querySelector && node.querySelector('img')) score += 4;
+      }catch(_){}
+      return score;
+    }
+    function isSafeContainer(node){
+      try{
+        if (!node) return false;
+        var tag = (node.tagName || '').toLowerCase();
+        if (tag === 'html' || tag === 'body') return false;
+        if ((node.id || '').toLowerCase() === 'root') return false;
+        var textLen = cleanText(node.textContent || '').length;
+        var childCount = node.childElementCount || 0;
+        var linkCount = node.querySelectorAll ? node.querySelectorAll('a[href]').length : 0;
+        if (textLen < 8 || textLen > 1600) return false;
+        if (childCount > 60 || linkCount > 30) return false;
+        return true;
+      }catch(_){}
+      return false;
+    }
+    function findContainer(anchor){
+      var node = anchor;
+      var best = null;
+      var bestScore = -1;
+      for (var depth = 0; depth < 8 && node; depth += 1, node = node.parentElement){
+        if (!isSafeContainer(node)) continue;
+        var score = scoreContainer(node, anchor);
+        if (score > bestScore){
+          best = node;
+          bestScore = score;
+        }
+      }
+      return best;
+    }
+    function pickText(scope, selectors){
+      for (var i = 0; i < selectors.length; i++) {
+        var nodes = scope.querySelectorAll ? Array.from(scope.querySelectorAll(selectors[i])) : [];
+        for (var j = 0; j < nodes.length; j++) {
+          var value = cleanText(
+            (nodes[j].textContent || '') ||
+            (nodes[j].getAttribute && (
+              nodes[j].getAttribute('data-author') ||
+              nodes[j].getAttribute('aria-label') ||
+              nodes[j].getAttribute('title')
+            )) ||
+            ''
+          );
+          if (!value) continue;
+          if (value.length > 120) continue;
+          return value;
+        }
+      }
+      return '';
+    }
+    function getTitle(card, anchor){
+      return (
+        pickText(card, ['[class*="title"]', '[class*="subject"]', 'strong', 'h2', 'h3']) ||
+        cleanText(anchor.textContent || '') ||
+        cleanText(card.textContent || '').slice(0, 120)
+      );
+    }
+    function getAuthor(card){
+      return pickText(card, [
+        '[data-author]',
+        '[class*="author"]',
+        '[class*="nick"]',
+        '[class*="writer"]',
+        '[class*="blogger"]',
+        '[class*="name"]'
+      ]);
+    }
+
+    var seen = Object.create(null);
+    var items = [];
+    var anchors = Array.from(document.querySelectorAll('a[href]')).filter(function(anchor){
+      return isPostHref(anchor.getAttribute('href') || anchor.href || '');
+    });
+
+    anchors.forEach(function(anchor){
+      try{
+        var card = findContainer(anchor) || anchor;
+        if (!card || !isVisible(card)) return;
+        if (card.classList && card.classList.contains('rf-hide')) return;
+
+        var url = normalizeHref(anchor.getAttribute('href') || anchor.href || '');
+        if (!url || seen[url]) return;
+        seen[url] = true;
+
+        var title = getTitle(card, anchor);
+        var author = getAuthor(card);
+        var cardText = cleanText(card.textContent || '');
+        if (!title && cardText) title = cardText.slice(0, 120);
+        if (!title || title.length < 4) return;
+
+        items.push({
+          url: url,
+          title: title,
+          author: author || ''
+        });
+      }catch(_){}
+    });
+
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'POST_PLAYLIST',
+      items: items,
+      href: location.href
+    }));
+  }catch(e){
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'POST_PLAYLIST',
+      items: [],
+      error: String(e),
+      href: location.href
+    }));
+  }
+})();true;`;
+
 function isPostDetailUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
   try {
@@ -318,6 +496,33 @@ function isPostDetailUrl(rawUrl?: string): boolean {
     return false;
   }
   return false;
+}
+
+function isCommentListUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    return /CommentList\.naver/i.test(u.pathname || '');
+  } catch {
+    return false;
+  }
+}
+
+function getReaderPageKind(rawUrl?: string): ReaderPageKind {
+  if (isPostDetailUrl(rawUrl)) return 'post';
+  if (isCommentListUrl(rawUrl)) return 'comment';
+  return 'list';
+}
+
+function normalizeComparableUrl(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  try {
+    const u = new URL(rawUrl);
+    u.hash = '';
+    return u.href.replace(/\/$/, '');
+  } catch {
+    return String(rawUrl).trim();
+  }
 }
 
 export default function ReaderWebViewScreen() {
@@ -344,17 +549,30 @@ export default function ReaderWebViewScreen() {
   const [canGoBack, setCanGoBack] = React.useState(false);
   const [currentUrl, setCurrentUrl] = React.useState(initialUrl);
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
-  const [isPostPage, setIsPostPage] = React.useState<boolean>(isPostDetailUrl(initialUrl));
+  const [pageKind, setPageKind] = React.useState<ReaderPageKind>(() => getReaderPageKind(initialUrl));
   const [isReadingPost, setIsReadingPost] = React.useState(false);
+  const [isContinuousReading, setIsContinuousReading] = React.useState(false);
+  const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
+  const [postSearchInput, setPostSearchInput] = React.useState('');
   const [speechSpeedLevel, setSpeechSpeedLevel] = React.useState<1 | 2 | 3>(2);
   const [speechVoiceId, setSpeechVoiceId] = React.useState<string | undefined>(undefined);
   const speechRateRef = React.useRef(0.95);
   const speechSpeedLevelRef = React.useRef<1 | 2 | 3>(2);
   const speechVoiceIdRef = React.useRef<string | undefined>(undefined);
   const availableVoicesRef = React.useRef<DeviceSpeechVoice[]>([]);
+  const postSearchInputRef = React.useRef<TextInput>(null);
   const speechQueueRef = React.useRef<Array<{ text: string; pauseType: SpeechPauseType }>>([]);
   const speechPauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechStoppingRef = React.useRef(false);
+  const speechModeRef = React.useRef<'manual' | 'continuous' | null>(null);
+  const continuousActiveRef = React.useRef(false);
+  const continuousPlaylistRef = React.useRef<PlaylistItem[]>([]);
+  const continuousIndexRef = React.useRef(-1);
+  const continuousPendingUrlRef = React.useRef('');
+  const lastAutoReadUrlRef = React.useRef('');
+  const continuousCompletedCountRef = React.useRef(0);
+  const isPostPage = pageKind === 'post';
+  const canStartContinuousPlayback = pageKind === 'list';
 
   const speechRate = React.useMemo(() => {
     if (speechSpeedLevel === 1) return 0.85;
@@ -371,6 +589,24 @@ export default function ReaderWebViewScreen() {
   React.useEffect(() => {
     speechVoiceIdRef.current = speechVoiceId;
   }, [speechVoiceId]);
+  React.useEffect(() => {
+    continuousActiveRef.current = isContinuousReading;
+  }, [isContinuousReading]);
+  React.useEffect(() => {
+    setPostSearchInput(settings.postSearchKeyword);
+  }, [settings.postSearchKeyword]);
+  React.useEffect(() => {
+    if (!showPostSearchOverlay) return;
+    const timer = setTimeout(() => {
+      postSearchInputRef.current?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [showPostSearchOverlay]);
+  React.useEffect(() => {
+    if (pageKind !== 'list') {
+      setShowPostSearchOverlay(false);
+    }
+  }, [pageKind]);
 
   const cycleSpeechSpeed = React.useCallback(() => {
     setSpeechSpeedLevel((prev) => {
@@ -483,6 +719,8 @@ export default function ReaderWebViewScreen() {
       ownerOnly: !!s.ownerOnly,
       enableSearchFilter: !!s.enableSearchFilter,
       searchKeyword: s.searchKeyword || '',
+      enablePostSearchFilter: !!s.enablePostSearchFilter,
+      postSearchKeyword: s.postSearchKeyword || '',
       enableFavoriteFilter: !!s.enableFavoriteFilter,
       favoriteUsers: s.favoriteUsers || [],
     });
@@ -531,6 +769,38 @@ export default function ReaderWebViewScreen() {
     },
     [persist]
   );
+
+  const applyPostSearchKeyword = React.useCallback(
+    (value: string) => {
+      setPostSearchInput(value);
+      const current = settingsRef.current;
+      void persist({
+        ...current,
+        enablePostSearchFilter: !!value.trim(),
+        postSearchKeyword: value,
+      });
+    },
+    [persist]
+  );
+
+  const openPostSearchOverlay = React.useCallback(() => {
+    setPostSearchInput(settingsRef.current.postSearchKeyword || '');
+    setShowPostSearchOverlay(true);
+  }, []);
+
+  const closePostSearchOverlay = React.useCallback(() => {
+    setShowPostSearchOverlay(false);
+  }, []);
+
+  const clearPostSearchKeyword = React.useCallback(() => {
+    const current = settingsRef.current;
+    setPostSearchInput('');
+    void persist({
+      ...current,
+      enablePostSearchFilter: false,
+      postSearchKeyword: '',
+    });
+  }, [persist]);
 
   const addBlockedUser = React.useCallback(
     (name: string) => {
@@ -582,6 +852,186 @@ export default function ReaderWebViewScreen() {
     [addBlockedUser, addFavoriteUser]
   );
 
+  const navigateToUrl = React.useCallback((rawUrl: string) => {
+    const nextUrl = String(rawUrl || '').trim();
+    if (!nextUrl) return;
+    webRef.current?.injectJavaScript(`location.href=${JSON.stringify(nextUrl)}; true;`);
+  }, []);
+
+  const clearSpeechPauseTimer = React.useCallback(() => {
+    if (speechPauseTimerRef.current) {
+      clearTimeout(speechPauseTimerRef.current);
+      speechPauseTimerRef.current = null;
+    }
+  }, []);
+
+  const resetContinuousPlayback = React.useCallback(() => {
+    continuousActiveRef.current = false;
+    continuousPlaylistRef.current = [];
+    continuousIndexRef.current = -1;
+    continuousPendingUrlRef.current = '';
+    lastAutoReadUrlRef.current = '';
+    continuousCompletedCountRef.current = 0;
+    setIsContinuousReading(false);
+  }, []);
+
+  const stopSpeechPlayback = React.useCallback(() => {
+    speechStoppingRef.current = true;
+    speechQueueRef.current = [];
+    clearSpeechPauseTimer();
+    speechModeRef.current = null;
+    Speech.stop();
+    setIsReadingPost(false);
+  }, [clearSpeechPauseTimer]);
+
+  const moveContinuousToIndex = React.useCallback(
+    (nextIndex: number) => {
+      const playlist = continuousPlaylistRef.current;
+      if (nextIndex < 0 || nextIndex >= playlist.length) return false;
+      const nextItem = playlist[nextIndex];
+      continuousIndexRef.current = nextIndex;
+      continuousPendingUrlRef.current = normalizeComparableUrl(nextItem.url);
+      lastAutoReadUrlRef.current = '';
+      navigateToUrl(nextItem.url);
+      return true;
+    },
+    [navigateToUrl]
+  );
+
+  const advanceContinuousPlayback = React.useCallback(
+    (completedCurrent: boolean) => {
+      if (!continuousActiveRef.current) return;
+      if (completedCurrent) {
+        continuousCompletedCountRef.current += 1;
+      }
+
+      const nextIndex = continuousIndexRef.current + 1;
+      if (nextIndex >= continuousPlaylistRef.current.length) {
+        const completedCount = continuousCompletedCountRef.current;
+        resetContinuousPlayback();
+        if (completedCount > 0) {
+          Alert.alert('연속 재생 완료', `${completedCount}개 게시글을 모두 읽었어요.`);
+        } else {
+          Alert.alert('알림', '연속 재생할 게시글을 찾지 못했어요.');
+        }
+        return;
+      }
+
+      moveContinuousToIndex(nextIndex);
+    },
+    [moveContinuousToIndex, resetContinuousPlayback]
+  );
+
+  const requestPostContentExtraction = React.useCallback(() => {
+    webRef.current?.injectJavaScript(POST_CONTENT_EXTRACT_IIFE);
+  }, []);
+
+  const requestContinuousPostRead = React.useCallback(
+    (rawUrl?: string) => {
+      if (!continuousActiveRef.current) return;
+      const current = normalizeComparableUrl(rawUrl || currentUrl);
+      if (!current || !isPostDetailUrl(current)) return;
+
+      const pending = continuousPendingUrlRef.current;
+      if (pending && pending !== current) return;
+      if (lastAutoReadUrlRef.current === current) return;
+
+      lastAutoReadUrlRef.current = current;
+      setTimeout(() => {
+        if (!continuousActiveRef.current) return;
+        if (continuousPendingUrlRef.current && continuousPendingUrlRef.current !== current) return;
+        requestPostContentExtraction();
+      }, 350);
+    },
+    [currentUrl, requestPostContentExtraction]
+  );
+
+  const startSpeechQueue = React.useCallback(
+    (
+      queue: Array<{ text: string; pauseType: SpeechPauseType }>,
+      mode: 'manual' | 'continuous'
+    ) => {
+      speechStoppingRef.current = false;
+      speechQueueRef.current = queue;
+      clearSpeechPauseTimer();
+      Speech.stop();
+      speechModeRef.current = mode;
+      setIsReadingPost(true);
+
+      const speakFromQueue = () => {
+        if (speechStoppingRef.current) {
+          setIsReadingPost(false);
+          return;
+        }
+
+        const current = speechQueueRef.current.shift();
+        if (!current) {
+          setIsReadingPost(false);
+          const finishedMode = speechModeRef.current;
+          speechModeRef.current = null;
+          if (finishedMode === 'continuous' && continuousActiveRef.current) {
+            advanceContinuousPlayback(true);
+          }
+          return;
+        }
+
+        const selectedVoice = speechVoiceIdRef.current;
+        const hasSelectedVoice =
+          !!selectedVoice &&
+          availableVoicesRef.current.some(
+            (voice) => String(voice.identifier || '') === String(selectedVoice)
+          );
+        const voiceToUse = hasSelectedVoice ? selectedVoice : undefined;
+
+        Speech.speak(current.text, {
+          language: 'ko-KR',
+          rate: speechRateRef.current,
+          pitch: 0.9,
+          voice: voiceToUse,
+          onDone: () => {
+            if (speechStoppingRef.current) {
+              setIsReadingPost(false);
+              return;
+            }
+            clearSpeechPauseTimer();
+            speechPauseTimerRef.current = setTimeout(() => {
+              speechPauseTimerRef.current = null;
+              speakFromQueue();
+            }, getPauseMs(current.pauseType));
+          },
+          onStopped: () => {
+            if (speechStoppingRef.current) {
+              setIsReadingPost(false);
+              speechModeRef.current = null;
+            }
+          },
+          onError: () => {
+            if (voiceToUse) {
+              setSpeechVoiceId(undefined);
+              speechQueueRef.current.unshift(current);
+              clearSpeechPauseTimer();
+              speechPauseTimerRef.current = setTimeout(() => {
+                speechPauseTimerRef.current = null;
+                speakFromQueue();
+              }, 0);
+              return;
+            }
+
+            setIsReadingPost(false);
+            const failedMode = speechModeRef.current;
+            speechModeRef.current = null;
+            if (failedMode === 'continuous' && continuousActiveRef.current) {
+              advanceContinuousPlayback(false);
+            }
+          },
+        });
+      };
+
+      speakFromQueue();
+    },
+    [advanceContinuousPlayback, clearSpeechPauseTimer, getPauseMs]
+  );
+
   // 4) 브리지 메시지 처리
   const onMessage = React.useCallback(
     (e: any) => {
@@ -607,16 +1057,20 @@ export default function ReaderWebViewScreen() {
           console.log('[Filter Stats]', msg);
         }
 
+        if (msg?.type === 'POST_STATS') {
+          console.log('[Post Filter Stats]', msg);
+        }
+
         if (msg?.type === 'LONGPRESS_AUTHOR' && msg.author) {
           handleAuthorLongPress(String(msg.author));
         }
 
         if (msg?.type === 'PAGE_INFO') {
           const href = String(msg.href || '');
-          const detailPost = isPostDetailUrl(href);
-          setIsPostPage(detailPost);
+          const nextPageKind = getReaderPageKind(href);
+          setPageKind(nextPageKind);
 
-          if (detailPost && msg.title) {
+          if (nextPageKind === 'post' && msg.title) {
             const title = (msg.title || '').toString().trim();
             if (!title.startsWith('댓글 : ')) {
               setHeaderTitle(title);
@@ -624,12 +1078,60 @@ export default function ReaderWebViewScreen() {
           } else {
             setHeaderTitle('');
           }
+
+          if (nextPageKind === 'post') {
+            requestContinuousPostRead(href);
+          }
+        }
+
+        if (msg?.type === 'POST_PLAYLIST') {
+          const items: Array<any> = Array.isArray(msg.items) ? msg.items : [];
+          const seen = new Set<string>();
+          const playlist = items
+            .map((item: any) => {
+              const url = normalizeComparableUrl(item?.url);
+              return {
+                url,
+                title: String(item?.title || '').trim(),
+                author: String(item?.author || '').trim(),
+              };
+            })
+            .filter((item: PlaylistItem): item is PlaylistItem => {
+              if (!item.url || seen.has(item.url)) return false;
+              seen.add(item.url);
+              return true;
+            });
+
+          if (!playlist.length) {
+            resetContinuousPlayback();
+            Alert.alert('알림', '현재 화면에서 연속 재생할 게시글을 찾지 못했어요.');
+            return;
+          }
+
+          continuousPlaylistRef.current = playlist;
+          continuousIndexRef.current = -1;
+          continuousPendingUrlRef.current = '';
+          lastAutoReadUrlRef.current = '';
+          continuousCompletedCountRef.current = 0;
+          continuousActiveRef.current = true;
+          setIsContinuousReading(true);
+          moveContinuousToIndex(0);
         }
 
         if (msg?.type === 'POST_CONTENT_TEXT') {
           const content = String(msg.text || '').trim();
+          const messageUrl = normalizeComparableUrl(msg.href);
+          const isContinuousTurn =
+            continuousActiveRef.current &&
+            !!messageUrl &&
+            messageUrl === continuousPendingUrlRef.current;
+
           if (!content) {
             setIsReadingPost(false);
+            if (isContinuousTurn) {
+              advanceContinuousPlayback(false);
+              return;
+            }
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
             return;
           }
@@ -637,131 +1139,109 @@ export default function ReaderWebViewScreen() {
 
           if (!queue.length) {
             setIsReadingPost(false);
+            if (isContinuousTurn) {
+              advanceContinuousPlayback(false);
+              return;
+            }
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
             return;
           }
 
-          speechStoppingRef.current = false;
-          speechQueueRef.current = queue;
-          setIsReadingPost(true);
-          Speech.stop();
-          const speakFromQueue = () => {
-            if (speechStoppingRef.current) {
-              setIsReadingPost(false);
-              return;
-            }
-            const current = speechQueueRef.current.shift();
-            if (!current) {
-              setIsReadingPost(false);
-              return;
-            }
-            const selectedVoice = speechVoiceIdRef.current;
-            const hasSelectedVoice =
-              !!selectedVoice &&
-              availableVoicesRef.current.some(
-                (voice) => String(voice.identifier || '') === String(selectedVoice)
-              );
-            const voiceToUse = hasSelectedVoice ? selectedVoice : undefined;
-            Speech.speak(current.text, {
-              language: 'ko-KR',
-              rate: speechRateRef.current,
-              pitch: 0.9,
-              voice: voiceToUse,
-              onDone: () => {
-                if (speechStoppingRef.current) {
-                  setIsReadingPost(false);
-                  return;
-                }
-                if (speechPauseTimerRef.current) clearTimeout(speechPauseTimerRef.current);
-                speechPauseTimerRef.current = setTimeout(() => {
-                  speechPauseTimerRef.current = null;
-                  speakFromQueue();
-                }, getPauseMs(current.pauseType));
-              },
-              onStopped: () => setIsReadingPost(false),
-              onError: () => {
-                if (voiceToUse) {
-                  setSpeechVoiceId(undefined);
-                  speechQueueRef.current.unshift(current);
-                  if (speechPauseTimerRef.current) clearTimeout(speechPauseTimerRef.current);
-                  speechPauseTimerRef.current = setTimeout(() => {
-                    speechPauseTimerRef.current = null;
-                    speakFromQueue();
-                  }, 0);
-                  return;
-                }
-                setIsReadingPost(false);
-              },
-            });
-          };
-          speakFromQueue();
+          startSpeechQueue(queue, isContinuousTurn ? 'continuous' : 'manual');
         }
       } catch (err) {
         console.error('Error handling WebView message:', err);
       }
     },
-    [applyRulesToWeb, getPauseMs, handleAuthorLongPress]
+    [
+      advanceContinuousPlayback,
+      applyRulesToWeb,
+      handleAuthorLongPress,
+      moveContinuousToIndex,
+      requestContinuousPostRead,
+      resetContinuousPlayback,
+      startSpeechQueue,
+    ]
   );
 
   // 5) URL/히스토리 추적 (로그인 리디렉션 등도 캐치)
-  const onNavChange = (s: WebViewNavigation) => {
-    try {
-      setCanGoBack(!!s.canGoBack);
-      if (s.url) {
-        setCurrentUrl(s.url);
-        if (!/postview\.naver|CommentList\.naver/i.test(new URL(s.url).pathname)) {
-          setHeaderTitle('');
+  const onNavChange = React.useCallback(
+    (s: WebViewNavigation) => {
+      try {
+        setCanGoBack(!!s.canGoBack);
+        if (s.url) {
+          const nextPageKind = getReaderPageKind(s.url);
+          setCurrentUrl(s.url);
+          setPageKind(nextPageKind);
+          if (nextPageKind !== 'post') {
+            setHeaderTitle('');
+          }
+          if (nextPageKind === 'post') {
+            requestContinuousPostRead(s.url);
+          }
+          if (nextPageKind === 'comment' && continuousActiveRef.current) {
+            resetContinuousPlayback();
+            stopSpeechPlayback();
+          }
         }
-        setIsPostPage(isPostDetailUrl(s.url));
+      } catch {
+        // ignore parse errors
       }
-    } catch {
-      // ignore parse errors
-    }
-  };
+    },
+    [requestContinuousPostRead, resetContinuousPlayback, stopSpeechPlayback]
+  );
 
   const handleReadPost = React.useCallback(() => {
     if (isReadingPost) {
-      speechStoppingRef.current = true;
-      speechQueueRef.current = [];
-      if (speechPauseTimerRef.current) {
-        clearTimeout(speechPauseTimerRef.current);
-        speechPauseTimerRef.current = null;
-      }
-      Speech.stop();
-      setIsReadingPost(false);
+      stopSpeechPlayback();
       return;
     }
-    webRef.current?.injectJavaScript(POST_CONTENT_EXTRACT_IIFE);
-  }, [isReadingPost]);
+    requestPostContentExtraction();
+  }, [isReadingPost, requestPostContentExtraction, stopSpeechPlayback]);
+
+  const handleContinuousPlayback = React.useCallback(() => {
+    if (isContinuousReading) {
+      resetContinuousPlayback();
+      stopSpeechPlayback();
+      return;
+    }
+    if (!canStartContinuousPlayback) return;
+
+    continuousPlaylistRef.current = [];
+    continuousIndexRef.current = -1;
+    continuousPendingUrlRef.current = '';
+    lastAutoReadUrlRef.current = '';
+    continuousCompletedCountRef.current = 0;
+    continuousActiveRef.current = false;
+    stopSpeechPlayback();
+    webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
+  }, [canStartContinuousPlayback, isContinuousReading, resetContinuousPlayback, stopSpeechPlayback]);
 
   React.useEffect(() => {
     return () => {
       speechStoppingRef.current = true;
       speechQueueRef.current = [];
-      if (speechPauseTimerRef.current) {
-        clearTimeout(speechPauseTimerRef.current);
-        speechPauseTimerRef.current = null;
-      }
+      clearSpeechPauseTimer();
+      speechModeRef.current = null;
       Speech.stop();
+      continuousActiveRef.current = false;
+      continuousPlaylistRef.current = [];
+      continuousIndexRef.current = -1;
+      continuousPendingUrlRef.current = '';
+      lastAutoReadUrlRef.current = '';
+      continuousCompletedCountRef.current = 0;
     };
-  }, []);
+  }, [clearSpeechPauseTimer]);
 
   React.useEffect(() => {
     void pickPreferredVoice();
   }, [pickPreferredVoice]);
 
   React.useEffect(() => {
-    if (!isPostPage && isReadingPost) {
-      speechStoppingRef.current = true;
-      speechQueueRef.current = [];
-      if (speechPauseTimerRef.current) {
-        clearTimeout(speechPauseTimerRef.current);
-        speechPauseTimerRef.current = null;
-      }
-      Speech.stop();
-      setIsReadingPost(false);
+    if (pageKind !== 'post' && isReadingPost) {
+      stopSpeechPlayback();
     }
-  }, [isPostPage, isReadingPost]);
+  }, [isReadingPost, pageKind, stopSpeechPlayback]);
 
   // 6) 메인으로 복귀
   const goToInitialScreen = React.useCallback(() => {
@@ -769,6 +1249,12 @@ export default function ReaderWebViewScreen() {
   }, [navigation]);
 
   const handleBack = React.useCallback(() => {
+    if (isContinuousReading) {
+      resetContinuousPlayback();
+    }
+    if (isReadingPost) {
+      stopSpeechPlayback();
+    }
     if (isStartUrl(currentUrl) || isLoginDomain(currentUrl) || isHomeUrl(currentUrl)) {
       goToInitialScreen();
       return;
@@ -783,7 +1269,16 @@ export default function ReaderWebViewScreen() {
     }
     const js = `location.href='${HOME_URL.replace(/'/g, "\\'")}'; true;`;
     webRef.current?.injectJavaScript(js);
-  }, [canGoBack, currentUrl, HOME_URL, goToInitialScreen]);
+  }, [
+    HOME_URL,
+    canGoBack,
+    currentUrl,
+    goToInitialScreen,
+    isContinuousReading,
+    isReadingPost,
+    resetContinuousPlayback,
+    stopSpeechPlayback,
+  ]);
 
   React.useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -798,6 +1293,7 @@ export default function ReaderWebViewScreen() {
     settings.enableUserFilter && settings.blockedUsers.length > 0,
     settings.ownerOnly,
     settings.enableSearchFilter && !!settings.searchKeyword,
+    settings.enablePostSearchFilter && !!settings.postSearchKeyword,
     settings.enableFavoriteFilter && (settings.favoriteUsers?.length ?? 0) > 0,
   ].filter(Boolean).length;
 
@@ -857,7 +1353,27 @@ export default function ReaderWebViewScreen() {
         </Text>
 
         <View style={S.sideRight}>
-          {isPostPage && (
+          {pageKind === 'list' && (
+            <Pressable
+              onPress={showPostSearchOverlay ? closePostSearchOverlay : openPostSearchOverlay}
+              style={[
+                S.reqBtn,
+                {
+                  borderColor:
+                    showPostSearchOverlay || (settings.enablePostSearchFilter && !!settings.postSearchKeyword)
+                      ? '#0284c7'
+                      : palette.buttonBorder,
+                  backgroundColor:
+                    showPostSearchOverlay || (settings.enablePostSearchFilter && !!settings.postSearchKeyword)
+                      ? '#e0f2fe'
+                      : palette.buttonBackground,
+                },
+              ]}
+            >
+              <Text style={[S.reqText, { color: '#0369a1' }]}>⌕</Text>
+            </Pressable>
+          )}
+          {isPostPage && !isContinuousReading && (
             <Pressable
               onPress={handleReadPost}
               style={[
@@ -870,6 +1386,27 @@ export default function ReaderWebViewScreen() {
             >
               <Text style={[S.reqText, { color: palette.textPrimary }]}>
                 {isReadingPost ? '중지' : '읽기'}
+              </Text>
+            </Pressable>
+          )}
+          {(canStartContinuousPlayback || isContinuousReading) && (
+            <Pressable
+              onPress={handleContinuousPlayback}
+              style={[
+                S.reqBtn,
+                {
+                  borderColor: isContinuousReading ? '#0284c7' : palette.buttonBorder,
+                  backgroundColor: isContinuousReading ? '#0ea5e9' : palette.buttonBackground,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  S.reqText,
+                  { color: isContinuousReading ? '#ffffff' : palette.textPrimary },
+                ]}
+              >
+                {isContinuousReading ? '연속중지' : '연속'}
               </Text>
             </Pressable>
           )}
@@ -892,6 +1429,40 @@ export default function ReaderWebViewScreen() {
           </Pressable>
         </View>
       </View>
+
+      {showPostSearchOverlay && (
+        <View pointerEvents="box-none" style={S.searchOverlayWrap}>
+          <View
+            style={[
+              S.searchOverlay,
+              {
+                backgroundColor: palette.headerBackground,
+                borderColor: palette.headerBorder,
+              },
+            ]}
+          >
+            <TextInput
+              ref={postSearchInputRef}
+              value={postSearchInput}
+              onChangeText={applyPostSearchKeyword}
+              placeholder="게시글 검색"
+              placeholderTextColor={palette.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              style={[S.searchInput, { color: palette.textPrimary }]}
+            />
+            {!!postSearchInput && (
+              <Pressable onPress={clearPostSearchKeyword} style={S.searchActionBtn}>
+                <Text style={[S.searchActionText, { color: palette.textSecondary }]}>지우기</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={closePostSearchOverlay} style={S.searchActionBtn}>
+              <Text style={[S.searchActionText, { color: palette.textPrimary }]}>닫기</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       <WebView
         ref={webRef}
@@ -990,5 +1561,38 @@ const S = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
+  },
+  searchOverlayWrap: {
+    position: 'absolute',
+    top: 56,
+    left: 12,
+    right: 12,
+    zIndex: 20,
+  },
+  searchOverlay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    paddingVertical: 0,
+  },
+  searchActionBtn: {
+    marginLeft: 12,
+    paddingVertical: 4,
+  },
+  searchActionText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

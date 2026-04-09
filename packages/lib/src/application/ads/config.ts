@@ -113,7 +113,7 @@ export const ADMOB_REWARDED_UNIT = resolveRewardedUnitId();
 
 export const TEST_REWARDED_INTERSTITIAL_ANDROID = 'ca-app-pub-3940256099942544/5354046379';
 export const TEST_REWARDED_INTERSTITIAL_IOS = 'ca-app-pub-3940256099942544/6978759866';
-export const PROD_REWARDED_INTERSTITIAL_ANDROID = 'ca-app-pub-xxxxxxxxxxxxxxxx/cccccccccc';
+export const PROD_REWARDED_INTERSTITIAL_ANDROID = 'ca-app-pub-9645594756662674/5121849839';
 export const PROD_REWARDED_INTERSTITIAL_IOS = 'ca-app-pub-xxxxxxxxxxxxxxxx/dddddddddd';
 
 let didWarnInvalidProdRewardedInterstitial = false;

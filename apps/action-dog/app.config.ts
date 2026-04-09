@@ -5,7 +5,7 @@ const androidClientId =
   '853048972814-hampd3qs881f3aflspdc39bbbpun00a9.apps.googleusercontent.com';
 
 const admobAndroidAppId =
-  process.env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID ?? 'ca-app-pub-3940256099942544~3347511713';
+  process.env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID ?? 'ca-app-pub-9645594756662674~7786638014';
 
 const admobIosAppId =
   process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID ?? 'ca-app-pub-3940256099942544~1458002511';
@@ -13,7 +13,7 @@ const admobIosAppId =
 const config: ExpoConfig = {
   name: 'Action Dog',
   slug: 'action-dog',
-  version: '0.2.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon-square.png',
   scheme: 'actiondog',
@@ -48,7 +48,7 @@ const config: ExpoConfig = {
         ios: process.env.EXPO_PUBLIC_ADMOB_REWARDED_UNIT_ID_IOS ?? '',
       },
       rewardedInterstitialUnitIds: {
-        android: process.env.EXPO_PUBLIC_ADMOB_REWARDED_INTERSTITIAL_UNIT_ID_ANDROID ?? '',
+        android: process.env.EXPO_PUBLIC_ADMOB_REWARDED_INTERSTITIAL_UNIT_ID_ANDROID ?? 'ca-app-pub-9645594756662674/5121849839',
         ios: process.env.EXPO_PUBLIC_ADMOB_REWARDED_INTERSTITIAL_UNIT_ID_IOS ?? '',
       },
     },

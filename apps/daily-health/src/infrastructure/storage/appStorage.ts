@@ -140,6 +140,18 @@ export const AppStorage = {
         `UPDATE ${PROGRAMS_TABLE} SET userId = ? WHERE userId IS NULL`,
         [userId]
       );
+      if (userId !== 'local') {
+        await getDb().runAsync(
+          `UPDATE ${PROGRAMS_TABLE}
+           SET userId = ?
+           WHERE deletedAt IS NULL
+             AND userId = 'local'
+             AND id NOT IN (
+               SELECT id FROM ${PROGRAMS_TABLE} WHERE userId = ?
+             )`,
+          [userId, userId]
+        );
+      }
     }
     // Soft Delete된 항목 제외
     const rows = await getDb().getAllAsync<ProgramRow>(
