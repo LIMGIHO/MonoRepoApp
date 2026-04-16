@@ -63,6 +63,15 @@ react {
     autolinkLibrariesWithApp()
 }
 
+afterEvaluate {
+    tasks.matching { task ->
+        task.name == "createBundleReleaseJsAndAssets"
+    }.configureEach { task ->
+        // 로컬 release 재설치 시 오래된 JS 번들이 남지 않도록 항상 새로 생성한다.
+        task.outputs.upToDateWhen { false }
+    }
+}
+
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */

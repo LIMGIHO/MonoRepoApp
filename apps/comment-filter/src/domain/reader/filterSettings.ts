@@ -17,6 +17,7 @@ export type FilterSettings = {
   searchKeyword: string;
   enablePostSearchFilter: boolean;
   postSearchKeyword: string;
+  enablePostSearchDeepScan: boolean;
   enableFavoriteFilter: boolean;
   favoriteUsers: string[];
 };
@@ -35,6 +36,7 @@ export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   searchKeyword: '',
   enablePostSearchFilter: false,
   postSearchKeyword: '',
+  enablePostSearchDeepScan: false,
   enableFavoriteFilter: false,
   favoriteUsers: [],
 };
@@ -64,5 +66,6 @@ export const normalizeFilterSettings = (
       typeof base.postSearchKeyword === 'string'
         ? base.postSearchKeyword.trim()
         : '',
+    enablePostSearchDeepScan: !!base.enablePostSearchDeepScan,
   };
 };

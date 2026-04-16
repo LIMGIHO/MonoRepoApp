@@ -11,6 +11,10 @@ const MAX_INPUTS_PER_TICK = 3;
 
 type PendingInput = { type: 'lane'; lane: number } | { type: 'drop' };
 
+// Defensive singleton guard for the game loop interval.
+// If a previous screen instance fails to unmount in time, we still keep one loop.
+let activeGameLoopTimer: ReturnType<typeof setInterval> | null = null;
+
 const toNumber = (value: string | null): number => {
   if (!value) {
     return 0;
@@ -57,6 +61,11 @@ export const useActionDogGame = () => {
   }, []);
 
   useEffect(() => {
+    if (activeGameLoopTimer) {
+      clearInterval(activeGameLoopTimer);
+      activeGameLoopTimer = null;
+    }
+
     const timer = setInterval(() => {
       setState((prev) => {
         let next = stepGame(prev, TICK_MS, Math.random);
@@ -78,9 +87,13 @@ export const useActionDogGame = () => {
         return next;
       });
     }, TICK_MS);
+    activeGameLoopTimer = timer;
 
     return () => {
       clearInterval(timer);
+      if (activeGameLoopTimer === timer) {
+        activeGameLoopTimer = null;
+      }
     };
   }, []);
 

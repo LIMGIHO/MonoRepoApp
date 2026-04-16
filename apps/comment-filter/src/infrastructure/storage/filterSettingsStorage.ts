@@ -8,6 +8,16 @@ import {
   normalizeFilterSettings,
 } from '../../domain/reader/filterSettings';
 
+function toPersistentFilterSettings(settings: FilterSettings): FilterSettings {
+  return normalizeFilterSettings({
+    ...settings,
+    // 게시글 검색은 현재 페이지에서만 쓰는 임시 상태라 저장하지 않는다.
+    enablePostSearchFilter: false,
+    postSearchKeyword: '',
+    enablePostSearchDeepScan: false,
+  });
+}
+
 export async function loadFilterSettingsFromStorage(): Promise<FilterSettings> {
   try {
     const entries = await AsyncStorage.multiGet([
@@ -64,18 +74,19 @@ export async function loadFilterSettingsFromStorage(): Promise<FilterSettings> {
       ],
     });
 
-    return merged;
+    return toPersistentFilterSettings(merged);
   } catch (error) {
     console.warn('[FilterSettingsStorage] load failed', error);
-    return normalizeFilterSettings();
+    return toPersistentFilterSettings(normalizeFilterSettings());
   }
 }
 
 export async function saveFilterSettingsToStorage(settings: FilterSettings): Promise<void> {
   try {
-    const payload = JSON.stringify(settings);
-    const favorites = JSON.stringify(settings.favoriteUsers ?? []);
-    const blocked = JSON.stringify(settings.blockedUsers ?? []);
+    const persistent = toPersistentFilterSettings(settings);
+    const payload = JSON.stringify(persistent);
+    const favorites = JSON.stringify(persistent.favoriteUsers ?? []);
+    const blocked = JSON.stringify(persistent.blockedUsers ?? []);
     await AsyncStorage.multiSet([
       [FILTER_SETTINGS_KEY, payload],
       [LEGACY_FILTER_FAVORITES_KEY, favorites],

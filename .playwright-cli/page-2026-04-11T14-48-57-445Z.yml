@@ -1,0 +1,39 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - banner [ref=e4]:
+      - heading "NAVER blog" [level=1] [ref=e6]:
+        - button "NAVER" [ref=e7] [cursor=pointer]:
+          - generic [ref=e9]: NAVER
+        - link "blog" [ref=e10] [cursor=pointer]:
+          - /url: /Recommendation.naver
+          - generic [ref=e12]: blog
+      - generic [ref=e13]:
+        - button "검색" [ref=e14] [cursor=pointer]:
+          - generic "검색" [ref=e15]
+        - button "MY메뉴 열기" [ref=e16] [cursor=pointer]:
+          - generic "MY메뉴 열기" [ref=e17]
+    - navigation [ref=e18]:
+      - generic [ref=e19]:
+        - link "홈" [ref=e21] [cursor=pointer]:
+          - /url: /FeedList.naver
+          - generic [ref=e22]: 홈
+        - generic [ref=e23]:
+          - link "탐색" [ref=e25] [cursor=pointer]:
+            - /url: /Recommendation.naver
+            - generic [ref=e26]: 탐색
+          - generic [ref=e27]: 새로워진 탐색 피드를 만나보세요
+        - link "이웃목록" [ref=e29] [cursor=pointer]:
+          - /url: /BuddyList.naver
+          - generic [ref=e30]: 이웃목록
+        - link "내소식" [ref=e32] [cursor=pointer]:
+          - /url: /News.naver
+          - generic [ref=e33]: 내소식
+        - link "내블로그" [ref=e35] [cursor=pointer]:
+          - /url: https://m.blog.naver.com/PostList.naver?blogId=
+          - generic [ref=e36]: 내블로그
+  - list [ref=e44]:
+    - listitem [ref=e45]:
+      - button "전체" [ref=e46] [cursor=pointer]
+    - listitem [ref=e47]:
+      - button "관심 주제 설정" [ref=e48] [cursor=pointer]:
+        - generic [ref=e50]: 관심 주제 설정

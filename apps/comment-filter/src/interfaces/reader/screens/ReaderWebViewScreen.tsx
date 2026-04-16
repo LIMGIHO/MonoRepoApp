@@ -64,6 +64,17 @@ type PlaylistItem = {
   author: string;
 };
 type ReaderPageKind = 'list' | 'post' | 'comment';
+type PostSearchStats = {
+  active: boolean;
+  query: string;
+  total: number;
+  matched: number;
+  hidden: number;
+  deepScan: boolean;
+  loadedMatch: boolean;
+  pageHost: string;
+  pagePath: string;
+};
 
 // 제목 프로브(IIFE) – 포스트 및 댓글 페이지에서 제목을 RN으로 전송
 const TITLE_PROBE_IIFE = `(function(){
@@ -514,6 +525,23 @@ function getReaderPageKind(rawUrl?: string): ReaderPageKind {
   return 'list';
 }
 
+function isPostListUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    const host = (u.hostname || '').toLowerCase();
+    const path = u.pathname || '';
+    const segments = path.split('/').filter(Boolean);
+    if (!/(^|\.)blog\.naver\.com$/.test(host)) return false;
+    if (isPostDetailUrl(rawUrl) || isCommentListUrl(rawUrl)) return false;
+    if (/FeedList\.naver|PostList\.naver|BlogHome\.naver|MyLogPostList\.naver/i.test(path)) return true;
+    if ((/^m\.blog\.naver\.com$/.test(host) || /^blog\.naver\.com$/.test(host)) && segments.length === 1) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 function normalizeComparableUrl(rawUrl?: string): string {
   if (!rawUrl) return '';
   try {
@@ -554,6 +582,7 @@ export default function ReaderWebViewScreen() {
   const [isContinuousReading, setIsContinuousReading] = React.useState(false);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
+  const [postSearchStats, setPostSearchStats] = React.useState<PostSearchStats | null>(null);
   const [speechSpeedLevel, setSpeechSpeedLevel] = React.useState<1 | 2 | 3>(2);
   const [speechVoiceId, setSpeechVoiceId] = React.useState<string | undefined>(undefined);
   const speechRateRef = React.useRef(0.95);
@@ -572,7 +601,26 @@ export default function ReaderWebViewScreen() {
   const lastAutoReadUrlRef = React.useRef('');
   const continuousCompletedCountRef = React.useRef(0);
   const isPostPage = pageKind === 'post';
-  const canStartContinuousPlayback = pageKind === 'list';
+  const canUsePostListActions = isPostListUrl(currentUrl);
+  const canStartContinuousPlayback = canUsePostListActions;
+  const postSearchQuery = postSearchInput.trim();
+  const isPostSearchDeepScanActive =
+    !!settings.enablePostSearchFilter && !!settings.postSearchKeyword && !!settings.enablePostSearchDeepScan;
+  const visiblePostSearchStats =
+    postSearchStats && postSearchStats.query === postSearchQuery ? postSearchStats : null;
+  const postSearchStatusText = React.useMemo(() => {
+    if (!postSearchQuery) return '';
+    if (!visiblePostSearchStats || !visiblePostSearchStats.active) {
+      return '현재 화면에서 바로 찾습니다';
+    }
+    if (visiblePostSearchStats.matched > 0) {
+      return `${visiblePostSearchStats.matched}건 표시 중`;
+    }
+    if (visiblePostSearchStats.deepScan) {
+      return '아래 게시글 계속 찾는 중';
+    }
+    return '현재 화면에는 결과 없음';
+  }, [postSearchQuery, visiblePostSearchStats]);
 
   const speechRate = React.useMemo(() => {
     if (speechSpeedLevel === 1) return 0.85;
@@ -603,10 +651,10 @@ export default function ReaderWebViewScreen() {
     return () => clearTimeout(timer);
   }, [showPostSearchOverlay]);
   React.useEffect(() => {
-    if (pageKind !== 'list') {
+    if (!canUsePostListActions) {
       setShowPostSearchOverlay(false);
     }
-  }, [pageKind]);
+  }, [canUsePostListActions]);
 
   const cycleSpeechSpeed = React.useCallback(() => {
     setSpeechSpeedLevel((prev) => {
@@ -711,7 +759,14 @@ export default function ReaderWebViewScreen() {
   // 2) DOM 필터 룰 주입
   const applyRulesToWeb = React.useCallback((raw: FilterSettings) => {
     const s = normalizeFilterSettings(raw);
-    const payload = JSON.stringify({
+    console.log('[ReaderWebView] applyRulesToWeb', {
+      enablePostSearchFilter: !!s.enablePostSearchFilter,
+      postSearchKeyword: s.postSearchKeyword || '',
+      enablePostSearchDeepScan: !!s.enablePostSearchDeepScan,
+      enableSearchFilter: !!s.enableSearchFilter,
+      searchKeyword: s.searchKeyword || '',
+    });
+    const rulesObject = {
       enableLikeFilter: s.enableLikeFilter,
       minLikes: s.minLikes | 0,
       enableUserFilter: s.enableUserFilter,
@@ -721,12 +776,46 @@ export default function ReaderWebViewScreen() {
       searchKeyword: s.searchKeyword || '',
       enablePostSearchFilter: !!s.enablePostSearchFilter,
       postSearchKeyword: s.postSearchKeyword || '',
+      enablePostSearchDeepScan: !!s.enablePostSearchDeepScan,
       enableFavoriteFilter: !!s.enableFavoriteFilter,
       favoriteUsers: s.favoriteUsers || [],
-    });
+    };
+    const payload = JSON.stringify(rulesObject);
     const safePayload = payload.replace(/</g, '\\u003C');
     const literal = JSON.stringify(safePayload);
-    const code = `try{window.__RF_SET_RULES && window.__RF_SET_RULES(${literal});}catch(_){};true;`;
+    const bridgeMessage = JSON.stringify({
+      type: 'RF_SET_RULES',
+      rules: rulesObject,
+    }).replace(/</g, '\\u003C');
+    const code = `(function(){
+      try{
+        var payload = ${literal};
+        function clearDebugBadge(win){
+          try{
+            var doc = win.document;
+            if (!doc || !doc.body) return;
+            var id = '__rf-post-search-canary';
+            var node = doc.getElementById(id);
+            if (node && node.parentNode) {
+              node.parentNode.removeChild(node);
+            }
+          } catch (_) {}
+        }
+        function applyTo(win, depth){
+          if (!win || depth > 6) return;
+          try{ clearDebugBadge(win); }catch(_){}
+          try{ win.__RF_SET_RULES && win.__RF_SET_RULES(payload); }catch(_){}
+          try{
+            var frameCount = win.frames ? win.frames.length : 0;
+            for (var i = 0; i < frameCount; i += 1) {
+              applyTo(win.frames[i], depth + 1);
+            }
+          }catch(_){}
+        }
+        applyTo(window, 0);
+      }catch(_){}
+    })();true;`;
+    webRef.current?.postMessage(bridgeMessage);
     webRef.current?.injectJavaScript(code);
   }, []);
 
@@ -753,12 +842,12 @@ export default function ReaderWebViewScreen() {
     async (next: FilterSettings) => {
       const normalized = normalizeFilterSettings(next);
       updateSettings(normalized);
+      applyRulesToWeb(normalized);
       try {
         await persistFilterSettings(normalized);
       } catch (error) {
         console.warn('[ReaderWebView] failed to persist filter settings', error);
       }
-      applyRulesToWeb(normalized);
     },
     [applyRulesToWeb, updateSettings]
   );
@@ -774,10 +863,15 @@ export default function ReaderWebViewScreen() {
     (value: string) => {
       setPostSearchInput(value);
       const current = settingsRef.current;
+      console.log('[Post Search Input]', {
+        value,
+        enabled: !!value.trim(),
+      });
       void persist({
         ...current,
         enablePostSearchFilter: !!value.trim(),
         postSearchKeyword: value,
+        enablePostSearchDeepScan: false,
       });
     },
     [persist]
@@ -795,10 +889,34 @@ export default function ReaderWebViewScreen() {
   const clearPostSearchKeyword = React.useCallback(() => {
     const current = settingsRef.current;
     setPostSearchInput('');
+    setPostSearchStats(null);
     void persist({
       ...current,
       enablePostSearchFilter: false,
       postSearchKeyword: '',
+      enablePostSearchDeepScan: false,
+    });
+  }, [persist]);
+
+  const startPostSearchDeepScan = React.useCallback(() => {
+    const keyword = postSearchInput.trim();
+    if (!keyword) return;
+    const current = settingsRef.current;
+    void persist({
+      ...current,
+      enablePostSearchFilter: true,
+      postSearchKeyword: keyword,
+      enablePostSearchDeepScan: true,
+    });
+  }, [persist, postSearchInput]);
+
+  const stopPostSearchDeepScan = React.useCallback(() => {
+    const current = settingsRef.current;
+    void persist({
+      ...current,
+      enablePostSearchFilter: !!current.postSearchKeyword,
+      postSearchKeyword: current.postSearchKeyword,
+      enablePostSearchDeepScan: false,
     });
   }, [persist]);
 
@@ -1046,6 +1164,9 @@ export default function ReaderWebViewScreen() {
         }
 
         if (msg?.type === 'DEBUG') {
+          if (typeof msg?.t === 'string' && (msg.t.startsWith('post-search:') || msg.t === 'rules:update')) {
+            console.log('[Post Search Debug]', msg.t, msg.d);
+          }
           console.log('[Filter Debug]', msg);
         }
 
@@ -1058,7 +1179,33 @@ export default function ReaderWebViewScreen() {
         }
 
         if (msg?.type === 'POST_STATS') {
+          setPostSearchStats({
+            active: !!msg.active,
+            query: String(msg.query || ''),
+            total: Number(msg.total || 0),
+            matched: Number(msg.matched || 0),
+            hidden: Number(msg.hidden || 0),
+            deepScan: !!msg.deepScan,
+            loadedMatch: !!msg.loadedMatch,
+            pageHost: String(msg.pageHost || ''),
+            pagePath: String(msg.pagePath || ''),
+          });
           console.log('[Post Filter Stats]', msg);
+          console.log('[Post Filter Summary]', {
+            active: !!msg.active,
+            query: String(msg.query || ''),
+            total: Number(msg.total || 0),
+            matched: Number(msg.matched || 0),
+            hidden: Number(msg.hidden || 0),
+            deepScan: !!msg.deepScan,
+            loadedMatch: !!msg.loadedMatch,
+            pageHost: String(msg.pageHost || ''),
+            pagePath: String(msg.pagePath || ''),
+            cardScanMode: msg.cardScan?.mode || '',
+            cardScanTotal: Number(msg.cardScan?.total || 0),
+            fallbackRejected: msg.cardScan?.fallbackRejected || null,
+            firstSample: Array.isArray(msg.samples) ? msg.samples[0] || null : null,
+          });
         }
 
         if (msg?.type === 'LONGPRESS_AUTHOR' && msg.author) {
@@ -1183,12 +1330,15 @@ export default function ReaderWebViewScreen() {
             resetContinuousPlayback();
             stopSpeechPlayback();
           }
+          setTimeout(() => {
+            applyRulesToWeb(settingsRef.current);
+          }, 120);
         }
       } catch {
         // ignore parse errors
       }
     },
-    [requestContinuousPostRead, resetContinuousPlayback, stopSpeechPlayback]
+    [applyRulesToWeb, requestContinuousPostRead, resetContinuousPlayback, stopSpeechPlayback]
   );
 
   const handleReadPost = React.useCallback(() => {
@@ -1353,7 +1503,7 @@ export default function ReaderWebViewScreen() {
         </Text>
 
         <View style={S.sideRight}>
-          {pageKind === 'list' && (
+          {canUsePostListActions && (
             <Pressable
               onPress={showPostSearchOverlay ? closePostSearchOverlay : openPostSearchOverlay}
               style={[
@@ -1445,6 +1595,7 @@ export default function ReaderWebViewScreen() {
               ref={postSearchInputRef}
               value={postSearchInput}
               onChangeText={applyPostSearchKeyword}
+              onSubmitEditing={startPostSearchDeepScan}
               placeholder="게시글 검색"
               placeholderTextColor={palette.textSecondary}
               autoCapitalize="none"
@@ -1457,10 +1608,40 @@ export default function ReaderWebViewScreen() {
                 <Text style={[S.searchActionText, { color: palette.textSecondary }]}>지우기</Text>
               </Pressable>
             )}
+            {!!postSearchQuery && (
+              <Pressable
+                onPress={isPostSearchDeepScanActive ? stopPostSearchDeepScan : startPostSearchDeepScan}
+                style={S.searchActionBtn}
+              >
+                <Text
+                  style={[
+                    S.searchActionText,
+                    { color: isPostSearchDeepScanActive ? '#dc2626' : '#2563eb' },
+                  ]}
+                >
+                  {isPostSearchDeepScanActive ? '찾기중지' : '아래더찾기'}
+                </Text>
+              </Pressable>
+            )}
             <Pressable onPress={closePostSearchOverlay} style={S.searchActionBtn}>
               <Text style={[S.searchActionText, { color: palette.textPrimary }]}>닫기</Text>
             </Pressable>
           </View>
+          {!!postSearchQuery && (
+            <View
+              style={[
+                S.searchStatusBar,
+                {
+                  backgroundColor: palette.headerBackground,
+                  borderColor: palette.headerBorder,
+                },
+              ]}
+            >
+              <Text style={[S.searchStatusText, { color: palette.textSecondary }]}>
+                {postSearchStatusText}
+              </Text>
+            </View>
+          )}
         </View>
       )}
 
@@ -1594,5 +1775,16 @@ const S = StyleSheet.create({
   searchActionText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  searchStatusBar: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  searchStatusText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
 });
