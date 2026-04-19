@@ -1,8 +1,8 @@
 {
   "app": "action-dog",
   "platform": "android",
-  "minimumVersion": "0.3.0",
-  "latestVersion": "0.3.0",
+  "minimumVersion": "1.0.1",
+  "latestVersion": "1.0.1",
   "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.giholim.actiondog",
   "storeUrl": "https://play.google.com/store/apps/details?id=com.giholim.actiondog",
   "title": "업데이트 안내",
