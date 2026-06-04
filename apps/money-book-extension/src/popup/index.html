@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>MoneyBook</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>MoneyBook</h1>
+        <p id="status" class="status loading">상태 확인 중…</p>
+      </header>
+
+      <section id="not-connected" hidden>
+        <p class="hint">
+          먼저 웹앱에서 로그인해주세요.<br />
+          로그인 후 이 팝업을 다시 열면 자동으로 연결됩니다.
+        </p>
+        <button id="open-webapp" class="btn">웹앱 열기</button>
+      </section>
+
+      <section id="connected" hidden>
+        <p class="hint" id="page-hint">
+          우리은행 거래내역 페이지에서 <strong>거래내역 수집</strong>을
+          눌러주세요.
+        </p>
+        <button id="collect" class="btn primary">거래내역 수집</button>
+      </section>
+
+      <section id="result" hidden>
+        <p id="result-text"></p>
+        <button id="collect-again" class="btn">한 번 더 수집</button>
+      </section>
+
+      <footer>
+        <a id="open-dashboard" href="#">대시보드 열기 →</a>
+      </footer>
+    </main>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

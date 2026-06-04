@@ -85,6 +85,9 @@ keystore/
 *.pem
 secrets.json
 
+# MCP local config (contains access tokens)
+.mcp.json
+
 # IDE
 .vscode/
 .idea/
@@ -145,3 +148,9 @@ package-lock.json
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Next.js
+.next/
+**/.next/
+next-env.d.ts
+
