@@ -13,7 +13,7 @@ const admobIosAppId =
 const config: ExpoConfig = {
   name: 'Action Dog',
   slug: 'action-dog',
-  version: '1.0.0',
+  version: '1.0.2',
   orientation: 'portrait',
   icon: './assets/icon-square.png',
   scheme: 'actiondog',
