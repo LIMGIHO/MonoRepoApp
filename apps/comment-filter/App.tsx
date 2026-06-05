@@ -2,8 +2,8 @@ import * as React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import Constants from 'expo-constants';
-import { StyleSheet, Text, View } from 'react-native';
 import { update } from '@packages/lib';
+import { BuildSeal } from '@packages/ui/native';
 
 import RootNavigator from './src/interfaces/navigation/rootNavigator';
 
@@ -13,6 +13,8 @@ export default function App() {
   const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
   const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
   const currentVersion = Constants.expoConfig?.version ?? '0.0.0';
+  const buildAuthor = typeof extra.buildAuthor === 'string' ? extra.buildAuthor : 'Giho';
+  const buildDate = typeof extra.buildDate === 'string' ? extra.buildDate : undefined;
 
   update.useUpdatePrompt({
     currentVersion,
@@ -33,26 +35,13 @@ export default function App() {
       <NavigationContainer>
         <RootNavigator />
       </NavigationContainer>
-      <View pointerEvents="none" style={styles.versionBadge}>
-        <Text style={styles.versionText}>v{currentVersion}</Text>
-      </View>
+      <BuildSeal
+        version={currentVersion}
+        author={buildAuthor}
+        buildDate={buildDate}
+        position="left"
+        bottom={12}
+      />
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  versionBadge: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  versionText: {
-    color: '#E5E7EB',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-});

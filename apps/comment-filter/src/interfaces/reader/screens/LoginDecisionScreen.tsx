@@ -1,6 +1,7 @@
 import * as React from 'react';
+import Constants from 'expo-constants';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { View, Text, Pressable, StyleSheet, StatusBar, useWindowDimensions } from 'react-native';
+import { Alert, Linking, View, Text, Pressable, StyleSheet, StatusBar, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -9,6 +10,10 @@ import SessionProbe from '../components/SessionProbe';
 
 export default function LoginDecisionScreen(){
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
+  const defaultWebVersionUrl = 'https://merbl-filter.vercel.app';
+  const webVersionUrlFromExtra = typeof extra.webVersionUrl === 'string' ? extra.webVersionUrl.trim() : '';
+  const webVersionUrl = webVersionUrlFromExtra.length > 0 ? webVersionUrlFromExtra : defaultWebVersionUrl;
   const [hasSession, setHasSession] = React.useState<'unknown'|'yes'|'no'>('unknown');
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -72,6 +77,23 @@ export default function LoginDecisionScreen(){
       nav.replace('Reader', { initialUrl: FEED_URL });
     } else {
       nav.replace('Reader', { initialUrl: LOGIN_URL });
+    }
+  };
+
+  const openWebVersion = async () => {
+    if (!webVersionUrl) {
+      Alert.alert('알림', '웹버전 주소가 설정되어 있지 않습니다.');
+      return;
+    }
+
+    try {
+      const canOpen = await Linking.canOpenURL(webVersionUrl);
+      if (!canOpen) {
+        throw new Error('URL을 열 수 없습니다.');
+      }
+      await Linking.openURL(webVersionUrl);
+    } catch {
+      Alert.alert('알림', '웹버전을 열 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
   };
 
@@ -181,6 +203,25 @@ export default function LoginDecisionScreen(){
                     {hasSession === 'yes' ? '피드 보기 →' : '로그인하고 시작'}
                   </Text>
                 </Pressable>
+
+                {!!webVersionUrl && (
+                  <Pressable
+                    style={[
+                      S.btn,
+                      S.btnLink,
+                      {
+                        height: layout.buttonHeight,
+                        marginTop: layout.buttonGap,
+                      },
+                    ]}
+                    onPress={openWebVersion}
+                    android_ripple={{ color: '#e2e8f0' }}
+                  >
+                    <Text style={[S.btnLinkText, { fontSize: layout.buttonFontSize }]}>
+                      웹버전 사용하기
+                    </Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           </View>
@@ -332,6 +373,15 @@ const S = StyleSheet.create({
   btnSecondaryText: { 
     color: '#475569', 
     fontWeight: '500' 
+  },
+  btnLink: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#bfdbfe',
+  },
+  btnLinkText: {
+    color: '#2563eb',
+    fontWeight: '600',
   },
 
   // 푸터
