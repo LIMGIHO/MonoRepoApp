@@ -99,6 +99,9 @@ importers:
       '@packages/lib':
         specifier: workspace:*
         version: link:../../packages/lib
+      '@packages/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@react-native-async-storage/async-storage':
         specifier: 2.1.2
         version: 2.1.2(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))
@@ -549,6 +552,9 @@ importers:
       react:
         specifier: '>=18.0.0'
         version: 19.0.0
+      react-native:
+        specifier: '>=0.79.0'
+        version: 0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0)
 
 packages:
 
