@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { createBuildSealDetails } from './buildSealDetails';
+
 /**
  * BuildSeal — 좌측 하단 고정 배지
  *
@@ -30,8 +32,7 @@ interface BuildSealProps {
 export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSealProps) {
   const [visits, setVisits] = useState<VisitCount | null>(null);
   const [hovered, setHovered] = useState(false);
-
-  const initial = author.charAt(0).toUpperCase();
+  const details = createBuildSealDetails({ version, author, buildDate });
 
   useEffect(() => {
     if (!visitEndpoint) return;
@@ -65,7 +66,7 @@ export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSe
         aria-hidden
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        title={`Build ${version} · ${buildDate}`}
+        title={details.title}
         style={{
           position: 'fixed',
           bottom: 12,
@@ -99,7 +100,7 @@ export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSe
           >
             {/* 저자 */}
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.04em', color: '#0f766e' }}>
-              {author}
+              {details.detailLines[0]}
             </div>
             {/* BUILD SEAL */}
             <div style={{ fontSize: 8, letterSpacing: '0.25em', color: '#94a3b8', marginTop: 2 }}>
@@ -107,11 +108,11 @@ export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSe
             </div>
             {/* 버전 */}
             <div style={{ fontSize: 11, color: '#64748b', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
-              #{version}
+              {details.detailLines[2]}
             </div>
             {/* 빌드 날짜 */}
             <div style={{ fontSize: 9, color: '#cbd5e1', marginTop: 1 }}>
-              {buildDate}
+              {buildDate && details.detailLines[3]}
             </div>
             {/* 방문자 */}
             {visits && (
@@ -167,7 +168,7 @@ export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSe
             fontFamily: 'ui-monospace, monospace',
             flexShrink: 0,
           }}>
-            {initial}
+            {details.initial}
           </div>
           {/* 버전 */}
           <span style={{
@@ -176,7 +177,7 @@ export function BuildSeal({ version, author, buildDate, visitEndpoint }: BuildSe
             fontFamily: 'ui-monospace, monospace',
             fontVariantNumeric: 'tabular-nums',
           }}>
-            {version}
+            {details.displayVersion}
           </span>
         </div>
       </div>
