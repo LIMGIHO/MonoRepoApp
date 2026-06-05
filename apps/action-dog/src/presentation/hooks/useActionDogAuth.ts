@@ -4,7 +4,8 @@ import { useGoogleOAuth } from '@packages/lib/auth';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { ActionDogAuthUser } from '../../application/auth';
+import { ensureActionDogAnonymousUser } from '../../application/anonymousAuth';
+import { ActionDogAuthUser, buildAnonymousNickname } from '../../application/auth';
 import {
   ACTION_DOG_FORCE_ACCOUNT_PICKER_KEY,
   ACTION_DOG_LAST_LOGIN_EMAIL_KEY,
@@ -34,7 +35,9 @@ const mapSupabaseUser = (user: SupabaseUser): ActionDogAuthUser => ({
   id: user.id,
   email: user.email ?? undefined,
   name:
-    typeof user.user_metadata?.name === 'string'
+    user.is_anonymous
+      ? buildAnonymousNickname(user.id)
+      : typeof user.user_metadata?.name === 'string'
       ? user.user_metadata.name
       : typeof user.user_metadata?.full_name === 'string'
         ? user.user_metadata.full_name
@@ -45,7 +48,7 @@ const mapSupabaseUser = (user: SupabaseUser): ActionDogAuthUser => ({
       : typeof user.user_metadata?.picture === 'string'
         ? user.user_metadata.picture
         : null,
-  provider: 'google',
+  provider: user.is_anonymous ? 'anonymous' : 'google',
 });
 
 export const useActionDogAuth = () => {
@@ -102,7 +105,15 @@ export const useActionDogAuth = () => {
         setRememberedEmail(email);
         setStoredRefreshToken(refreshToken);
         setForceAccountPicker(forcePicker === 'true');
-        setUser(userResult.data.user ? mapSupabaseUser(userResult.data.user) : null);
+        if (userResult.data.user) {
+          setUser(mapSupabaseUser(userResult.data.user));
+          return;
+        }
+
+        const anonymousUser = await ensureActionDogAnonymousUser(supabase.auth);
+        if (mounted) {
+          setUser(anonymousUser);
+        }
       } catch {
         if (mounted) {
           setUser(null);
@@ -196,10 +207,11 @@ export const useActionDogAuth = () => {
         AsyncStorage.removeItem(ACTION_DOG_GOOGLE_REFRESH_TOKEN_KEY),
         AsyncStorage.setItem(ACTION_DOG_FORCE_ACCOUNT_PICKER_KEY, 'true'),
       ]);
+      const anonymousUser = await ensureActionDogAnonymousUser(supabase.auth);
       setRememberedEmail(null);
       setStoredRefreshToken(null);
       setForceAccountPicker(true);
-      setUser(null);
+      setUser(anonymousUser);
     } catch (error) {
       if (__DEV__) {
         console.warn('[useActionDogAuth] logout failed', error);

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Animated, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { resolveGameBackAction } from '../../application/navigationGuard';
 import { actionDogAudioManager } from '../../infrastructure/audio/ActionDogAudioManager';
 import { GameBoard } from '../components/GameBoard';
 import { LaneCharacter } from '../components/LaneCharacter';
@@ -245,6 +246,20 @@ export function ActionDogGameScreen({
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
   }, [queueDropInput, queueLaneKeyboardInput]);
+
+  React.useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      return resolveGameBackAction(state.phase) === 'consume';
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [state.phase]);
 
   const handleSwipeGrant = React.useCallback((event: any) => {
     const latestTouch =

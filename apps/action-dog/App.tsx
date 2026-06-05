@@ -122,11 +122,9 @@ export default function App() {
 
   const handleSubmitScore = React.useCallback(
     async (score: number) => {
-      if (!user) {
-        return;
+      if (user) {
+        await uploadRankingToSupabase(user, score);
       }
-
-      await uploadRankingToSupabase(user, score);
     },
     [user],
   );

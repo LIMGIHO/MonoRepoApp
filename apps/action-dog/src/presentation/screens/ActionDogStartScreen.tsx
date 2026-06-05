@@ -121,7 +121,14 @@ export function ActionDogStartScreen({
   }, []);
 
   const shouldShowMyRowSeparately = myRow !== null && myRow.rank > TOP_RANK_LIMIT;
+  const isGoogleUser = user?.provider === 'google';
+  const isAnonymousUser = user?.provider === 'anonymous';
   const accountLabel = user?.name?.trim() || user?.email?.trim() || 'Google 계정';
+  const authStatusLabel = isGoogleUser
+    ? `${accountLabel} 계정으로 로그인됨 · 기록 시 랭킹 연동`
+    : isAnonymousUser
+      ? `${accountLabel}로 기록됩니다 · Google 로그인은 선택 사항입니다`
+      : '익명 기록 준비 중입니다';
   const refreshCooldownRemainingMs = Math.max(0, REFRESH_COOLDOWN_MS - (nowMs - lastManualRefreshAt));
   const canManualRefresh = refreshCooldownRemainingMs === 0;
   const refreshRemainingMinutes = Math.floor(refreshCooldownRemainingMs / 60_000);
@@ -140,14 +147,12 @@ export function ActionDogStartScreen({
       <View style={[styles.container, { paddingTop: insets.top + 6 }]}>
         <View style={styles.heroCard}>
           <Text style={styles.title}>ACTION DOG</Text>
-          <Text style={styles.subtitle}>
-            {user ? `${accountLabel} 계정으로 로그인됨 · 기록 시 랭킹 연동` : '비로그인 상태에서는 기록이 랭킹에 반영되지 않습니다'}
-          </Text>
+          <Text style={styles.subtitle}>{authStatusLabel}</Text>
           <Pressable
             style={[styles.loginButton, authLoading && styles.loginButtonDisabled]}
             disabled={authLoading}
             onPress={() => {
-              if (user) {
+              if (isGoogleUser) {
                 onLogout().catch(() => undefined);
                 return;
               }
@@ -156,7 +161,7 @@ export function ActionDogStartScreen({
             }}
           >
             <Text style={styles.loginButtonText}>
-              {authLoading ? '처리 중...' : user ? '로그아웃' : 'Google 로그인'}
+              {authLoading ? '처리 중...' : isGoogleUser ? '로그아웃' : 'Google 로그인'}
             </Text>
           </Pressable>
           {authErrorMessage ? <Text style={styles.authErrorText}>{authErrorMessage}</Text> : null}
@@ -200,11 +205,7 @@ export function ActionDogStartScreen({
               </Pressable>
             </View>
           </View>
-          <Text style={styles.rankingSub}>
-            {user
-              ? '이번 달 점수만 집계되며 로그인 상태에서만 새 기록이 반영됩니다'
-              : '이번 달 점수만 집계되며 비로그인 상태에서는 조회만 가능합니다'}
-          </Text>
+          <Text style={styles.rankingSub}>이번 달 점수만 집계되며 비로그인 기록도 익명으로 반영됩니다</Text>
           <View style={styles.rankingList}>
             {isLoading ? (
               <View style={styles.loadingOverlay} pointerEvents="none">
