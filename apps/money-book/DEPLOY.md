@@ -10,6 +10,11 @@
    - **Output Directory**: (기본값 유지)
    - **Install Command**: (기본값 유지 — pnpm-workspace.yaml 자동 인식)
 
+> **유저스크립트 자동 생성**: `build` 직전에 `prebuild` 스크립트가 돌아
+> `money-book-userscript` 를 번들링하고 `public/money-book.user.js` 로 복사한다.
+> 따라서 `/money-book.user.js` 설치 링크는 배포만 하면 자동으로 살아난다(별도 작업 불필요).
+> 산출물은 `.gitignore` 처리되어 있으므로 저장소에 커밋하지 않는다.
+
 ## 2. 환경 변수 설정
 
 Vercel 프로젝트 → Settings → Environment Variables 에 추가:
@@ -22,8 +27,13 @@ Vercel 프로젝트 → Settings → Environment Variables 에 추가:
 | `NEXT_PUBLIC_EXTENSION_ID` | (Chrome 확장 ID) | 공개 |
 | `UPSTASH_REDIS_REST_URL` | `https://...upstash.io` | 시크릿 |
 | `UPSTASH_REDIS_REST_TOKEN` | `...` | 시크릿 |
+| `MB_USERSCRIPT_HOST` | `https://YOUR-DOMAIN.vercel.app` | 선택 — 미설정 시 Vercel 프로덕션 도메인 자동 사용 |
 
 모두 **Production / Preview / Development** 환경에 적용.
+
+> `MB_USERSCRIPT_HOST` 는 유저스크립트의 `@downloadURL`/`@updateURL`(자동 업데이트 경로)에
+> 박힌다. 설정하지 않으면 빌드 시 Vercel이 주입하는 `VERCEL_PROJECT_PRODUCTION_URL` 로
+> 자동 대체되므로, 커스텀 도메인을 쓰는 경우에만 명시하면 된다.
 
 ## 3. Supabase 설정
 

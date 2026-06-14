@@ -72,19 +72,23 @@ export function DashboardClient({
   txs,
   rules: initialRules,
   userId,
+  ledgerId,
 }: {
   txs: TxRow[];
   rules: RuleRow[];
   userId: string;
+  ledgerId: string;
 }) {
   const cats = useCategories();
   const [period, setPeriod] = useState(6);
   const [selectedCat, setSelectedCat] = useState<CategoryKey | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  // 상세내역 검색어 (상대처 기준). 카테고리 바뀌면 초기화.
+  const [detailSearch, setDetailSearch] = useState('');
+  // 규칙: 표시(분류)용 + 상대처 드래그로 새 규칙 생성 시 추가.
   const [localRules, setLocalRules] = useState<RuleRow[]>(initialRules);
   const [busy, setBusy] = useState(false);
-  const [pendingCat, setPendingCat] = useState<{ tx: TxRow; nextCat: CategoryKey } | null>(null);
 
   // 드래그 → 룰 만들기 팝업 상태
   const [dragSel, setDragSel] = useState<{ text: string; amount: number; x: number; y: number } | null>(null);
@@ -123,6 +127,9 @@ export function DashboardClient({
     }
   }, [selectedMonth]);
 
+  // 카테고리 상세가 바뀌면 검색어 초기화
+  useEffect(() => { setDetailSearch(''); }, [selectedCat]);
+
   const userRules = useMemo(() => localRules.map(toUserRule), [localRules]);
 
   // 각 거래에 매칭된 룰 (excludeFromTotal 처리용)
@@ -143,11 +150,18 @@ export function DashboardClient({
     return m;
   }, [txs, userRules]);
 
-  // 통합 제외 판정: 카테고리 excluded OR 매칭 룰 excludeFromTotal
+  // 통합 제외 판정: 카테고리 excluded OR 매칭 룰 excludeFromTotal.
+  // 단, 수동 override가 걸린 거래는 규칙(excludeFromTotal)을 무시한다 —
+  // 개별 변경이 규칙을 이기는 동작과 일치시킨다.
   const isTxExcluded = useCallback(
-    (t: TxRow, cat: CategoryKey) =>
-      cats.isExcluded(cat) || !!matchedRules[t.id]?.excludeFromTotal,
-    [cats, matchedRules],
+    (t: TxRow, cat: CategoryKey) => {
+      const manualVal = manual[t.id] !== undefined ? manual[t.id] : t.category;
+      const ruleExcluded = manualVal != null
+        ? false
+        : !!matchedRules[t.id]?.excludeFromTotal;
+      return cats.isExcluded(cat) || ruleExcluded;
+    },
+    [cats, matchedRules, manual],
   );
 
   // 각 거래의 최종 카테고리 (수동 override 반영)
@@ -189,6 +203,7 @@ export function DashboardClient({
       .from('category_rules')
       .insert({
         user_id: userId,
+        ledger_id: ledgerId,
         pattern: draft.pattern,
         match_field: 'counterparty',
         match_type: draft.matchType,
@@ -207,55 +222,6 @@ export function DashboardClient({
     setRuleDialogOpen(false);
     setDragSel(null);
   }
-
-  // 규칙 추가 (상대처 기준 contains 규칙)
-  // overrideCat: 팝업에서 선택한 카테고리를 직접 넘길 때 사용 (effectiveCat 대신)
-  const addRule = useCallback(async (t: TxRow, overrideCat?: CategoryKey) => {
-    const pattern = (t.counterparty ?? '').trim();
-    if (!pattern) { alert('상대처가 비어 있어 규칙을 만들 수 없습니다.'); return; }
-    if (localRules.some((r) => r.match_field === 'counterparty' && r.pattern === pattern)) {
-      alert(`이미 "${pattern}" 규칙이 있습니다. 거래내역 탭에서 수정하세요.`);
-      return;
-    }
-    setBusy(true);
-    const targetCategory = overrideCat ?? effectiveCat[t.id];
-    const { data, error } = await supabase
-      .from('category_rules')
-      .insert({
-        user_id: userId,
-        pattern,
-        match_field: 'counterparty',
-        match_type: 'contains',
-        category_key: targetCategory,
-        enabled: true,
-        priority: 0,
-      })
-      .select('id, pattern, match_field, match_type, category_key, enabled, priority')
-      .single();
-    if (error || !data) {
-      setBusy(false);
-      alert(`규칙 추가 실패: ${error?.message}`);
-      return;
-    }
-    // 패턴(contains)으로 매칭되는 행들의 수동 override → DB 정리
-    const norm = pattern.toLowerCase();
-    const overriddenIds = txs
-      .filter((tx) =>
-        manual[tx.id] != null &&
-        (tx.counterparty ?? '').toLowerCase().includes(norm),
-      )
-      .map((tx) => tx.id);
-    if (overriddenIds.length > 0) {
-      await supabase.from('transactions').update({ category: null }).in('id', overriddenIds);
-      setManual((m) => {
-        const next = { ...m };
-        for (const id of overriddenIds) next[id] = null;
-        return next;
-      });
-    }
-    setBusy(false);
-    setLocalRules((rs) => [data as RuleRow, ...rs]);
-  }, [supabase, userId, localRules, effectiveCat, txs, manual]);
 
   // 선택 기간 필터
   const periodTxs = useMemo(() => {
@@ -283,16 +249,10 @@ export function DashboardClient({
       const m = map.get(key);
       if (!m) continue;
       const amt = Number(t.amount);
-      const incomeCat = isIncomeCategory(cat);
-      // 수입 카테고리: in=+income, out=-income (입금 취소)
-      // 지출 카테고리: out=+expense, in=-expense (환불/취소)
-      if (incomeCat) {
-        if (t.direction === 'in') m.income += amt;
-        else m.income -= amt;
-      } else {
-        if (t.direction === 'out') m.expense += amt;
-        else m.expense -= amt;
-      }
+      // 단순 합산: 입금(+) / 출금(-). 수입은 income, 그 외는 expense(출금이 +).
+      const signed = t.direction === 'in' ? amt : -amt;
+      if (isIncomeCategory(cat)) m.income += signed;
+      else m.expense += -signed;
     }
     return Array.from(map.values());
   }, [periodTxs, effectiveCat, period, isTxExcluded]);
@@ -307,16 +267,16 @@ export function DashboardClient({
     });
   }, [periodTxs, selectedMonth]);
 
-  // 카테고리별 집계 (지출 카테고리만, in 거래는 차감)
+  // 카테고리별 지출 집계 — 급여/수입·제외 카테고리 제외, 순지출(출금 +, 입금 -).
   const catData = useMemo((): CatPoint[] => {
     const agg = new Map<CategoryKey, { amount: number; count: number; txs: TxRow[] }>();
     for (const t of catTxs) {
       const cat = effectiveCat[t.id];
+      // 지출 집계(단순 합산): 수입/제외 카테고리는 제외. 출금(+)·입금환불(-) 모두 반영.
       if (isTxExcluded(t, cat) || isIncomeCategory(cat)) continue;
       if (!agg.has(cat)) agg.set(cat, { amount: 0, count: 0, txs: [] });
       const c = agg.get(cat)!;
-      const sign = t.direction === 'out' ? 1 : -1;
-      c.amount += sign * Number(t.amount);
+      c.amount += t.direction === 'out' ? Number(t.amount) : -Number(t.amount);
       c.count++;
       c.txs.push(t);
     }
@@ -346,33 +306,25 @@ export function DashboardClient({
       const cat = effectiveCat[t.id];
       if (isTxExcluded(t, cat)) continue;
       const amt = Number(t.amount);
-      if (isIncomeCategory(cat)) {
-        if (t.direction === 'in') income += amt;
-        else income -= amt;
-      } else {
-        if (t.direction === 'out') expense += amt;
-        else expense -= amt;
-      }
+      // 단순 합산: 입금(+) / 출금(-). 입금취소(출금) 등은 그대로 차감됨.
+      const signed = t.direction === 'in' ? amt : -amt;
+      if (isIncomeCategory(cat)) income += signed;
+      else expense += -signed;
     }
     return { income, expense, net: income - expense };
   }, [catTxs, effectiveCat, isTxExcluded]);
 
-  // 수입 집계 — 제외 카테고리(기타수입·내계좌이체)가 아닌 direction=in 거래
-  // 수동 분류로 기타수입 → salary 등으로 바꾼 것도 여기 포함됨
+  // 수입 집계 — 급여/수입 카테고리 거래만 (순수입: 입금 +, 출금 -)
   const incomePoint = useMemo((): CatPoint | null => {
     const txList: TxRow[] = [];
     let net = 0;
     for (const t of catTxs) {
       const cat = effectiveCat[t.id];
       if (isTxExcluded(t, cat)) continue;
-      if (!isIncomeCategory(cat)) continue;
-      if (t.direction === 'in') {
+      // 수입 집계(단순 합산): 입금(+) / 출금(-). 입금취소도 포함해 차감.
+      if (isIncomeCategory(cat)) {
         txList.push(t);
-        net += Number(t.amount);
-      } else if (t.direction === 'out' && cat === 'salary') {
-        // 입금 취소 등 salary 마이너스
-        txList.push(t);
-        net -= Number(t.amount);
+        net += t.direction === 'in' ? Number(t.amount) : -Number(t.amount);
       }
     }
     if (txList.length === 0) return null;
@@ -597,71 +549,50 @@ export function DashboardClient({
               ✕
             </button>
           </div>
-          {/* ── 카테고리 변경 확인 패널 ── */}
-          {pendingCat && (
-            <div style={{
-              marginBottom: 12,
-              padding: '12px 16px',
-              background: '#fffbeb',
-              border: '1px solid #fcd34d',
-              borderRadius: 10,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}>
-              <span style={{ fontSize: 13, color: '#92400e', flex: 1 }}>
-                <strong>"{pendingCat.tx.counterparty}"</strong>을(를){' '}
-                <strong style={{ color: cats.getMeta(pendingCat.nextCat).color }}>
-                  {cats.getMeta(pendingCat.nextCat).label}
-                </strong>
-                (으)로 변경합니다. 규칙으로도 등록할까요?
-              </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  onClick={async () => {
-                    const { tx, nextCat } = pendingCat;
-                    setPendingCat(null);
-                    await setCategory(tx.id, nextCat);
-                    await addRule(tx, nextCat);
-                  }}
-                  disabled={busy}
-                  style={{
-                    padding: '5px 12px', borderRadius: 7, border: 'none',
-                    background: '#0f172a', color: '#fff',
-                    fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                  }}
-                >
-                  규칙으로 등록
-                </button>
-                <button
-                  onClick={async () => {
-                    const { tx, nextCat } = pendingCat;
-                    setPendingCat(null);
-                    await setCategory(tx.id, nextCat);
-                  }}
-                  disabled={busy}
-                  style={{
-                    padding: '5px 12px', borderRadius: 7,
-                    border: '1px solid #d1d5db', background: '#fff',
-                    fontSize: 12, cursor: 'pointer', color: '#374151',
-                  }}
-                >
-                  그냥 변경
-                </button>
-                <button
-                  onClick={() => setPendingCat(null)}
-                  style={{
-                    padding: '5px 10px', borderRadius: 7,
-                    border: 'none', background: 'none',
-                    fontSize: 13, cursor: 'pointer', color: '#9ca3af',
-                  }}
-                >
-                  ✕
-                </button>
+
+          {/* 상세내역 검색바 (상대처 기준) */}
+          {(() => {
+            const q = detailSearch.trim().toLowerCase();
+            const matched = q
+              ? selectedPoint.txList.filter((t) => (t.counterparty ?? '').toLowerCase().includes(q))
+              : selectedPoint.txList;
+            return (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <div style={{ position: 'relative', flex: 1, maxWidth: 280 }}>
+                  <span style={{
+                    position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)',
+                    fontSize: 14, color: '#9ca3af', pointerEvents: 'none',
+                  }}>🔍</span>
+                  <input
+                    type="text"
+                    placeholder="상대처 검색…"
+                    value={detailSearch}
+                    onChange={(e) => setDetailSearch(e.target.value)}
+                    style={{
+                      width: '100%', boxSizing: 'border-box',
+                      padding: '7px 10px 7px 30px',
+                      border: '1px solid #e5e7eb', borderRadius: 8,
+                      fontSize: 13, background: '#fff', outline: 'none',
+                    }}
+                  />
+                </div>
+                {detailSearch && (
+                  <button
+                    onClick={() => setDetailSearch('')}
+                    style={{
+                      background: 'none', border: 'none', cursor: 'pointer',
+                      color: '#9ca3af', fontSize: 13,
+                    }}
+                  >✕ 초기화</button>
+                )}
+                <span style={{ fontSize: 12, color: '#9ca3af', marginLeft: 'auto' }}>
+                  {q
+                    ? `${matched.length} / ${selectedPoint.txList.length}건`
+                    : `${selectedPoint.txList.length}건`}
+                </span>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
@@ -671,24 +602,23 @@ export function DashboardClient({
                 <th style={{ ...th, textAlign: 'right' }}>금액</th>
                 <th style={th}>출처</th>
                 <th style={th}>카테고리</th>
-                <th style={th}></th>
               </tr>
             </thead>
             <tbody>
-              {selectedPoint.txList.map((t) => {
-                const isPending = pendingCat?.tx.id === t.id;
-                const curCat = isPending ? pendingCat!.nextCat : effectiveCat[t.id];
+              {selectedPoint.txList
+                .filter((t) => {
+                  const q = detailSearch.trim().toLowerCase();
+                  return !q || (t.counterparty ?? '').toLowerCase().includes(q);
+                })
+                .map((t) => {
+                const curCat = effectiveCat[t.id];
                 const meta = cats.getMeta(curCat);
-                const pattern = (t.counterparty ?? '').trim();
-                const hasRule = localRules.some(
-                  (r) => r.match_field === 'counterparty' && r.pattern === pattern,
-                );
                 return (
                   <tr
                     key={t.id}
                     style={{
                       borderBottom: '1px solid #f9fafb',
-                      background: isPending ? '#fffbeb' : 'transparent',
+                      background: 'transparent',
                     }}
                   >
                     <td style={{ ...td, color: '#6b7280', whiteSpace: 'nowrap' }}>
@@ -717,7 +647,7 @@ export function DashboardClient({
                         onChange={(e) => {
                           const nextCat = e.target.value as CategoryKey;
                           if (nextCat !== effectiveCat[t.id]) {
-                            setPendingCat({ tx: t, nextCat });
+                            void setCategory(t.id, nextCat);
                           }
                         }}
                         style={{
@@ -736,30 +666,6 @@ export function DashboardClient({
                           <option key={c.key} value={c.key}>{c.label}</option>
                         ))}
                       </select>
-                    </td>
-                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                      {hasRule ? (
-                        <span style={{ fontSize: 11, color: '#10b981', fontWeight: 600 }}>
-                          ✓ 규칙
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => void addRule(t)}
-                          disabled={busy || !pattern}
-                          title={`"${pattern}" 상대처를 현재 카테고리 규칙으로 등록`}
-                          style={{
-                            border: 'none',
-                            background: 'none',
-                            color: busy ? '#d1d5db' : '#2563eb',
-                            fontSize: 12,
-                            cursor: busy || !pattern ? 'default' : 'pointer',
-                            padding: '2px 4px',
-                            fontWeight: 500,
-                          }}
-                        >
-                          규칙+
-                        </button>
-                      )}
                     </td>
                   </tr>
                 );
@@ -839,7 +745,8 @@ function SummaryCard({
         )}
       </p>
       <p style={{ margin: 0, fontSize: 22, fontWeight: 700, color, letterSpacing: '-0.03em' }}>
-        {sign}{fmtShort(value)}
+        {/* 값이 음수면 부호 하드코딩(+/-) 대신 실제 부호를 따라 '+−' 중복 표기를 방지 */}
+        {value < 0 ? '-' : sign}{fmtShort(Math.abs(value))}
         <span style={{ fontSize: 13, fontWeight: 400, marginLeft: 2 }}>원</span>
       </p>
       <p style={{ margin: '4px 0 0', fontSize: 12, color: '#d1d5db' }}>

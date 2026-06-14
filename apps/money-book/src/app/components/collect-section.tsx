@@ -2,6 +2,8 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { CollectButton } from './collect-button';
+import { CollectionCoverage } from './collection-coverage';
+import { UserscriptInstall } from './userscript-install';
 
 function toDateInputValue(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -19,20 +21,21 @@ function monthsInRange(from: Date, to: Date): { year: number; month: number }[] 
   return result;
 }
 
-/** from/to 날짜 문자열을 n개월 이동 */
-function shiftMonth(dateStr: string, delta: number): string {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  d.setMonth(d.getMonth() + delta);
-  return toDateInputValue(d);
+/** "최근 N개월" 범위 — 이번 달 포함, 각 달을 1일~말일로 스냅 (Date 생성자가 음수 월을 안전 처리 → 오버플로 없음) */
+function presetRange(monthsBack: number): { from: string; to: string } {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth() - (monthsBack - 1), 1);
+  const to   = new Date(now.getFullYear(), now.getMonth() + 1, 0); // 이번 달 말일
+  return { from: toDateInputValue(from), to: toDateInputValue(to) };
 }
 
-/** 해당 월의 마지막 날 반환 */
-function lastDayOfMonth(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  return toDateInputValue(new Date(d.getFullYear(), d.getMonth() + 1, 0));
-}
+/** 프리셋 버튼 정의 (이번 달 포함 최근 N개월) */
+const PRESETS: { label: string; months: number }[] = [
+  { label: '최근 1개월', months: 1 },
+  { label: '3개월', months: 3 },
+  { label: '6개월', months: 6 },
+  { label: '12개월', months: 12 },
+];
 
 const STORAGE_KEY = 'mb_collect_range';
 
@@ -73,13 +76,26 @@ export function CollectSection() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ from: fromVal, to: v })); } catch { /* ignore */ }
   };
 
-  /** 범위 전체를 n개월 이동 */
-  const shiftRange = (delta: number) => {
-    const newFrom = shiftMonth(fromVal, delta);
-    const newTo   = lastDayOfMonth(shiftMonth(toVal, delta));
-    updateFrom(newFrom);
-    updateTo(newTo);
+  /** from·to 동시 갱신 + 저장 */
+  const updateRange = (from: string, to: string) => {
+    setFromVal(from);
+    setToVal(to);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ from, to })); } catch { /* ignore */ }
   };
+
+  const applyPreset = (monthsBack: number) => {
+    const r = presetRange(monthsBack);
+    updateRange(r.from, r.to);
+  };
+
+  /** 현재 범위가 어떤 프리셋과 일치하는지 (버튼 활성 표시용) */
+  const activePreset = useMemo(() => {
+    for (const p of PRESETS) {
+      const r = presetRange(p.months);
+      if (r.from === fromVal && r.to === toVal) return p.months;
+    }
+    return null;
+  }, [fromVal, toVal]);
 
   const months = useMemo(() => {
     const f = new Date(fromVal);
@@ -106,16 +122,14 @@ export function CollectSection() {
       flexDirection: 'column',
       gap: 12,
     }}>
+      {/* 수집 도구 상태/버전 체크 — 미설치면 설치 가이드, 구버전이면 업데이트 안내 */}
+      <UserscriptInstall compact />
+
       {/* 날짜 범위 입력 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: '#374151', whiteSpace: 'nowrap' }}>
           수집 기간
         </span>
-
-        {/* ← 이전 달 */}
-        <button onClick={() => shiftRange(-1)} style={shiftBtn} title="한 달 이전">
-          ←
-        </button>
 
         <input
           type="date"
@@ -131,10 +145,19 @@ export function CollectSection() {
           style={dateInput}
         />
 
-        {/* 다음 달 → */}
-        <button onClick={() => shiftRange(+1)} style={shiftBtn} title="한 달 다음">
-          →
-        </button>
+        {/* 프리셋: 이번 달 포함 최근 N개월 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {PRESETS.map((p) => (
+            <button
+              key={p.months}
+              onClick={() => applyPreset(p.months)}
+              style={activePreset === p.months ? presetBtnActive : presetBtn}
+              title={`이번 달 포함 최근 ${p.months}개월`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
 
         {rangeLabel && (
           <span style={{
@@ -159,6 +182,9 @@ export function CollectSection() {
         </div>
       )}
 
+      {/* 수집 현황 점검 (월·은행별 건수, 0건=누락 의심) */}
+      <CollectionCoverage months={months} />
+
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
@@ -174,14 +200,21 @@ const dateInput: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-const shiftBtn: React.CSSProperties = {
-  padding: '5px 10px',
+const presetBtn: React.CSSProperties = {
+  padding: '5px 12px',
   border: '1px solid #d1d5db',
-  borderRadius: 8,
-  fontSize: 14,
+  borderRadius: 999,
+  fontSize: 12.5,
   background: '#f9fafb',
   color: '#374151',
   cursor: 'pointer',
-  lineHeight: 1,
+  lineHeight: 1.4,
   fontWeight: 600,
+  whiteSpace: 'nowrap',
+};
+const presetBtnActive: React.CSSProperties = {
+  ...presetBtn,
+  background: '#0a7d3c',
+  border: '1px solid #0a7d3c', // 축약형/개별 혼용 방지 (border 만 사용)
+  color: '#fff',
 };

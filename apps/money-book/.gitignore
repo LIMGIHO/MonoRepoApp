@@ -2,3 +2,6 @@
 out/
 .vercel/
 *.tsbuildinfo
+
+# prebuild 가 생성하는 유저스크립트 산출물 (소스는 money-book-userscript/ 에 있음)
+public/money-book.user.js

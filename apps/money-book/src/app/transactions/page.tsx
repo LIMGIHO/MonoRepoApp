@@ -1,13 +1,14 @@
 import { createSupabaseServer } from '@/lib/supabase/server';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { CollectSection } from '../components/collect-section';
 import { FilterBar } from '../components/filter-bar';
 import { SharedAccessSection } from '../components/shared-access-section';
-import { ViewToggle } from '../components/view-toggle';
 import { CategoriesProvider, type UserCategory } from '../components/categories-context';
 import { CategoriesManager } from '../components/categories-manager';
+import { LedgerCookieSync, LEDGER_COOKIE } from '../components/ledger-cookie-sync';
 import {
   TransactionList,
   type TxRow,
@@ -15,9 +16,9 @@ import {
 } from '../components/transaction-list';
 
 export default async function Home(props: {
-  searchParams: Promise<{ month?: string; bank?: string; view?: string }>;
+  searchParams: Promise<{ month?: string; bank?: string; ledger?: string }>;
 }) {
-  const { month = '', bank = '', view = '' } = await props.searchParams;
+  const { month = '', bank = '', ledger = '' } = await props.searchParams;
 
   const supabase = await createSupabaseServer();
   const {
@@ -31,35 +32,80 @@ export default async function Home(props: {
     { onConflict: 'id' },
   );
 
-  // ── 공유 계정 조회 (나에게 데이터를 공유한 오너 목록) ──
-  const { data: sharedAccessRows } = await supabase
-    .from('shared_access')
-    .select('owner_id')
-    .eq('viewer_id', user.id)
-    .eq('status', 'accepted');
-  const ownerIds = (sharedAccessRows ?? []).map((r) => r.owner_id as string);
+  // ── 내가 속한 가계부(ledger) 목록 ──
+  const { data: memberRows } = await supabase
+    .from('ledger_members')
+    .select('ledger_id, role, ledgers(id, name, created_by)')
+    .eq('user_id', user.id);
 
-  let ownerEmails: Record<string, string> = {};
-  let sharedOwners: { id: string; email: string }[] = [];
-  if (ownerIds.length > 0) {
-    const { data: profiles } = await supabase
-      .from('profiles')
-      .select('id, email')
-      .in('id', ownerIds);
-    ownerEmails = Object.fromEntries(
-      (profiles ?? []).map((p) => [p.id as string, p.email as string]),
-    );
-    sharedOwners = (profiles ?? []).map((p) => ({
-      id: p.id as string,
-      email: p.email as string,
-    }));
+  type LedgerInfo = { id: string; name: string; role: string; isOwn: boolean };
+  const myLedgers: LedgerInfo[] = (memberRows ?? []).map((r) => {
+    const l = (Array.isArray(r.ledgers) ? r.ledgers[0] : r.ledgers) as
+      | { id: string; name: string; created_by: string }
+      | null;
+    return {
+      id: r.ledger_id as string,
+      name: l?.name ?? '가계부',
+      role: r.role as string,
+      isOwn: l?.created_by === user.id,
+    };
+  });
+  myLedgers.sort((a, b) =>
+    a.isOwn === b.isOwn ? a.name.localeCompare(b.name) : a.isOwn ? -1 : 1,
+  );
+  if (myLedgers.length === 0) {
+    const { data: newLid } = await supabase.rpc('ensure_default_ledger');
+    if (newLid) {
+      myLedgers.push({ id: newLid as string, name: '내 가계부', role: 'owner', isOwn: true });
+    }
   }
+  const savedLedger = (await cookies()).get(LEDGER_COOKIE)?.value;
 
-  // ── 뷰 모드 결정 ──
-  const viewMode: 'own' | 'shared' =
-    view === 'shared' && ownerIds.length > 0 ? 'shared' : 'own';
-  const targetUserIds =
-    viewMode === 'shared' ? [user.id, ...ownerIds] : [user.id];
+  // 가계부별 거래 건수 집계 → 비어있는 내 가계부 대신 데이터 있는 가계부를 기본으로.
+  const ledgerCounts = new Map<string, number>();
+  if (myLedgers.length > 1) {
+    const { data: countRows } = await supabase
+      .from('transactions')
+      .select('ledger_id')
+      .in('ledger_id', myLedgers.map((l) => l.id));
+    for (const r of countRows ?? []) {
+      const id = (r as { ledger_id: string }).ledger_id;
+      ledgerCounts.set(id, (ledgerCounts.get(id) ?? 0) + 1);
+    }
+  }
+  // 기본 가계부: 거래 가장 많은 가계부 → 없으면 내 소유 → 첫 번째
+  const defaultLedger =
+    (myLedgers.length > 1 &&
+      [...myLedgers]
+        .map((l) => ({ l, n: ledgerCounts.get(l.id) ?? 0 }))
+        .sort((a, b) => b.n - a.n)
+        .find((x) => x.n > 0)?.l) ||
+    myLedgers.find((l) => l.isOwn) ||
+    myLedgers[0];
+  // 쿠키는 "데이터 있는 가계부"일 때만 존중(빈 가계부로 고정되는 문제 방지)
+  const savedValid =
+    savedLedger &&
+    myLedgers.some((l) => l.id === savedLedger) &&
+    (myLedgers.length <= 1 || (ledgerCounts.get(savedLedger) ?? 0) > 0);
+  const currentLedger =
+    (ledger && myLedgers.find((l) => l.id === ledger)) ||
+    (savedValid && myLedgers.find((l) => l.id === savedLedger)) ||
+    defaultLedger;
+  const currentLedgerId = currentLedger?.id ?? '';
+
+  // ── 가계부 멤버 이메일 (거래 행에 누구 데이터인지 표시용) ──
+  const { data: memberUsers } = await supabase
+    .from('ledger_members')
+    .select('user_id, profiles(email)')
+    .eq('ledger_id', currentLedgerId);
+  const ownerEmails: Record<string, string> = Object.fromEntries(
+    (memberUsers ?? []).map((m) => {
+      const p = (Array.isArray(m.profiles) ? m.profiles[0] : m.profiles) as
+        | { email: string }
+        | null;
+      return [m.user_id as string, p?.email ?? ''];
+    }),
+  );
 
   // ── 은행 필터: account_id 목록으로 변환 ──
   let accountIds: string[] | null = null;
@@ -67,7 +113,7 @@ export default async function Home(props: {
     const { data: accs } = await supabase
       .from('accounts')
       .select('id')
-      .in('user_id', targetUserIds)
+      .eq('ledger_id', currentLedgerId)
       .eq('bank', bank);
     accountIds = (accs ?? []).map((a: { id: string }) => a.id);
   }
@@ -75,8 +121,8 @@ export default async function Home(props: {
   // ── 거래 조회 ──
   let query = supabase
     .from('transactions')
-    .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, accounts(bank)')
-    .in('user_id', targetUserIds)
+    .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
+    .eq('ledger_id', currentLedgerId)
     .order('occurred_at', { ascending: false })
     .limit(500);
 
@@ -96,25 +142,25 @@ export default async function Home(props: {
   const { data, error } = await query;
   const txs = (data ?? []) as unknown as TxRow[];
 
-  // ── 분류 규칙 조회 (내 것 + 공유 오너 것 합산) ──
+  // ── 분류 규칙 조회 (현재 가계부) ──
   const { data: ruleData } = await supabase
     .from('category_rules')
     .select('id, pattern, match_field, match_type, category_key, enabled, priority, amount_min, amount_max, exclude_from_total')
-    .in('user_id', targetUserIds)
+    .eq('ledger_id', currentLedgerId)
     .order('priority', { ascending: false });
   const rules = (ruleData ?? []) as unknown as RuleRow[];
 
-  // ── 사용자 카테고리 조회 (공유보기 시 owner의 카테고리 사용) ──
-  const catOwnerId = viewMode === 'shared' && ownerIds.length > 0 ? ownerIds[0] : user.id;
+  // ── 사용자 카테고리 조회 (현재 가계부) ──
   const { data: catData } = await supabase
     .from('user_categories')
     .select('key, label, color, excluded, sort_order')
-    .eq('user_id', catOwnerId)
+    .eq('ledger_id', currentLedgerId)
     .order('sort_order', { ascending: true });
   const categories = (catData ?? []) as UserCategory[];
 
   return (
     <CategoriesProvider list={categories}>
+      <LedgerCookieSync ledgerId={currentLedgerId} />
       {/* ── 상단 네비게이션 ── */}
       <header style={{
         position: 'sticky',
@@ -149,14 +195,40 @@ export default async function Home(props: {
             </nav>
           </div>
 
-          {/* 뷰 토글 + 사용자 + 로그아웃 */}
+          {/* 가계부 선택 + 사용자 + 로그아웃 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <ViewToggle
-              viewMode={viewMode}
-              sharedOwners={sharedOwners}
-              basePath="/transactions"
-              currentParams={new URLSearchParams({ month, bank }).toString()}
-            />
+            {myLedgers.length > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {myLedgers.map((l) => {
+                  const active = l.id === currentLedgerId;
+                  const qs = new URLSearchParams({ ledger: l.id });
+                  if (month) qs.set('month', month);
+                  if (bank) qs.set('bank', bank);
+                  return (
+                    <Link
+                      key={l.id}
+                      href={`/transactions?${qs.toString()}`}
+                      style={{
+                        padding: '5px 12px',
+                        borderRadius: 7,
+                        fontSize: 13,
+                        textDecoration: 'none',
+                        fontWeight: 600,
+                        color: active ? '#0f172a' : '#cbd5e1',
+                        background: active ? '#f1f5f9' : 'rgba(255,255,255,0.08)',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {l.name}
+                      {!l.isOwn && (
+                        <span style={{ marginLeft: 5, fontSize: 11, opacity: 0.7 }}>공유</span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
             <form action="/auth/signout" method="post" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
               <button
@@ -196,7 +268,7 @@ export default async function Home(props: {
         {/* 카테고리 관리 */}
         <section style={{ marginBottom: 20 }}>
           <SectionTitle>카테고리 관리</SectionTitle>
-          <CategoriesManager userId={user.id} />
+          <CategoriesManager userId={user.id} ledgerId={currentLedgerId} />
         </section>
 
         {/* 거래내역 */}
@@ -222,6 +294,7 @@ export default async function Home(props: {
             txs={txs}
             rules={rules}
             userId={user.id}
+            ledgerId={currentLedgerId}
             ownerEmails={ownerEmails}
           />
         </section>

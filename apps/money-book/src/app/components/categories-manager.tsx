@@ -9,7 +9,7 @@ import { useCategories, type UserCategory } from './categories-context';
  * - 추가/수정/삭제
  * - 삭제 시 사용중인 거래가 있으면 다른 카테고리로 일괄 이동 다이얼로그
  */
-export function CategoriesManager({ userId }: { userId: string }) {
+export function CategoriesManager({ userId, ledgerId }: { userId: string; ledgerId: string }) {
   const cats = useCategories();
   const supabase = useState(() => createSupabaseBrowser())[0];
 
@@ -30,6 +30,7 @@ export function CategoriesManager({ userId }: { userId: string }) {
     const sort_order = Math.max(0, ...cats.list.map((c) => c.sort_order)) + 1;
     const { error } = await supabase.from('user_categories').insert({
       user_id: userId,
+      ledger_id: ledgerId,
       key,
       label: form.label,
       color: form.color,
@@ -47,7 +48,7 @@ export function CategoriesManager({ userId }: { userId: string }) {
     const { error } = await supabase
       .from('user_categories')
       .update({ label: form.label, color: form.color, excluded: form.excluded })
-      .eq('user_id', userId)
+      .eq('ledger_id', ledgerId)
       .eq('key', key);
     setBusy(false);
     if (error) { alert(`수정 실패: ${error.message}`); return; }
@@ -60,7 +61,7 @@ export function CategoriesManager({ userId }: { userId: string }) {
     const { count } = await supabase
       .from('transactions')
       .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId)
+      .eq('ledger_id', ledgerId)
       .eq('category', cat.key);
     setDeleteTarget({ cat, usedCount: count ?? 0 });
     setMoveTo('');
@@ -77,7 +78,7 @@ export function CategoriesManager({ userId }: { userId: string }) {
         const { error: moveErr } = await supabase
           .from('transactions')
           .update({ category: newCat })
-          .eq('user_id', userId)
+          .eq('ledger_id', ledgerId)
           .eq('category', cat.key);
         if (moveErr) throw moveErr;
       }
@@ -85,7 +86,7 @@ export function CategoriesManager({ userId }: { userId: string }) {
       const { error: delErr } = await supabase
         .from('user_categories')
         .delete()
-        .eq('user_id', userId)
+        .eq('ledger_id', ledgerId)
         .eq('key', cat.key);
       if (delErr) throw delErr;
       setDeleteTarget(null);

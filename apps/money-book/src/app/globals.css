@@ -58,10 +58,12 @@ th {
 @media (min-width: 960px) {
   .login-page {
     grid-template-columns: 1.1fr 1fr;
-    place-items: center;
-    place-content: center;
+    align-items: start;
+    justify-items: center;
+    align-content: start;
+    justify-content: center;
     padding: 48px 64px;
-    gap: 80px;
+    gap: 64px;
     max-width: 1280px;
     margin: 0 auto;
   }
@@ -69,7 +71,7 @@ th {
 
 .login-intro {
   display: grid;
-  gap: 28px;
+  gap: 22px;
   max-width: 560px;
   justify-self: center;
   width: 100%;
@@ -78,7 +80,7 @@ th {
 @media (min-width: 960px) {
   .login-intro {
     justify-self: end;
-    gap: 36px;
+    gap: 26px;
   }
 }
 
@@ -91,6 +93,9 @@ th {
 @media (min-width: 960px) {
   .login-aside {
     justify-content: start;
+    align-self: start;
+    position: sticky;
+    top: 48px;
   }
 }
 

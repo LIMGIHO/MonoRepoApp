@@ -22,6 +22,7 @@ export type TxRow = {
   memo: string | null;
   source: string;
   category: string | null;
+  user_note?: string | null;
   accounts: { bank: string } | { bank: string }[] | null;
 };
 
@@ -68,11 +69,13 @@ export function TransactionList({
   txs,
   rules: initialRules,
   userId,
+  ledgerId,
   ownerEmails = {},
 }: {
   txs: TxRow[];
   rules: RuleRow[];
   userId: string;
+  ledgerId: string;
   ownerEmails?: Record<string, string>; // user_id → email (공유 계정)
 }) {
   const supabase = useMemo(() => createSupabaseBrowser(), []);
@@ -86,6 +89,14 @@ export function TransactionList({
   const [rules, setRules] = useState<RuleRow[]>(initialRules);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  // 항목별 사용자 메모 (transactions.user_note)
+  const [notes, setNotes] = useState<Record<string, string>>(() => {
+    const m: Record<string, string> = {};
+    for (const t of txs) m[t.id] = t.user_note ?? '';
+    return m;
+  });
+  // 메모 편집 중인 행 id (null이면 모두 보기 모드)
+  const [editingNote, setEditingNote] = useState<string | null>(null);
 
   // 드래그 → 룰 만들기 팝업 상태
   const [dragSel, setDragSel] = useState<{
@@ -128,6 +139,7 @@ export function TransactionList({
       .from('category_rules')
       .insert({
         user_id: userId,
+        ledger_id: ledgerId,
         pattern: draft.pattern,
         match_field: 'counterparty',
         match_type: draft.matchType,
@@ -146,6 +158,14 @@ export function TransactionList({
     setRuleDialogOpen(false);
     setDragSel(null);
   }
+
+  // 수동 override가 걸린 거래는 규칙을 무시한다 (배지·취소선·합산제외 모두).
+  // → 개별 변경이 규칙을 이기는 동작과 화면 표시를 일치시킨다.
+  const displayRule = useMemo(() => {
+    const m: Record<string, UserCategoryRule | null> = {};
+    for (const t of txs) m[t.id] = manual[t.id] != null ? null : matchedRules[t.id];
+    return m;
+  }, [txs, manual, matchedRules]);
 
   // 각 거래의 최종 카테고리 (수동 > 규칙 > 자동분류)
   const effective = useMemo(() => {
@@ -169,26 +189,26 @@ export function TransactionList({
     for (const t of txs) {
       const amt = Number(t.amount);
       const cat = effective[t.id];
-      const ruleExcluded = !!matchedRules[t.id]?.excludeFromTotal;
+      const ruleExcluded = !!displayRule[t.id]?.excludeFromTotal;
       if (cats.isExcluded(cat) || ruleExcluded) {
         excludedTotal += amt;
         continue;
       }
-      const sign = t.direction === 'out' ? 1 : -1;
+      // 단순 합산: 입금(+) / 출금(-). 수입 카테고리는 수입에, 그 외는 지출에 누적.
+      // 입금취소(출금)는 해당 카테고리 합계를 그만큼 깎는다(음수 가능).
+      const signed = t.direction === 'in' ? amt : -amt;
       if (isIncomeCategory(cat)) {
-        // 수입: in=+, out=- (입금 취소)
-        inTotal += -sign * amt;
+        inTotal += signed;
       } else {
-        // 지출: out=+, in=- (환불/취소)
-        outTotal += sign * amt;
-        out.set(cat, (out.get(cat) ?? 0) + sign * amt);
+        outTotal += -signed; // 지출은 출금이 +, 입금(환불 등)은 -
+        out.set(cat, (out.get(cat) ?? 0) + -signed);
       }
     }
     const byCat = cats.list.map((c) => ({ meta: c, total: out.get(c.key as CategoryKey) ?? 0 }))
       .filter((x) => x.total > 0)
       .sort((a, b) => b.total - a.total);
     return { byCat, inTotal, outTotal, excludedTotal };
-  }, [txs, effective, cats, matchedRules]);
+  }, [txs, effective, cats, displayRule]);
 
   // ---- 수동 override ----
   const setCategory = async (id: string, next: CategoryKey) => {
@@ -216,6 +236,21 @@ export function TransactionList({
     }
   };
 
+  // ---- 항목별 메모 ----
+  const saveNote = async (id: string) => {
+    const value = (notes[id] ?? '').trim();
+    setEditingNote(null);
+    const { error } = await supabase
+      .from('transactions')
+      .update({ user_note: value || null })
+      .eq('id', id);
+    if (error) {
+      alert(`메모 저장 실패: ${error.message}`);
+    } else {
+      setNotes((m) => ({ ...m, [id]: value }));
+    }
+  };
+
   // ---- 규칙 ----
   const addRuleFromRow = async (t: TxRow) => {
     const pattern = (t.counterparty ?? '').trim();
@@ -233,6 +268,7 @@ export function TransactionList({
       .from('category_rules')
       .insert({
         user_id: userId,
+        ledger_id: ledgerId,
         pattern,
         match_field: 'counterparty',
         match_type: 'contains',
@@ -339,6 +375,7 @@ export function TransactionList({
           txs={txs}
           rules={rules}
           userId={userId}
+          ledgerId={ledgerId}
           supabase={supabase}
           onRulesChange={setRules}
           busy={busy}
@@ -462,6 +499,7 @@ export function TransactionList({
             <th style={th}>상대처</th>
             <th style={{ ...th, textAlign: 'right' }}>금액</th>
             <th style={th}>카테고리</th>
+            <th style={th}>메모</th>
             <th style={th}>출처</th>
           </tr>
         </thead>
@@ -472,7 +510,8 @@ export function TransactionList({
             const cat = effective[t.id];
             const meta = cats.getMeta(cat);
             const overridden = manual[t.id] != null;
-            const excluded = cats.isExcluded(cat) || !!matchedRules[t.id]?.excludeFromTotal;
+            const activeRule = displayRule[t.id];
+            const excluded = cats.isExcluded(cat) || !!activeRule?.excludeFromTotal;
             const strike: React.CSSProperties = excluded
               ? { textDecoration: 'line-through', color: '#bbb' }
               : {};
@@ -513,9 +552,9 @@ export function TransactionList({
                     {overridden && (
                       <button onClick={() => clearOverride(t.id)} style={linkBtn} title="수동 분류 해제">↩︎</button>
                     )}
-                    {matchedRules[t.id] && (
+                    {activeRule && (
                       <span
-                        title={`매칭 룰: "${matchedRules[t.id]!.pattern}"`}
+                        title={`매칭 룰: "${activeRule.pattern}"`}
                         style={{
                           fontSize: 11,
                           color: '#0e7490',
@@ -524,10 +563,46 @@ export function TransactionList({
                           borderRadius: 10,
                         }}
                       >
-                        🔖 {matchedRules[t.id]!.pattern}
+                        🔖 {activeRule.pattern}
                       </span>
                     )}
                   </div>
+                </td>
+                <td style={{ ...td, minWidth: 160 }}>
+                  {editingNote === t.id ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={notes[t.id] ?? ''}
+                      onChange={(e) => setNotes((m) => ({ ...m, [t.id]: e.target.value }))}
+                      onBlur={() => saveNote(t.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveNote(t.id);
+                        else if (e.key === 'Escape') {
+                          setNotes((m) => ({ ...m, [t.id]: t.user_note ?? '' }));
+                          setEditingNote(null);
+                        }
+                      }}
+                      placeholder="메모 입력…"
+                      style={{
+                        width: '100%', boxSizing: 'border-box',
+                        padding: '4px 6px', border: '1px solid #ddd',
+                        borderRadius: 6, fontSize: 13, outline: 'none',
+                      }}
+                    />
+                  ) : (
+                    <button
+                      onClick={() => setEditingNote(t.id)}
+                      title="메모 편집"
+                      style={{
+                        border: 'none', background: 'none', cursor: 'text',
+                        fontSize: 13, color: notes[t.id] ? '#374151' : '#cbd5e1',
+                        padding: '4px 2px', textAlign: 'left', width: '100%',
+                      }}
+                    >
+                      {notes[t.id] ? notes[t.id] : '메모 +'}
+                    </button>
+                  )}
                 </td>
                 <td style={{ ...td, color: '#888', whiteSpace: 'nowrap' }}>
                   {bankLabel(rowBank(t))}{t.source === 'scrape' ? ' · 자동수집' : ''}
@@ -608,11 +683,12 @@ const KNOWN_BANKS: { value: string; label: string }[] = [
 ];
 
 function BankRuleSection({
-  txs, rules, userId, supabase, onRulesChange, busy, setBusy,
+  txs, rules, userId, ledgerId, supabase, onRulesChange, busy, setBusy,
 }: {
   txs: TxRow[];
   rules: RuleRow[];
   userId: string;
+  ledgerId: string;
   supabase: ReturnType<typeof import('@/lib/supabase/client').createSupabaseBrowser>;
   onRulesChange: React.Dispatch<React.SetStateAction<RuleRow[]>>;
   busy: boolean;
@@ -671,6 +747,7 @@ function BankRuleSection({
         .from('category_rules')
         .insert({
           user_id: userId,
+          ledger_id: ledgerId,
           pattern: bank,
           match_field: 'bank',
           match_type: 'exact',

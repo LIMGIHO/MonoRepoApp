@@ -1,30 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
+import {
+  APP,
+  INSTALL_URL,
+  detectInstalled,
+  isUsMsg,
+  useUserscript,
+} from '@/lib/use-userscript';
 
-interface ChromeRuntime {
-  sendMessage: (
-    extensionId: string,
-    message: unknown,
-    callback?: (response: unknown) => void,
-  ) => void;
-  lastError?: { message?: string };
-}
-function getChromeRuntime(): ChromeRuntime | null {
-  const ext = (window as unknown as { chrome?: { runtime?: ChromeRuntime } })
-    .chrome?.runtime;
-  return ext && typeof ext.sendMessage === 'function' ? ext : null;
-}
-
-const EXT_ID = process.env.NEXT_PUBLIC_EXTENSION_ID ?? '';
-
-type Status =
+// 수집 동작(액션) 상태 — 유저스크립트 설치 상태(useUserscript) 위에 얹힌다.
+type ActionStatus =
   | { kind: 'idle' }
-  | { kind: 'detecting' }
-  | { kind: 'ready' }
-  | { kind: 'no_extension' }
-  | { kind: 'running' }   // 수집 시작 요청 중
+  | { kind: 'running' } // 수집 시작 요청 중
   | { kind: 'done'; total: number }
   | { kind: 'error'; message: string };
 
@@ -34,24 +23,40 @@ const BANK_META: Record<string, { label: string; color: string; bg: string }> = 
   naverpay: { label: '네이버페이', color: '#fff', bg: '#03C75A' },
 };
 
+/** mb:collect 전송 → mb:started 응답 대기 (타임아웃 시 폴백 처리) */
 function startCollection(
-  rt: ChromeRuntime,
-  msgType: string,
+  bank: string,
   accessToken: string,
   refreshToken: string,
   months: { year: number; month: number }[],
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    rt.sendMessage(
-      EXT_ID,
-      { type: msgType, accessToken, refreshToken, months },
-      (res) => {
-        if (rt.lastError) { reject(new Error(rt.lastError.message ?? '확장 통신 실패')); return; }
-        const r = res as { type: 'STARTED' } | { type: 'ERROR'; message: string } | undefined;
-        if (!r) { reject(new Error('응답이 없습니다.')); return; }
-        if (r.type === 'STARTED') resolve();
-        else reject(new Error((r as { type: 'ERROR'; message: string }).message));
-      },
+    let settled = false;
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.source !== window) return;
+      if (!isUsMsg(ev.data)) return;
+      if (ev.data.type === 'mb:started') {
+        settled = true;
+        window.removeEventListener('message', onMsg);
+        clearTimeout(timer);
+        resolve();
+      } else if (ev.data.type === 'mb:error') {
+        settled = true;
+        window.removeEventListener('message', onMsg);
+        clearTimeout(timer);
+        reject(new Error(ev.data.message ?? '수집 시작 실패'));
+      }
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      window.removeEventListener('message', onMsg);
+      reject(new Error('유저스크립트 응답이 없습니다. 새로고침 후 다시 시도해주세요.'));
+    }, 5000);
+    window.addEventListener('message', onMsg);
+
+    window.postMessage(
+      { source: APP, type: 'mb:collect', bank, accessToken, refreshToken, months, returnUrl: location.href },
+      location.origin,
     );
   });
 }
@@ -63,84 +68,35 @@ export function CollectButton({
   bank: 'woori' | 'shinhan' | 'naverpay';
   months: { year: number; month: number }[];
 }) {
-  const [status, setStatus] = useState<Status>({ kind: 'detecting' });
+  const us = useUserscript();
+  const [action, setAction] = useState<ActionStatus>({ kind: 'idle' });
   const meta = BANK_META[bank] ?? { label: bank, color: '#fff', bg: '#333' };
 
-  useEffect(() => {
-    setStatus({ kind: 'detecting' });
-    if (!EXT_ID) { setStatus({ kind: 'no_extension' }); return; }
-    const chromeRt = getChromeRuntime();
-    if (!chromeRt) { setStatus({ kind: 'no_extension' }); return; }
-
-    let settled = false;
-    const settle = (next: Status) => { if (settled) return; settled = true; setStatus(next); };
-    const timer = setTimeout(() => settle({ kind: 'no_extension' }), 4000);
-    const rt = chromeRt;
-    try {
-      rt.sendMessage(EXT_ID, { type: 'EXT_PING' }, (res) => {
-        clearTimeout(timer);
-        if (rt.lastError) { settle({ kind: 'no_extension' }); return; }
-        const r = res as { type?: string } | undefined;
-        if (r?.type === 'EXT_PONG') settle({ kind: 'ready' });
-        else settle({ kind: 'no_extension' });
-      });
-    } catch { clearTimeout(timer); settle({ kind: 'no_extension' }); }
-    return () => { clearTimeout(timer); };
-  }, [bank]);
-
   const handle = async () => {
-    const chromeRt = getChromeRuntime();
-    if (!chromeRt) { setStatus({ kind: 'no_extension' }); return; }
-    const rt = chromeRt;
+    if (!detectInstalled() && us !== 'ready') {
+      return;
+    }
 
     const supabase = createSupabaseBrowser();
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
     if (sessionError || !session) {
-      setStatus({ kind: 'error', message: '로그인 세션 없음. 다시 로그인해주세요.' });
+      setAction({ kind: 'error', message: '로그인 세션 없음. 다시 로그인해주세요.' });
       return;
     }
 
-    const msgType =
-      bank === 'woori'
-        ? 'START_WOORI_COLLECTION'
-        : bank === 'shinhan'
-          ? 'START_SHINHAN_COLLECTION'
-          : 'START_NAVERPAY_COLLECTION';
-
-    setStatus({ kind: 'running' });
+    setAction({ kind: 'running' });
 
     try {
       // 모든 달을 한 번에 전달 — 탭 하나만 열고 달별로 순차 조회
-      await startCollection(rt, msgType, session.access_token, session.refresh_token, months);
-      setStatus({ kind: 'done', total: months.length });
+      await startCollection(bank, session.access_token, session.refresh_token, months);
+      setAction({ kind: 'done', total: months.length });
     } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      setAction({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
   };
 
-  /* ── 상태별 렌더링 ── */
-  if (status.kind === 'detecting') {
-    return (
-      <div style={wrap}>
-        <button disabled style={{ ...btn, background: '#e5e7eb', color: '#9ca3af' }}>
-          <Spinner /> 확장 확인 중…
-        </button>
-      </div>
-    );
-  }
-
-  if (status.kind === 'no_extension') {
-    return (
-      <div style={wrap}>
-        <button disabled style={{ ...btn, background: '#f3f4f6', color: '#9ca3af', cursor: 'not-allowed' }}>
-          {meta.label} 수집
-        </button>
-        <span style={hint}>확장 프로그램 필요</span>
-      </div>
-    );
-  }
-
-  if (status.kind === 'running') {
+  /* ── 액션 진행 상태가 우선 ── */
+  if (action.kind === 'running') {
     return (
       <div style={wrap}>
         <button disabled style={{ ...btn, background: meta.bg, color: meta.color, opacity: 0.8 }}>
@@ -152,27 +108,49 @@ export function CollectButton({
     );
   }
 
-  if (status.kind === 'done') {
+  if (action.kind === 'done') {
     return (
       <div style={wrap}>
         <button
-          onClick={() => setStatus({ kind: 'ready' })}
+          onClick={() => setAction({ kind: 'idle' })}
           style={{ ...btn, background: '#16a34a', color: '#fff' }}
         >
-          ✓ {status.total}개월 수집 시작됨
+          ✓ {action.total}개월 수집 시작됨
         </button>
         <span style={hint}>클릭하여 초기화</span>
       </div>
     );
   }
 
-  if (status.kind === 'error') {
+  if (action.kind === 'error') {
     return (
       <div style={wrap}>
         <button onClick={handle} style={{ ...btn, background: '#dc2626', color: '#fff' }}>
           다시 시도 ({meta.label})
         </button>
-        <span style={{ ...hint, color: '#dc2626' }}>{status.message}</span>
+        <span style={{ ...hint, color: '#dc2626' }}>{action.message}</span>
+      </div>
+    );
+  }
+
+  /* ── 액션 idle → 유저스크립트 설치 상태에 따라 ── */
+  if (us === 'detecting') {
+    return (
+      <div style={wrap}>
+        <button disabled style={{ ...btn, background: '#e5e7eb', color: '#9ca3af' }}>
+          <Spinner /> 유저스크립트 확인 중…
+        </button>
+      </div>
+    );
+  }
+
+  if (us === 'no_userscript') {
+    return (
+      <div style={wrap}>
+        <a href={INSTALL_URL} style={{ ...btn, background: '#f3f4f6', color: '#374151', textDecoration: 'none' }}>
+          {meta.label} 수집
+        </a>
+        <span style={hint}>유저스크립트 설치 필요 (클릭하여 설치)</span>
       </div>
     );
   }

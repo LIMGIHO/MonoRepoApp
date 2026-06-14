@@ -355,8 +355,9 @@ export function findMatchedRule(
 
 /**
  * 최종 카테고리 결정 — 우선순위:
- *   1순위: 개별 규칙 (counterparty / memo 기반) — 가장 구체적
- *   2순위: 수동 수정값 (트랜잭션별 직접 변경)
+ *   1순위: 트랜잭션별 수동 수정값 — 사용자가 그 한 건을 직접 바꾼 값은
+ *          어떤 규칙보다도 우선한다 (개별 거래 override가 항상 이긴다).
+ *   2순위: 개별 규칙 (counterparty / memo 기반) — 가장 구체적인 자동 규칙
  *   3순위: 카드/계좌별 기본 분류 (bank 기반 규칙) — 폴백 기본값
  *   4순위: 키워드 자동분류
  */
@@ -368,21 +369,22 @@ export function resolveCategory(
   const specificRules = rules.filter((r) => r.matchField !== 'bank');
   const bankRules    = rules.filter((r) => r.matchField === 'bank');
 
-  // 1순위: counterparty / memo 규칙
-  const ruled = applyRules(tx, specificRules);
-  if (ruled) return ruled;
-
-  // 2순위: 트랜잭션별 수동 수정
+  // 1순위: 트랜잭션별 수동 수정 (규칙이 걸려 있어도 개별 변경이 이긴다)
   if (manualCategory && manualCategory in CATEGORY_INDEX) {
     return manualCategory as CategoryKey;
   }
+
+  // 2순위: counterparty / memo 규칙
+  const ruled = applyRules(tx, specificRules);
+  if (ruled) return ruled;
 
   // 3순위: 카드/계좌별 기본 분류
   const bankRuled = applyRules(tx, bankRules);
   if (bankRuled) return bankRuled;
 
-  // 4순위: 키워드 자동분류
-  return classify(tx);
+  // 키워드 자체분류 제거 — 사용자가 만든 규칙/수동분류만 적용.
+  // 규칙·수동에 걸리지 않은 거래는 모두 미분류(etc)로 남는다.
+  return 'etc';
 }
 
 const CATEGORY_INDEX: Record<string, true> = CATEGORIES.reduce(
