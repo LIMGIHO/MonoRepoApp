@@ -121,3 +121,76 @@ th {
   }
 }
 
+/* ── 모바일 반응형 (대시보드 / 거래내역) ───────────────────── */
+
+/* 요약 카드 그리드 (기본: 3열) */
+.mb-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 768px) {
+  /* 헤더/본문 좌우 여백 축소 */
+  .mb-header-inner {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    gap: 10px !important;
+  }
+  .mb-main {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  /* 요약 카드: 1열로 쌓기 */
+  .mb-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* 모바일에서 숨길 요소 (확장/스크립트 설치 안내, 긴 이메일 등) */
+  .mb-hide-mobile {
+    display: none !important;
+  }
+
+  /* 표 → 카드형 변환 */
+  .mb-table-card thead {
+    display: none;
+  }
+  .mb-table-card,
+  .mb-table-card tbody,
+  .mb-table-card tr,
+  .mb-table-card td {
+    display: block;
+    width: 100%;
+  }
+  .mb-table-card tr {
+    margin-bottom: 12px;
+    border: 1px solid #eee !important;
+    border-radius: 10px;
+    padding: 6px 12px;
+    background: #fff;
+  }
+  .mb-table-card td {
+    border: none !important;
+    padding: 6px 0 !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    text-align: right;
+    white-space: normal !important;
+    min-width: 0 !important;
+  }
+  .mb-table-card td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: #6b7280;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  /* 라벨 없는 셀(data-label 미지정)은 ::before 숨김 */
+  .mb-table-card td:not([data-label])::before {
+    content: none;
+  }
+}
+

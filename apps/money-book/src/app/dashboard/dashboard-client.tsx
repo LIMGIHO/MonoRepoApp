@@ -441,7 +441,7 @@ export function DashboardClient({
           ? monthlyData.find((m) => m.key === selectedMonth)?.label ?? selectedMonth
           : null;
         return (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div className="mb-summary-grid">
             <SummaryCard label="수입 합계" sub={monthLabel} value={summary.income} color="#059669" sign="+" />
             <SummaryCard label="지출 합계" sub={monthLabel} value={summary.expense} color="#dc2626" sign="-" />
             <SummaryCard
@@ -670,7 +670,7 @@ export function DashboardClient({
             );
           })()}
 
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <table className="mb-table-card" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #f3f4f6', color: '#6b7280' }}>
                 <th style={th}>일시</th>
@@ -698,27 +698,28 @@ export function DashboardClient({
                       background: 'transparent',
                     }}
                   >
-                    <td style={{ ...td, color: '#6b7280', whiteSpace: 'nowrap' }}>
+                    <td data-label="일시" style={{ ...td, color: '#6b7280', whiteSpace: 'nowrap' }}>
                       {new Date(t.occurred_at).toLocaleString('ko-KR', {
                         month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
                       })}
                     </td>
                     <td
+                      data-label="상대처"
                       style={{ ...td, cursor: 'text' }}
                       onMouseUp={(e) => handleCounterpartyMouseUp(t, e)}
                     >
                       {t.counterparty ?? '-'}
                     </td>
-                    <td style={{
+                    <td data-label="금액" style={{
                       ...td, textAlign: 'right', fontWeight: 600,
                       color: t.direction === 'in' ? '#059669' : '#dc2626',
                     }}>
                       {t.direction === 'in' ? '+' : '-'}{fmt(Number(t.amount))}
                     </td>
-                    <td style={{ ...td, color: '#9ca3af', whiteSpace: 'nowrap' }}>
+                    <td data-label="출처" style={{ ...td, color: '#9ca3af', whiteSpace: 'nowrap' }}>
                       {t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t))}
                     </td>
-                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                    <td data-label="카테고리" style={{ ...td, whiteSpace: 'nowrap' }}>
                       <select
                         value={curCat}
                         onChange={(e) => {
@@ -744,7 +745,7 @@ export function DashboardClient({
                         ))}
                       </select>
                     </td>
-                    <td style={{ ...td, minWidth: 140 }}>
+                    <td data-label="메모" style={{ ...td, minWidth: 140 }}>
                       {editingNote === t.id ? (
                         <input
                           type="text"

@@ -492,7 +492,7 @@ export function TransactionList({
           </span>
         </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table className="mb-table-card" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={{ textAlign: 'left', borderBottom: '2px solid #eee' }}>
             <th style={th}>일시</th>
@@ -517,16 +517,18 @@ export function TransactionList({
               : {};
             return (
               <tr key={t.id} style={{ borderBottom: '1px solid #f2f2f2' }}>
-                <td style={{ ...td, ...strike, whiteSpace: 'nowrap' }}>
+                <td data-label="일시" style={{ ...td, ...strike, whiteSpace: 'nowrap' }}>
                   {new Date(t.occurred_at).toLocaleString('ko-KR', { hour12: false })}
                 </td>
                 <td
+                  data-label="상대처"
                   style={{ ...td, ...strike, cursor: 'text' }}
                   onMouseUp={(e) => handleCounterpartyMouseUp(t, e)}
                 >
                   {t.counterparty ?? '-'}
                 </td>
                 <td
+                  data-label="금액"
                   style={{
                     ...td,
                     textAlign: 'right',
@@ -537,7 +539,7 @@ export function TransactionList({
                   {t.direction === 'out' ? '-' : '+'}
                   {Number(t.amount).toLocaleString('ko-KR')}
                 </td>
-                <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                <td data-label="카테고리" style={{ ...td, whiteSpace: 'nowrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     <Dot color={meta.color} />
                     <select
@@ -568,7 +570,7 @@ export function TransactionList({
                     )}
                   </div>
                 </td>
-                <td style={{ ...td, minWidth: 160 }}>
+                <td data-label="메모" style={{ ...td, minWidth: 160 }}>
                   {editingNote === t.id ? (
                     <input
                       type="text"
@@ -604,7 +606,7 @@ export function TransactionList({
                     </button>
                   )}
                 </td>
-                <td style={{ ...td, color: '#888', whiteSpace: 'nowrap' }}>
+                <td data-label="출처" style={{ ...td, color: '#888', whiteSpace: 'nowrap' }}>
                   {bankLabel(rowBank(t))}{t.source === 'scrape' ? ' · 자동수집' : ''}
                   {t.user_id !== userId && ownerEmails[t.user_id] && (
                     <span style={{

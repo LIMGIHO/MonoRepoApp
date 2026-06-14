@@ -130,8 +130,8 @@ export default function LoginPage() {
           />
         </div>
 
-        {/* 사용법 3단계 */}
-        <div className="login-fade-in delay-4" style={{ marginTop: 4 }}>
+        {/* 사용법 3단계 (모바일에서는 숨김 — 수집 도구는 PC 전용) */}
+        <div className="login-fade-in delay-4 mb-hide-mobile" style={{ marginTop: 4 }}>
           <h3 style={{
             margin: '0 0 12px',
             fontSize: 12,
@@ -155,8 +155,8 @@ export default function LoginPage() {
           </ol>
         </div>
 
-        {/* 수집 도구 설치 카드 */}
-        <div className="login-fade-in delay-4" style={{ marginTop: 4 }}>
+        {/* 수집 도구 설치 카드 (모바일에서는 숨김 — 수집 도구는 PC 전용) */}
+        <div className="login-fade-in delay-4 mb-hide-mobile" style={{ marginTop: 4 }}>
           <UserscriptInstall />
         </div>
       </section>

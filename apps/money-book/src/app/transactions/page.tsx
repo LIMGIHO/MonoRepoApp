@@ -169,7 +169,7 @@ export default async function Home(props: {
         background: '#0f172a',
         borderBottom: '1px solid rgba(255,255,255,0.06)',
       }}>
-        <div style={{
+        <div className="mb-header-inner" style={{
           padding: '0 28px',
           height: 56,
           display: 'flex',
@@ -230,7 +230,7 @@ export default async function Home(props: {
               </div>
             )}
             <form action="/auth/signout" method="post" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
+              <span className="mb-hide-mobile" style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
               <button
                 type="submit"
                 style={{
@@ -251,10 +251,10 @@ export default async function Home(props: {
       </header>
 
       {/* ── 메인 콘텐츠 ── */}
-      <main style={{ padding: '28px 28px' }}>
+      <main className="mb-main" style={{ padding: '28px 28px' }}>
 
-        {/* 수집 섹션 */}
-        <section style={{ marginBottom: 20 }}>
+        {/* 수집 섹션 (모바일에서는 숨김 — 확장/스크립트 설치는 PC 전용) */}
+        <section className="mb-hide-mobile" style={{ marginBottom: 20 }}>
           <SectionTitle>거래내역 수집</SectionTitle>
           <CollectSection />
         </section>

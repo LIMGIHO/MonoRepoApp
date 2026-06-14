@@ -132,6 +132,7 @@ export default async function DashboardPage(props: {
         }}
       >
         <div
+          className="mb-header-inner"
           style={{
             padding: '0 28px',
             height: 56,
@@ -203,7 +204,7 @@ export default async function DashboardPage(props: {
               method="post"
               style={{ display: 'flex', alignItems: 'center', gap: 12 }}
             >
-              <span style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
+              <span className="mb-hide-mobile" style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
               <button
                 type="submit"
                 style={{
@@ -223,7 +224,7 @@ export default async function DashboardPage(props: {
         </div>
       </header>
 
-      <main style={{ padding: '28px 28px' }}>
+      <main className="mb-main" style={{ padding: '28px 28px' }}>
         <DashboardClient
           txs={(data ?? []) as unknown as TxRow[]}
           rules={(ruleData ?? []) as unknown as RuleRow[]}
