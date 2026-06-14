@@ -99,7 +99,7 @@ export default async function DashboardPage(props: {
   const { data } = await supabase
     .from('transactions')
     .select(
-      'id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, accounts(bank)',
+      'id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)',
     )
     .eq('ledger_id', currentLedgerId)
     .gte('occurred_at', cutoff.toISOString())

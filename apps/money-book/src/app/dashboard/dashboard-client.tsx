@@ -12,6 +12,7 @@ import {
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { useCategories } from '../components/categories-context';
 import { RuleDialog, type RuleDraft } from '../components/rule-dialog';
+import { AddTxDialog, type ManualTxDraft } from '../components/add-tx-dialog';
 import type { TxRow, RuleRow } from '../components/transaction-list';
 
 // ── 유틸 ────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ interface CatPoint {
 // ── 메인 컴포넌트 ───────────────────────────────────────────
 
 export function DashboardClient({
-  txs,
+  txs: initialTxs,
   rules: initialRules,
   userId,
   ledgerId,
@@ -80,6 +81,8 @@ export function DashboardClient({
   ledgerId: string;
 }) {
   const cats = useCategories();
+  // 거래 목록은 서버 prop을 초기값으로 한 로컬 상태 — 수동 추가 시 즉시 반영하기 위함.
+  const [txs, setTxs] = useState<TxRow[]>(initialTxs);
   const [period, setPeriod] = useState(6);
   const [selectedCat, setSelectedCat] = useState<CategoryKey | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
@@ -100,6 +103,16 @@ export function DashboardClient({
     for (const t of txs) m[t.id] = t.category;
     return m;
   });
+  // 항목별 사용자 메모 (transactions.user_note)
+  const [notes, setNotes] = useState<Record<string, string>>(() => {
+    const m: Record<string, string> = {};
+    for (const t of txs) m[t.id] = t.user_note ?? '';
+    return m;
+  });
+  // 메모 편집 중인 행 id (null이면 모두 보기 모드)
+  const [editingNote, setEditingNote] = useState<string | null>(null);
+  // 수동 내역 추가 다이얼로그 열림 여부
+  const [addOpen, setAddOpen] = useState(false);
 
   const supabase = useMemo(() => createSupabaseBrowser(), []);
 
@@ -187,6 +200,51 @@ export function DashboardClient({
       alert(`카테고리 저장 실패: ${error.message}`);
     }
   }, [supabase, manual]);
+
+  // 항목별 메모 저장 (transactions.user_note)
+  const saveNote = useCallback(async (id: string) => {
+    const value = (notes[id] ?? '').trim();
+    setEditingNote(null);
+    const { error } = await supabase
+      .from('transactions')
+      .update({ user_note: value || null })
+      .eq('id', id);
+    if (error) {
+      alert(`메모 저장 실패: ${error.message}`);
+    } else {
+      setNotes((m) => ({ ...m, [id]: value }));
+    }
+  }, [supabase, notes]);
+
+  // 수동 내역 추가 (DB insert + 로컬 상태 반영)
+  const addManualTx = useCallback(async (draft: ManualTxDraft) => {
+    setBusy(true);
+    const rawHash = `manual:${crypto.randomUUID()}`;
+    const occurredAtIso = new Date(draft.occurredAt).toISOString();
+    const { data, error } = await supabase
+      .from('transactions')
+      .insert({
+        user_id: userId,
+        ledger_id: ledgerId,
+        occurred_at: occurredAtIso,
+        amount: draft.amount,
+        direction: draft.direction,
+        counterparty: draft.counterparty || null,
+        category: draft.category,
+        source: 'manual',
+        raw_hash: rawHash,
+        user_note: draft.memo || null,
+      })
+      .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
+      .single();
+    setBusy(false);
+    if (error || !data) { alert(`내역 추가 실패: ${error?.message}`); return; }
+    const row = data as unknown as TxRow;
+    setTxs((rows) => [row, ...rows]);
+    setManual((m) => ({ ...m, [row.id]: row.category }));
+    setNotes((m) => ({ ...m, [row.id]: row.user_note ?? '' }));
+    setAddOpen(false);
+  }, [supabase, userId, ledgerId]);
 
   // 상대처 셀에서 마우스업 → 선택된 텍스트 + 거래 금액 감지
   function handleCounterpartyMouseUp(t: TxRow, e: React.MouseEvent) {
@@ -542,12 +600,30 @@ export function DashboardClient({
                 {selectedPoint.key === 'salary' ? '+' : ''}{fmt(selectedPoint.amount)}원
               </span>)
             </h3>
-            <button
-              onClick={() => setSelectedCat(null)}
-              style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#9ca3af' }}
-            >
-              ✕
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                onClick={() => setAddOpen(true)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 7,
+                  border: 'none',
+                  background: '#0f172a',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                ➕ 내역 추가
+              </button>
+              <button
+                onClick={() => setSelectedCat(null)}
+                style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#9ca3af' }}
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* 상세내역 검색바 (상대처 기준) */}
@@ -602,6 +678,7 @@ export function DashboardClient({
                 <th style={{ ...th, textAlign: 'right' }}>금액</th>
                 <th style={th}>출처</th>
                 <th style={th}>카테고리</th>
+                <th style={th}>메모</th>
               </tr>
             </thead>
             <tbody>
@@ -639,7 +716,7 @@ export function DashboardClient({
                       {t.direction === 'in' ? '+' : '-'}{fmt(Number(t.amount))}
                     </td>
                     <td style={{ ...td, color: '#9ca3af', whiteSpace: 'nowrap' }}>
-                      {bankLabel(rowBank(t))}
+                      {t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t))}
                     </td>
                     <td style={{ ...td, whiteSpace: 'nowrap' }}>
                       <select
@@ -666,6 +743,42 @@ export function DashboardClient({
                           <option key={c.key} value={c.key}>{c.label}</option>
                         ))}
                       </select>
+                    </td>
+                    <td style={{ ...td, minWidth: 140 }}>
+                      {editingNote === t.id ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={notes[t.id] ?? ''}
+                          onChange={(e) => setNotes((m) => ({ ...m, [t.id]: e.target.value }))}
+                          onBlur={() => saveNote(t.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') saveNote(t.id);
+                            else if (e.key === 'Escape') {
+                              setNotes((m) => ({ ...m, [t.id]: t.user_note ?? '' }));
+                              setEditingNote(null);
+                            }
+                          }}
+                          placeholder="메모 입력…"
+                          style={{
+                            width: '100%', boxSizing: 'border-box',
+                            padding: '4px 6px', border: '1px solid #ddd',
+                            borderRadius: 6, fontSize: 13, outline: 'none',
+                          }}
+                        />
+                      ) : (
+                        <button
+                          onClick={() => setEditingNote(t.id)}
+                          title="메모 편집"
+                          style={{
+                            border: 'none', background: 'none', cursor: 'text',
+                            fontSize: 13, color: notes[t.id] ? '#374151' : '#cbd5e1',
+                            padding: '4px 2px', textAlign: 'left', width: '100%',
+                          }}
+                        >
+                          {notes[t.id] ? notes[t.id] : '메모 +'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -711,6 +824,17 @@ export function DashboardClient({
           allTxs={txs}
           onCancel={() => { setRuleDialogOpen(false); setDragSel(null); }}
           onSave={saveRule}
+          busy={busy}
+        />
+      )}
+
+      {/* ── 수동 내역 추가 다이얼로그 (조건부 마운트) ── */}
+      {addOpen && (
+        <AddTxDialog
+          open
+          initialCategory={(selectedPoint?.key ?? 'etc') as CategoryKey}
+          onCancel={() => setAddOpen(false)}
+          onSave={addManualTx}
           busy={busy}
         />
       )}

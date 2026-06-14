@@ -2,12 +2,34 @@
 
 import Image from 'next/image';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UserscriptInstall } from '../components/userscript-install';
+
+// 인앱 브라우저(웹뷰) 감지 — 구글 OAuth는 이런 환경에서 disallowed_useragent(403)로 차단됨.
+// 카카오톡/인스타/페북/라인/네이버/밴드/에타 등 + 안드로이드 웹뷰(; wv).
+const IN_APP_UA =
+  /KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp|Daum|DaumApps|; wv\)|Snapchat|Twitter|Threads|Band|everytimeApp/i;
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // 인앱 브라우저 여부 (마운트 후 클라이언트에서만 판정)
+  const [inApp, setInApp] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setInApp(IN_APP_UA.test(navigator.userAgent || ''));
+  }, []);
+
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setErr('주소 복사에 실패했어요. 상단 주소창을 길게 눌러 복사해주세요.');
+    }
+  };
 
   const handleGoogle = async () => {
     setLoading(true);
@@ -168,6 +190,43 @@ export default function LoginPage() {
           }}>
             계정으로 들어가기
           </h2>
+
+          {inApp && (
+            <div style={{
+              margin: '0 0 16px',
+              padding: '12px 14px',
+              background: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: 12,
+            }}>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#92400e' }}>
+                ⚠️ 외부 브라우저로 열어주세요
+              </p>
+              <p style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.6, color: '#78350f' }}>
+                카카오톡·인스타 등 <strong>앱 내장 브라우저</strong>에서는 구글 보안 정책상
+                로그인이 차단됩니다(403 disallowed_useragent).
+                우측 상단 <strong>⋮ 메뉴 → “다른 브라우저로 열기”</strong>를 선택하거나,
+                아래 버튼으로 주소를 복사해 <strong>Chrome·Safari·삼성인터넷</strong>에 붙여넣어 주세요.
+              </p>
+              <button
+                onClick={copyUrl}
+                style={{
+                  marginTop: 10,
+                  width: '100%',
+                  padding: '9px 12px',
+                  border: '1px solid #f59e0b',
+                  borderRadius: 9,
+                  background: copied ? '#16a34a' : '#f59e0b',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {copied ? '✓ 주소가 복사됐어요' : '🔗 로그인 주소 복사'}
+              </button>
+            </div>
+          )}
 
           <button
             onClick={handleGoogle}
