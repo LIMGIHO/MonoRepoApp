@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   resolveCategory,
   findMatchedRule,
@@ -79,6 +80,7 @@ export function TransactionList({
   ownerEmails?: Record<string, string>; // user_id → email (공유 계정)
 }) {
   const supabase = useMemo(() => createSupabaseBrowser(), []);
+  const router = useRouter();
   const cats = useCategories();
   // 수동 override 맵 (transactions.category 의 non-null 값)
   const [manual, setManual] = useState<Record<string, string | null>>(() => {
@@ -157,6 +159,7 @@ export function TransactionList({
     setRules((rs) => [data as RuleRow, ...rs]);
     setRuleDialogOpen(false);
     setDragSel(null);
+    router.refresh();
   }
 
   // 수동 override가 걸린 거래는 규칙을 무시한다 (배지·취소선·합산제외 모두).
@@ -221,6 +224,9 @@ export function TransactionList({
     if (error) {
       setManual((m) => ({ ...m, [id]: prev }));
       alert(`카테고리 저장 실패: ${error.message}`);
+    } else {
+      // 대시보드 등 다른 페이지의 Router Cache 무효화.
+      router.refresh();
     }
   };
   const clearOverride = async (id: string) => {
@@ -233,6 +239,8 @@ export function TransactionList({
     if (error) {
       setManual((m) => ({ ...m, [id]: prev }));
       alert(`초기화 실패: ${error.message}`);
+    } else {
+      router.refresh();
     }
   };
 
@@ -248,6 +256,7 @@ export function TransactionList({
       alert(`메모 저장 실패: ${error.message}`);
     } else {
       setNotes((m) => ({ ...m, [id]: value }));
+      router.refresh();
     }
   };
 
@@ -305,6 +314,7 @@ export function TransactionList({
 
     setBusy(false);
     setRules((rs) => [data as RuleRow, ...rs]);
+    router.refresh();
   };
 
   const patchRule = async (id: string, patch: Partial<RuleRow>) => {
@@ -314,6 +324,8 @@ export function TransactionList({
     if (error) {
       setRules(prev);
       alert(`규칙 수정 실패: ${error.message}`);
+    } else {
+      router.refresh();
     }
   };
   const deleteRule = async (id: string) => {
@@ -323,6 +335,8 @@ export function TransactionList({
     if (error) {
       setRules(prev);
       alert(`규칙 삭제 실패: ${error.message}`);
+    } else {
+      router.refresh();
     }
   };
 
@@ -697,6 +711,7 @@ function BankRuleSection({
   setBusy: (v: boolean) => void;
 }) {
   const cats = useCategories();
+  const router = useRouter();
   // 실제 거래에서 사용된 은행 목록 (알려진 은행 + 미등록 은행 포함)
   const usedBanks = useMemo(() => {
     const seen = new Set<string>();
@@ -763,6 +778,7 @@ function BankRuleSection({
       onRulesChange((rs) => [data as RuleRow, ...rs]);
     }
     setBusy(false);
+    router.refresh();
   };
 
   const deleteBankRule = async (bank: string) => {
@@ -774,6 +790,7 @@ function BankRuleSection({
     onRulesChange((rs) => rs.filter((r) => r.id !== existing.id));
     setDraft((d) => { const n = { ...d }; delete n[bank]; return n; });
     setBusy(false);
+    router.refresh();
   };
 
   if (usedBanks.length === 0) return null;

@@ -26,17 +26,17 @@ export default async function Home(props: {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  // ── 프로필 upsert (이메일 조회에 필요) ──
-  await supabase.from('profiles').upsert(
-    { id: user.id, email: user.email!, updated_at: new Date().toISOString() },
-    { onConflict: 'id' },
-  );
-
-  // ── 내가 속한 가계부(ledger) 목록 ──
-  const { data: memberRows } = await supabase
-    .from('ledger_members')
-    .select('ledger_id, role, ledgers(id, name, created_by)')
-    .eq('user_id', user.id);
+  // ── 프로필 upsert + 가계부 목록 (서로 독립 → 병렬 실행) ──
+  const [, { data: memberRows }] = await Promise.all([
+    supabase.from('profiles').upsert(
+      { id: user.id, email: user.email!, updated_at: new Date().toISOString() },
+      { onConflict: 'id' },
+    ),
+    supabase
+      .from('ledger_members')
+      .select('ledger_id, role, ledgers(id, name, created_by)')
+      .eq('user_id', user.id),
+  ]);
 
   type LedgerInfo = { id: string; name: string; role: string; isOwn: boolean };
   const myLedgers: LedgerInfo[] = (memberRows ?? []).map((r) => {
@@ -93,11 +93,36 @@ export default async function Home(props: {
     defaultLedger;
   const currentLedgerId = currentLedger?.id ?? '';
 
-  // ── 가계부 멤버 이메일 (거래 행에 누구 데이터인지 표시용) ──
-  const { data: memberUsers } = await supabase
-    .from('ledger_members')
-    .select('user_id, profiles(email)')
-    .eq('ledger_id', currentLedgerId);
+  // ── 멤버 이메일 · 은행 계좌 · 규칙 · 카테고리 (모두 거래 조회와 독립 → 병렬 실행) ──
+  const [
+    { data: memberUsers },
+    accsRes,
+    { data: ruleData },
+    { data: catData },
+  ] = await Promise.all([
+    supabase
+      .from('ledger_members')
+      .select('user_id, profiles(email)')
+      .eq('ledger_id', currentLedgerId),
+    bank
+      ? supabase
+          .from('accounts')
+          .select('id')
+          .eq('ledger_id', currentLedgerId)
+          .eq('bank', bank)
+      : Promise.resolve({ data: null as { id: string }[] | null }),
+    supabase
+      .from('category_rules')
+      .select('id, pattern, match_field, match_type, category_key, enabled, priority, amount_min, amount_max, exclude_from_total')
+      .eq('ledger_id', currentLedgerId)
+      .order('priority', { ascending: false }),
+    supabase
+      .from('user_categories')
+      .select('key, label, color, excluded, sort_order')
+      .eq('ledger_id', currentLedgerId)
+      .order('sort_order', { ascending: true }),
+  ]);
+
   const ownerEmails: Record<string, string> = Object.fromEntries(
     (memberUsers ?? []).map((m) => {
       const p = (Array.isArray(m.profiles) ? m.profiles[0] : m.profiles) as
@@ -108,15 +133,9 @@ export default async function Home(props: {
   );
 
   // ── 은행 필터: account_id 목록으로 변환 ──
-  let accountIds: string[] | null = null;
-  if (bank) {
-    const { data: accs } = await supabase
-      .from('accounts')
-      .select('id')
-      .eq('ledger_id', currentLedgerId)
-      .eq('bank', bank);
-    accountIds = (accs ?? []).map((a: { id: string }) => a.id);
-  }
+  const accountIds: string[] | null = bank
+    ? ((accsRes.data ?? []) as { id: string }[]).map((a) => a.id)
+    : null;
 
   // ── 거래 조회 ──
   let query = supabase
@@ -142,20 +161,7 @@ export default async function Home(props: {
   const { data, error } = await query;
   const txs = (data ?? []) as unknown as TxRow[];
 
-  // ── 분류 규칙 조회 (현재 가계부) ──
-  const { data: ruleData } = await supabase
-    .from('category_rules')
-    .select('id, pattern, match_field, match_type, category_key, enabled, priority, amount_min, amount_max, exclude_from_total')
-    .eq('ledger_id', currentLedgerId)
-    .order('priority', { ascending: false });
   const rules = (ruleData ?? []) as unknown as RuleRow[];
-
-  // ── 사용자 카테고리 조회 (현재 가계부) ──
-  const { data: catData } = await supabase
-    .from('user_categories')
-    .select('key, label, color, excluded, sort_order')
-    .eq('ledger_id', currentLedgerId)
-    .order('sort_order', { ascending: true });
   const categories = (catData ?? []) as UserCategory[];
 
   return (

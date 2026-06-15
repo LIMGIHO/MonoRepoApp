@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   resolveCategory,
@@ -115,6 +116,7 @@ export function DashboardClient({
   const [addOpen, setAddOpen] = useState(false);
 
   const supabase = useMemo(() => createSupabaseBrowser(), []);
+  const router = useRouter();
 
   const toggleMonth = useCallback(
     (key: string) => {
@@ -198,8 +200,11 @@ export function DashboardClient({
     if (error) {
       setManual((m) => ({ ...m, [id]: prev }));
       alert(`카테고리 저장 실패: ${error.message}`);
+    } else {
+      // 다른 페이지(내역수집 등)의 Router Cache를 무효화해 최신 분류를 반영.
+      router.refresh();
     }
-  }, [supabase, manual]);
+  }, [supabase, manual, router]);
 
   // 항목별 메모 저장 (transactions.user_note)
   const saveNote = useCallback(async (id: string) => {
@@ -213,8 +218,9 @@ export function DashboardClient({
       alert(`메모 저장 실패: ${error.message}`);
     } else {
       setNotes((m) => ({ ...m, [id]: value }));
+      router.refresh();
     }
-  }, [supabase, notes]);
+  }, [supabase, notes, router]);
 
   // 수동 내역 추가 (DB insert + 로컬 상태 반영)
   const addManualTx = useCallback(async (draft: ManualTxDraft) => {
@@ -244,7 +250,8 @@ export function DashboardClient({
     setManual((m) => ({ ...m, [row.id]: row.category }));
     setNotes((m) => ({ ...m, [row.id]: row.user_note ?? '' }));
     setAddOpen(false);
-  }, [supabase, userId, ledgerId]);
+    router.refresh();
+  }, [supabase, userId, ledgerId, router]);
 
   // 상대처 셀에서 마우스업 → 선택된 텍스트 + 거래 금액 감지
   function handleCounterpartyMouseUp(t: TxRow, e: React.MouseEvent) {
@@ -279,6 +286,7 @@ export function DashboardClient({
     setLocalRules((rs) => [data as RuleRow, ...rs]);
     setRuleDialogOpen(false);
     setDragSel(null);
+    router.refresh();
   }
 
   // 선택 기간 필터

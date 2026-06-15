@@ -18,17 +18,17 @@ export default async function DashboardPage(props: {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  // ── 프로필 upsert ──
-  await supabase.from('profiles').upsert(
-    { id: user.id, email: user.email!, updated_at: new Date().toISOString() },
-    { onConflict: 'id' },
-  );
-
-  // ── 내가 속한 가계부(ledger) 목록 ──
-  const { data: memberRows } = await supabase
-    .from('ledger_members')
-    .select('ledger_id, role, ledgers(id, name, created_by)')
-    .eq('user_id', user.id);
+  // ── 프로필 upsert + 가계부 목록 (서로 독립 → 병렬 실행) ──
+  const [, { data: memberRows }] = await Promise.all([
+    supabase.from('profiles').upsert(
+      { id: user.id, email: user.email!, updated_at: new Date().toISOString() },
+      { onConflict: 'id' },
+    ),
+    supabase
+      .from('ledger_members')
+      .select('ledger_id, role, ledgers(id, name, created_by)')
+      .eq('user_id', user.id),
+  ]);
 
   type LedgerInfo = { id: string; name: string; role: string; isOwn: boolean };
   const myLedgers: LedgerInfo[] = (memberRows ?? []).map((r) => {
@@ -96,27 +96,27 @@ export default async function DashboardPage(props: {
   cutoff.setDate(1);
   cutoff.setHours(0, 0, 0, 0);
 
-  const { data } = await supabase
-    .from('transactions')
-    .select(
-      'id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)',
-    )
-    .eq('ledger_id', currentLedgerId)
-    .gte('occurred_at', cutoff.toISOString())
-    .order('occurred_at', { ascending: false });
-
-  const { data: ruleData } = await supabase
-    .from('category_rules')
-    .select('id, pattern, match_field, match_type, category_key, enabled, priority, amount_min, amount_max, exclude_from_total')
-    .eq('ledger_id', currentLedgerId)
-    .order('priority', { ascending: false });
-
-  // ── 사용자 카테고리 (선택 가계부 소속) ──
-  const { data: ucData } = await supabase
-    .from('user_categories')
-    .select('key, label, color, excluded, sort_order')
-    .eq('ledger_id', currentLedgerId)
-    .order('sort_order', { ascending: true });
+  // ── 거래·규칙·카테고리 (모두 currentLedgerId 의존, 서로 독립 → 병렬 실행) ──
+  const [{ data }, { data: ruleData }, { data: ucData }] = await Promise.all([
+    supabase
+      .from('transactions')
+      .select(
+        'id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)',
+      )
+      .eq('ledger_id', currentLedgerId)
+      .gte('occurred_at', cutoff.toISOString())
+      .order('occurred_at', { ascending: false }),
+    supabase
+      .from('category_rules')
+      .select('id, pattern, match_field, match_type, category_key, enabled, priority, amount_min, amount_max, exclude_from_total')
+      .eq('ledger_id', currentLedgerId)
+      .order('priority', { ascending: false }),
+    supabase
+      .from('user_categories')
+      .select('key, label, color, excluded, sort_order')
+      .eq('ledger_id', currentLedgerId)
+      .order('sort_order', { ascending: true }),
+  ]);
   const categories = (ucData ?? []) as UserCategory[];
 
   return (
