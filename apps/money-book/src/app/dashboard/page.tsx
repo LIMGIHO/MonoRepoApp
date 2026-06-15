@@ -159,10 +159,10 @@ export default async function DashboardPage(props: {
               </span>
             </Link>
             <nav style={{ display: 'flex', gap: 2 }}>
-              <Link href="/dashboard" style={{ ...navLink, ...navLinkActive }}>
+              <Link href="/dashboard" prefetch={false} style={{ ...navLink, ...navLinkActive }}>
                 대시보드
               </Link>
-              <Link href="/transactions" style={navLink}>
+              <Link href="/transactions" prefetch={false} style={navLink}>
                 거래내역수집
               </Link>
             </nav>
@@ -176,6 +176,7 @@ export default async function DashboardPage(props: {
                     <Link
                       key={l.id}
                       href={`/dashboard?ledger=${l.id}`}
+                      prefetch={false}
                       style={{
                         padding: '5px 12px',
                         borderRadius: 7,

@@ -196,8 +196,8 @@ export default async function Home(props: {
               </span>
             </Link>
             <nav style={{ display: 'flex', gap: 2 }}>
-              <Link href="/dashboard" style={navLink}>대시보드</Link>
-              <Link href="/transactions" style={{ ...navLink, ...navLinkActive }}>거래내역수집</Link>
+              <Link href="/dashboard" prefetch={false} style={navLink}>대시보드</Link>
+              <Link href="/transactions" prefetch={false} style={{ ...navLink, ...navLinkActive }}>거래내역수집</Link>
             </nav>
           </div>
 
@@ -214,6 +214,7 @@ export default async function Home(props: {
                     <Link
                       key={l.id}
                       href={`/transactions?${qs.toString()}`}
+                      prefetch={false}
                       style={{
                         padding: '5px 12px',
                         borderRadius: 7,
