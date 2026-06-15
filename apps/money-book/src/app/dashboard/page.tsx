@@ -7,6 +7,10 @@ import { CategoriesProvider, type UserCategory } from '../components/categories-
 import { LedgerCookieSync, LEDGER_COOKIE } from '../components/ledger-cookie-sync';
 import type { TxRow, RuleRow } from '../components/transaction-list';
 
+// 쿠키 의존 + 항상 최신 DB 상태를 반영해야 하므로 매 요청 서버 렌더 강제.
+// client Router Cache가 옛 RSC payload(카테고리 stale)를 재사용하는 문제를 원천 차단.
+export const dynamic = 'force-dynamic';
+
 export default async function DashboardPage(props: {
   searchParams: Promise<{ ledger?: string }>;
 }) {
