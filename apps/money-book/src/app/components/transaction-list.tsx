@@ -162,13 +162,31 @@ export function TransactionList({
     router.refresh();
   }
 
+  // 월 필터 등 같은 라우트 내 네비게이션은 TransactionList를 remount하지 않고
+  // 새 txs props만 전달한다. 그런데 manual state는 첫 마운트 때만 시드되므로
+  // 새로 들어온 행 id는 manual에 없다(undefined) → 서버 prop(t.category)으로 폴백해야
+  // stale 분류(기타) 표시를 막는다. (대시보드 dashboard-client와 동일한 폴백)
+  const effManual = useMemo(() => {
+    const m: Record<string, string | null> = {};
+    for (const t of txs) m[t.id] = manual[t.id] !== undefined ? manual[t.id] : t.category;
+    return m;
+  }, [txs, manual]);
+
+  // 메모도 동일: 네비게이션으로 새로 들어온 행은 notes state에 없으므로
+  // 서버 prop(t.user_note)으로 폴백한다.
+  const effNotes = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const t of txs) m[t.id] = notes[t.id] !== undefined ? notes[t.id] : (t.user_note ?? '');
+    return m;
+  }, [txs, notes]);
+
   // 수동 override가 걸린 거래는 규칙을 무시한다 (배지·취소선·합산제외 모두).
   // → 개별 변경이 규칙을 이기는 동작과 화면 표시를 일치시킨다.
   const displayRule = useMemo(() => {
     const m: Record<string, UserCategoryRule | null> = {};
-    for (const t of txs) m[t.id] = manual[t.id] != null ? null : matchedRules[t.id];
+    for (const t of txs) m[t.id] = effManual[t.id] != null ? null : matchedRules[t.id];
     return m;
-  }, [txs, manual, matchedRules]);
+  }, [txs, effManual, matchedRules]);
 
   // 각 거래의 최종 카테고리 (수동 > 규칙 > 자동분류)
   const effective = useMemo(() => {
@@ -176,12 +194,12 @@ export function TransactionList({
     for (const t of txs) {
       m[t.id] = resolveCategory(
         { counterparty: t.counterparty, memo: t.memo, direction: t.direction, bank: rowBank(t), amount: Number(t.amount) },
-        manual[t.id],
+        effManual[t.id],
         userRules,
       );
     }
     return m;
-  }, [txs, manual, userRules]);
+  }, [txs, effManual, userRules]);
 
   // 요약: 제외 카테고리(내계좌이체 등)는 합산에서 뺀다
   const summary = useMemo(() => {
@@ -298,7 +316,7 @@ export function TransactionList({
     const norm = pattern.toLowerCase();
     const overriddenIds = txs
       .filter((tx) =>
-        manual[tx.id] != null &&
+        effManual[tx.id] != null &&
         (tx.counterparty ?? '').toLowerCase().includes(norm),
       )
       .map((tx) => tx.id);
@@ -523,7 +541,7 @@ export function TransactionList({
           ).map((t) => {
             const cat = effective[t.id];
             const meta = cats.getMeta(cat);
-            const overridden = manual[t.id] != null;
+            const overridden = effManual[t.id] != null;
             const activeRule = displayRule[t.id];
             const excluded = cats.isExcluded(cat) || !!activeRule?.excludeFromTotal;
             const strike: React.CSSProperties = excluded
@@ -589,7 +607,7 @@ export function TransactionList({
                     <input
                       type="text"
                       autoFocus
-                      value={notes[t.id] ?? ''}
+                      value={effNotes[t.id] ?? ''}
                       onChange={(e) => setNotes((m) => ({ ...m, [t.id]: e.target.value }))}
                       onBlur={() => saveNote(t.id)}
                       onKeyDown={(e) => {
@@ -612,11 +630,11 @@ export function TransactionList({
                       title="메모 편집"
                       style={{
                         border: 'none', background: 'none', cursor: 'text',
-                        fontSize: 13, color: notes[t.id] ? '#374151' : '#cbd5e1',
+                        fontSize: 13, color: effNotes[t.id] ? '#374151' : '#cbd5e1',
                         padding: '4px 2px', textAlign: 'left', width: '100%',
                       }}
                     >
-                      {notes[t.id] ? notes[t.id] : '메모 +'}
+                      {effNotes[t.id] ? effNotes[t.id] : '메모 +'}
                     </button>
                   )}
                 </td>
