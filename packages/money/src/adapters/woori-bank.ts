@@ -10,22 +10,22 @@ export const wooriBankAdapter: BankAdapter = {
   name: '우리은행',
   matches: (url) => url.includes(HOST),
   parse: (doc) => {
+    // ⚠️ textContent 사용(innerText 아님): 우리은행 거래표는 w2grid 가상 스크롤 그리드라
+    // 화면 밖 행이 display:none(w2grid_hidedRow) 으로 숨겨져 있다. innerText 는 숨겨진
+    // 요소에서 ''를 반환해 보이는 행만 읽히지만, textContent 는 DOM 의 모든 행을 읽는다.
+    const text = (el: Element | null): string => (el?.textContent ?? '').trim();
     const tables = Array.from(doc.querySelectorAll('table')) as HTMLTableElement[];
     const table = tables.find((tb) => {
-      const txt = (tb as HTMLElement).innerText ?? '';
+      const txt = tb.textContent ?? '';
       return txt.includes('거래일시') && txt.includes('찾으신금액');
     });
     if (!table) return [];
 
-    const headers = Array.from(table.querySelectorAll('thead th, thead td')).map(
-      (th) => (th as HTMLElement).innerText.trim(),
+    const headers = Array.from(table.querySelectorAll('thead th, thead td')).map((th) =>
+      text(th),
     );
     const rows = Array.from(table.querySelectorAll('tbody tr'))
-      .map((tr) =>
-        Array.from(tr.querySelectorAll('td')).map((td) =>
-          (td as HTMLElement).innerText.trim(),
-        ),
-      )
+      .map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => text(td)))
       .filter((cells) => cells.length === headers.length);
 
     return rows.map((cells) => normalize(headers, cells));

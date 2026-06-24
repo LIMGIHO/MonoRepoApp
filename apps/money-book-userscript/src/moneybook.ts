@@ -4,6 +4,7 @@
 //   - 유저스크립트 → 웹앱:                  { source:'moneybook-userscript', type:'mb:ready'|'mb:pong'|'mb:started', ... }
 // 토큰은 웹앱이 이미 보유한 Supabase 세션에서 꺼내 전달(확장 sendMessage 와 동일 신뢰모델).
 import { BANK_URL, getJob, clearJob, setJob, type Bank, type Job, type MonthItem } from './lib/job';
+import { dclear, ddump } from './lib/debug';
 
 const APP = 'moneybook-app';
 const US = 'moneybook-userscript';
@@ -36,6 +37,20 @@ export function initMoneyBook(): void {
   if (existing?.status === 'done') {
     clearJob();
     console.log('[MoneyBook] 수집 완료 — 데이터가 갱신되었습니다.');
+  }
+
+  // 2-1) 수집 진단 로그 출력 (은행 탭은 닫혀서 못 보므로 여기서 뿌린다)
+  const dbg = ddump();
+  if (dbg.length) {
+    console.log('%c===== MoneyBook 수집 진단 로그 (최근) =====', 'font-weight:bold;color:#0a7d3c');
+    console.log(dbg.join('\n'));
+    console.log('%c==========================================', 'font-weight:bold;color:#0a7d3c');
+  }
+  // 수동 확인용: 콘솔에서 mbDebug() 호출
+  try {
+    (window as unknown as { mbDebug?: () => void }).mbDebug = () => console.log(ddump().join('\n'));
+  } catch {
+    /* ignore */
   }
 
   // 3) 웹앱 메시지 수신
@@ -84,6 +99,7 @@ function handleCollect(msg: AppMsg) {
     return;
   }
 
+  dclear(); // 새 수집 시작 → 이전 진단 로그 초기화
   const job: Job = {
     active: true,
     bank,

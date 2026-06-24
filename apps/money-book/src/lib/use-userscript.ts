@@ -12,7 +12,7 @@ export const US = 'moneybook-userscript';
 export const INSTALL_URL = '/money-book.user.js';
 // 최신 유저스크립트 버전 — ⚠️ money-book-userscript/package.json 의 version 을 올릴 때 함께 올릴 것.
 //   (설치된 dataset 버전과 비교해 "업데이트 필요" 여부를 판정)
-export const LATEST_USERSCRIPT_VERSION = '0.0.3';
+export const LATEST_USERSCRIPT_VERSION = '0.0.8';
 
 // 버전별 변경내역 — ⚠️ LATEST_USERSCRIPT_VERSION 을 올릴 때 최상단에 새 항목을 추가할 것.
 //   (업데이트 안내에서 "이번 업데이트 내용"으로 노출. 최신 버전이 배열 맨 앞.)
@@ -22,6 +22,14 @@ export interface ChangelogEntry {
   notes: string[];
 }
 export const USERSCRIPT_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.0.4',
+    date: '2026-06-24',
+    notes: [
+      '우리은행 수집 시 거래내역이 다 그려지기 전에 다음 달로 넘어가 일부 건이 누락되던 문제 수정 (렌더 안정화 후 저장)',
+      '로컬 개발용: 모든 localhost 포트에서 동작하도록 @match 확대',
+    ],
+  },
   {
     version: '0.0.3',
     date: '2026-06-14',

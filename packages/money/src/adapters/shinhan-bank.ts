@@ -43,7 +43,7 @@ function parseFromGrid(doc: Document): RawTransaction[] {
 
   // 3순위: 클래스로 찾기 (tableTyGrid result 테이블의 데이터 행)
   const gridTables = Array.from(doc.querySelectorAll<HTMLTableElement>('table')).filter((tb) => {
-    const txt = (tb as HTMLElement).innerText ?? '';
+    const txt = tb.textContent ?? '';
     return txt.includes('거래일자') && txt.includes('잔액');
   });
   for (const table of gridTables) {
@@ -71,15 +71,16 @@ function parseFromGrid(doc: Document): RawTransaction[] {
 
 /** w2ui row div → cells 추출 */
 function parseRowDiv(div: HTMLElement): RawTransaction | null {
+  // textContent 사용: 가상 스크롤 그리드의 display:none 행도 읽기 위함(innerText 는 빈 값 반환).
   const cells = Array.from(div.querySelectorAll<HTMLElement>('td, div[class*="col"], div[style*="width"]'))
-    .map((el) => el.innerText?.trim() ?? '');
+    .map((el) => el.textContent?.trim() ?? '');
   return cellsToTransaction(cells);
 }
 
 /** <tr> → cells 추출 */
 function parseTableRow(tr: HTMLTableRowElement): RawTransaction | null {
   const cells = Array.from(tr.querySelectorAll<HTMLTableCellElement>('td'))
-    .map((td) => td.innerText?.trim() ?? '');
+    .map((td) => td.textContent?.trim() ?? '');
   return cellsToTransaction(cells);
 }
 

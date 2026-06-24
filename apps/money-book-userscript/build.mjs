@@ -2,12 +2,37 @@
 // - @packages/money 어댑터/해시를 그대로 재사용해 단일 .user.js 로 번들링.
 // - 출력: dist/money-book.user.js  +  ../money-book/public/money-book.user.js (로컬 설치용)
 import { build, context } from 'esbuild';
-import { readFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'));
+
+// ── 빌드마다 patch 버전 자동 +1 (watch/dev 제외) ──────────────
+// 매 빌드 새 버전 → Tampermonkey 가 "업데이트"로 인식해 재설치가 명확해진다.
+// package.json 과 웹앱의 LATEST_USERSCRIPT_VERSION 을 함께 갱신해 둘이 어긋나지 않게 한다.
+function bumpPatchVersion() {
+  const parts = String(pkg.version).split('.').map((n) => parseInt(n, 10) || 0);
+  parts[2] = (parts[2] ?? 0) + 1;
+  const next = parts.join('.');
+  pkg.version = next;
+  writeFileSync(resolve(__dirname, 'package.json'), JSON.stringify(pkg, null, 2) + '\n', 'utf8');
+  try {
+    const usePath = resolve(__dirname, '../money-book/src/lib/use-userscript.ts');
+    const src = readFileSync(usePath, 'utf8').replace(
+      /export const LATEST_USERSCRIPT_VERSION = '[^']*';/,
+      `export const LATEST_USERSCRIPT_VERSION = '${next}';`,
+    );
+    writeFileSync(usePath, src, 'utf8');
+  } catch (e) {
+    console.warn('[userscript] LATEST_USERSCRIPT_VERSION 동기화 실패(무시 가능):', e?.message ?? e);
+  }
+  console.log(`[userscript] version bump → ${next}`);
+}
+
+const watch = process.argv.includes('--watch');
+if (!watch) bumpPatchVersion();
 
 // ── 환경(빌드 타임 상수) ─────────────────────────────────────
 const SUPABASE_URL = process.env.MB_SUPABASE_URL || 'https://ruzsvvzimcwzlsfhefnl.supabase.co';
@@ -31,7 +56,7 @@ const header = `// ==UserScript==
 // @version      ${VERSION}
 // @description  은행/페이 거래내역을 MoneyBook 가계부로 자동 수집합니다. (확장프로그램 대체)
 // @author       MoneyBook
-// @match        http://localhost:3000/*
+// @match        http://localhost:*/*
 // @match        https://*.vercel.app/*
 // @match        https://*.wooribank.com/*
 // @match        https://bank.shinhan.com/*
@@ -83,8 +108,6 @@ function copyToPublic() {
     console.warn('[userscript] public 복사 실패(무시 가능):', e?.message ?? e);
   }
 }
-
-const watch = process.argv.includes('--watch');
 
 if (watch) {
   const ctx = await context({
