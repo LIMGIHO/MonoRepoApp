@@ -395,6 +395,22 @@ export function DashboardClient({
       .sort((a, b) => b.amount - a.amount);
   }, [catTxs, effectiveCat, isTxExcluded, cats, selectedMonth, period]);
 
+  // 카테고리 배정(예산) 소계 — 배정이 설정된 카테고리들의 합.
+  // 비교 기준(전체 기간:월평균 / 월선택:실제)과 같은 잔여 합도 함께 계산.
+  const budgetSummary = useMemo(() => {
+    let totalBudget = 0;
+    let totalRef = 0;
+    let anyBudget = false;
+    for (const c of catData) {
+      const b = budgets[c.key];
+      if (b == null) continue;
+      anyBudget = true;
+      totalBudget += b;
+      totalRef += c.avgMonthly != null ? c.avgMonthly : c.amount;
+    }
+    return { totalBudget, totalRemain: totalBudget - totalRef, anyBudget };
+  }, [catData, budgets]);
+
   // 요약 — 선택 월 있으면 해당 월만, 없으면 전체 기간
   const summary = useMemo(() => {
     let income = 0, expense = 0;
@@ -628,6 +644,38 @@ export function DashboardClient({
                   onSaveBudget={(v) => saveBudget(c.key, v)}
                 />
               ))}
+
+              {/* ── 배정(예산) 소계 ── */}
+              {budgetSummary.anyBudget && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 10px 2px',
+                    marginTop: 4,
+                    borderTop: '1px solid #e5e7eb',
+                  }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#374151', flex: 1 }}>
+                    배정 소계
+                  </span>
+                  <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 96 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#111', whiteSpace: 'nowrap' }}>
+                      {fmtShort(budgetSummary.totalBudget)}원
+                    </span>
+                    <span style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      color: budgetSummary.totalRemain >= 0 ? '#059669' : '#dc2626',
+                    }}>
+                      {budgetSummary.totalRemain >= 0 ? '잔여 +' : '초과 -'}
+                      {fmtShort(Math.abs(budgetSummary.totalRemain))}원
+                    </span>
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}

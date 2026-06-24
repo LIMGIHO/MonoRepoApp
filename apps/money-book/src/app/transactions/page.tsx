@@ -141,29 +141,39 @@ export default async function Home(props: {
     ? ((accsRes.data ?? []) as { id: string }[]).map((a) => a.id)
     : null;
 
-  // ── 거래 조회 ──
-  let query = supabase
-    .from('transactions')
-    .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
-    .eq('ledger_id', currentLedgerId)
-    .order('occurred_at', { ascending: false })
-    .limit(500);
+  // ── 거래 조회 (전체) ──
+  // Supabase 는 요청당 기본 1000건 상한이 있어, range 로 페이지네이션해 모두 가져온다.
+  const monthRange = month
+    ? (() => {
+        const [y, m] = month.split('-').map(Number);
+        return {
+          start: new Date(y, m - 1, 1).toISOString(),
+          end: new Date(y, m, 1).toISOString(),
+        };
+      })()
+    : null;
 
-  if (month) {
-    const [y, m] = month.split('-').map(Number);
-    const start = new Date(y, m - 1, 1).toISOString();
-    const end   = new Date(y, m,     1).toISOString();
-    query = query.gte('occurred_at', start).lt('occurred_at', end);
+  const PAGE = 1000;
+  const txs: TxRow[] = [];
+  let error: { message: string } | null = null;
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase
+      .from('transactions')
+      .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
+      .eq('ledger_id', currentLedgerId)
+      .order('occurred_at', { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (monthRange) q = q.gte('occurred_at', monthRange.start).lt('occurred_at', monthRange.end);
+    if (accountIds !== null) {
+      q = accountIds.length === 0
+        ? q.in('account_id', ['00000000-0000-0000-0000-000000000000'])
+        : q.in('account_id', accountIds);
+    }
+    const { data, error: e } = await q;
+    if (e) { error = e; break; }
+    txs.push(...((data ?? []) as unknown as TxRow[]));
+    if (!data || data.length < PAGE) break; // 마지막 페이지
   }
-
-  if (accountIds !== null) {
-    query = accountIds.length === 0
-      ? query.in('account_id', ['00000000-0000-0000-0000-000000000000'])
-      : query.in('account_id', accountIds);
-  }
-
-  const { data, error } = await query;
-  const txs = (data ?? []) as unknown as TxRow[];
 
   const rules = (ruleData ?? []) as unknown as RuleRow[];
   const categories = (catData ?? []) as UserCategory[];

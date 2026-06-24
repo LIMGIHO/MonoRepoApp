@@ -12,7 +12,7 @@ export const US = 'moneybook-userscript';
 export const INSTALL_URL = '/money-book.user.js';
 // 최신 유저스크립트 버전 — ⚠️ money-book-userscript/package.json 의 version 을 올릴 때 함께 올릴 것.
 //   (설치된 dataset 버전과 비교해 "업데이트 필요" 여부를 판정)
-export const LATEST_USERSCRIPT_VERSION = '0.0.8';
+export const LATEST_USERSCRIPT_VERSION = '0.0.9';
 
 // 버전별 변경내역 — ⚠️ LATEST_USERSCRIPT_VERSION 을 올릴 때 최상단에 새 항목을 추가할 것.
 //   (업데이트 안내에서 "이번 업데이트 내용"으로 노출. 최신 버전이 배열 맨 앞.)
