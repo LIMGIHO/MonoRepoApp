@@ -117,7 +117,7 @@ export default async function DashboardPage(props: {
       .order('priority', { ascending: false }),
     supabase
       .from('user_categories')
-      .select('key, label, color, excluded, sort_order')
+      .select('key, label, color, excluded, sort_order, monthly_budget')
       .eq('ledger_id', currentLedgerId)
       .order('sort_order', { ascending: true }),
   ]);

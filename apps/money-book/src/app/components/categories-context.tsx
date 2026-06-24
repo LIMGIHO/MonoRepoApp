@@ -9,6 +9,8 @@ export interface UserCategory {
   color: string;
   excluded: boolean;
   sort_order: number;
+  /** 카테고리별 월 고정 예산(배정액, 원). null이면 미설정. */
+  monthly_budget?: number | null;
 }
 
 interface CategoriesContextValue {

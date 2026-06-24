@@ -66,6 +66,8 @@ interface CatPoint {
   count: number;
   pct: number;
   txList: TxRow[];
+  /** 전체 기간 보기일 때 월평균(= amount / period). 특정 월 선택 시 null. */
+  avgMonthly: number | null;
 }
 
 // ── 메인 컴포넌트 ───────────────────────────────────────────
@@ -117,6 +119,31 @@ export function DashboardClient({
 
   const supabase = useMemo(() => createSupabaseBrowser(), []);
   const router = useRouter();
+
+  // 카테고리별 월 배정(예산). user_categories.monthly_budget 시드 + 인라인 편집.
+  const [budgets, setBudgets] = useState<Record<string, number | null>>(() => {
+    const m: Record<string, number | null> = {};
+    for (const c of cats.list) m[c.key] = c.monthly_budget ?? null;
+    return m;
+  });
+  const saveBudget = useCallback(
+    async (key: string, value: number | null) => {
+      const prev = budgets[key] ?? null;
+      setBudgets((b) => ({ ...b, [key]: value }));
+      const { error } = await supabase
+        .from('user_categories')
+        .update({ monthly_budget: value })
+        .eq('ledger_id', ledgerId)
+        .eq('key', key);
+      if (error) {
+        setBudgets((b) => ({ ...b, [key]: prev }));
+        alert(`배정 저장 실패: ${error.message}`);
+      } else {
+        router.refresh();
+      }
+    },
+    [budgets, supabase, ledgerId, router],
+  );
 
   const toggleMonth = useCallback(
     (key: string) => {
@@ -347,23 +374,26 @@ export function DashboardClient({
       c.txs.push(t);
     }
     const total = Array.from(agg.values()).reduce((s, c) => s + c.amount, 0);
+    // 전체 기간 보기일 때만 월평균(= 합계 / period) 계산. 특정 월 선택 시 null.
     return cats.list.filter((c) => !c.excluded && agg.has(c.key as CategoryKey))
       .map((c) => {
         const k = c.key as CategoryKey;
+        const amount = agg.get(k)!.amount;
         return {
           key: k,
           label: c.label,
           color: c.color,
-          amount: agg.get(k)!.amount,
+          amount,
           count: agg.get(k)!.count,
-          pct: total > 0 ? (agg.get(k)!.amount / total) * 100 : 0,
+          pct: total > 0 ? (amount / total) * 100 : 0,
+          avgMonthly: !selectedMonth && period > 0 ? amount / period : null,
           txList: agg.get(k)!.txs.sort(
             (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
           ),
         };
       })
       .sort((a, b) => b.amount - a.amount);
-  }, [catTxs, effectiveCat, isTxExcluded, cats]);
+  }, [catTxs, effectiveCat, isTxExcluded, cats, selectedMonth, period]);
 
   // 요약 — 선택 월 있으면 해당 월만, 없으면 전체 기간
   const summary = useMemo(() => {
@@ -401,11 +431,12 @@ export function DashboardClient({
       amount: net,
       count: txList.length,
       pct: 0,
+      avgMonthly: !selectedMonth && period > 0 ? net / period : null,
       txList: txList.sort(
         (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
       ),
     };
-  }, [catTxs, effectiveCat, isTxExcluded]);
+  }, [catTxs, effectiveCat, isTxExcluded, selectedMonth, period]);
 
   const toggleCat = useCallback(
     (key: CategoryKey) => setSelectedCat((prev) => (prev === key ? null : key)),
@@ -448,16 +479,21 @@ export function DashboardClient({
         const monthLabel = selectedMonth
           ? monthlyData.find((m) => m.key === selectedMonth)?.label ?? selectedMonth
           : null;
+        // 전체 기간 보기일 때만 월평균 표시 (= 합계 / period)
+        const avg = !selectedMonth && period > 0;
         return (
           <div className="mb-summary-grid">
-            <SummaryCard label="수입 합계" sub={monthLabel} value={summary.income} color="#059669" sign="+" />
-            <SummaryCard label="지출 합계" sub={monthLabel} value={summary.expense} color="#dc2626" sign="-" />
+            <SummaryCard label="수입 합계" sub={monthLabel} value={summary.income} color="#059669" sign="+"
+              avgMonthly={avg ? summary.income / period : null} />
+            <SummaryCard label="지출 합계" sub={monthLabel} value={summary.expense} color="#dc2626" sign="-"
+              avgMonthly={avg ? summary.expense / period : null} />
             <SummaryCard
               label="순수익"
               sub={monthLabel}
               value={Math.abs(summary.net)}
               color={summary.net >= 0 ? '#2563eb' : '#9333ea'}
               sign={summary.net >= 0 ? '+' : '-'}
+              avgMonthly={avg ? Math.abs(summary.net) / period : null}
             />
           </div>
         );
@@ -567,8 +603,15 @@ export function DashboardClient({
                     borderRadius: '50%', background: incomePoint.color, flexShrink: 0,
                   }} />
                   <span style={{ fontSize: 13, color: '#374151', flex: 1 }}>{incomePoint.label}</span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#059669', whiteSpace: 'nowrap' }}>
-                    +{fmtShort(incomePoint.amount)}원
+                  <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#059669', whiteSpace: 'nowrap' }}>
+                      +{fmtShort(incomePoint.amount)}원
+                    </span>
+                    {incomePoint.avgMonthly != null && (
+                      <span style={{ fontSize: 11, color: '#9ca3af', whiteSpace: 'nowrap' }}>
+                        월평균 +{fmtShort(incomePoint.avgMonthly)}원
+                      </span>
+                    )}
                   </span>
                   <span style={{ fontSize: 11, color: '#9ca3af', whiteSpace: 'nowrap' }}>
                     {incomePoint.count}건
@@ -581,6 +624,8 @@ export function DashboardClient({
                   point={c}
                   selected={selectedCat === c.key}
                   onClick={() => toggleCat(c.key)}
+                  budget={budgets[c.key] ?? null}
+                  onSaveBudget={(v) => saveBudget(c.key, v)}
                 />
               ))}
             </div>
@@ -854,8 +899,8 @@ export function DashboardClient({
 // ── 요약 카드 ───────────────────────────────────────────────
 
 function SummaryCard({
-  label, sub, value, color, sign,
-}: { label: string; sub?: string | null; value: number; color: string; sign: string }) {
+  label, sub, value, color, sign, avgMonthly,
+}: { label: string; sub?: string | null; value: number; color: string; sign: string; avgMonthly?: number | null }) {
   return (
     <div
       style={{
@@ -885,6 +930,11 @@ function SummaryCard({
       <p style={{ margin: '4px 0 0', fontSize: 12, color: '#d1d5db' }}>
         {fmt(value)}원
       </p>
+      {avgMonthly != null && (
+        <p style={{ margin: '2px 0 0', fontSize: 12, fontWeight: 600, color: '#6b7280' }}>
+          월평균 {value < 0 ? '-' : sign}{fmtShort(Math.abs(avgMonthly))}원
+        </p>
+      )}
     </div>
   );
 }
@@ -1106,12 +1156,29 @@ function DonutChart({
 // ── 카테고리 행 ──────────────────────────────────────────────
 
 function CatRow({
-  point, selected, onClick,
+  point, selected, onClick, budget, onSaveBudget,
 }: {
   point: CatPoint;
   selected: boolean;
   onClick: () => void;
+  budget: number | null;
+  onSaveBudget: (value: number | null) => void;
 }) {
+  // 비교 기준: 전체 기간 보기면 월평균, 특정 월 보기면 그 달 실제 지출.
+  const reference = point.avgMonthly != null ? point.avgMonthly : point.amount;
+  const remain = budget != null ? budget - reference : null;
+
+  const [draft, setDraft] = useState<string>(budget != null ? String(budget) : '');
+  useEffect(() => {
+    setDraft(budget != null ? String(budget) : '');
+  }, [budget]);
+
+  const commit = () => {
+    const digits = draft.replace(/[^0-9]/g, '');
+    const val = digits === '' ? null : Number(digits);
+    if (val !== (budget ?? null)) onSaveBudget(val);
+  };
+
   return (
     <div
       onClick={onClick}
@@ -1151,9 +1218,19 @@ function CatRow({
         }} />
       </div>
 
-      {/* 금액 */}
-      <span style={{ fontSize: 13, fontWeight: 600, color: '#111', minWidth: 64, textAlign: 'right' }}>
-        {fmtShort(point.amount)}원
+      {/* 금액 (+ 전체 기간 보기면 월평균) */}
+      <span style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-end',
+        minWidth: 64,
+      }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>
+          {fmtShort(point.amount)}원
+        </span>
+        {point.avgMonthly != null && (
+          <span style={{ fontSize: 11, color: '#9ca3af', whiteSpace: 'nowrap' }}>
+            월평균 {fmtShort(point.avgMonthly)}원
+          </span>
+        )}
       </span>
 
       {/* 퍼센트 */}
@@ -1162,7 +1239,52 @@ function CatRow({
       </span>
 
       {/* 건수 */}
-      <span style={{ fontSize: 11, color: '#d1d5db' }}>{point.count}건</span>
+      <span style={{ fontSize: 11, color: '#d1d5db', minWidth: 30, textAlign: 'right' }}>{point.count}건</span>
+
+      {/* 배정(예산) 입력 + 잔여/초과 */}
+      <span
+        onClick={(e) => e.stopPropagation()}
+        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, minWidth: 96 }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="배정"
+            value={draft ? Number(draft).toLocaleString('ko-KR') : ''}
+            onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              else if (e.key === 'Escape') {
+                setDraft(budget != null ? String(budget) : '');
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            style={{
+              width: 78,
+              padding: '3px 6px',
+              border: '1px solid #e5e7eb',
+              borderRadius: 6,
+              fontSize: 12,
+              textAlign: 'right',
+              outline: 'none',
+              background: '#fff',
+            }}
+          />
+          <span style={{ fontSize: 11, color: '#9ca3af' }}>원</span>
+        </span>
+        {remain != null && (
+          <span style={{
+            fontSize: 11,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            color: remain >= 0 ? '#059669' : '#dc2626',
+          }}>
+            {remain >= 0 ? '잔여 +' : '초과 -'}{fmtShort(Math.abs(remain))}원
+          </span>
+        )}
+      </span>
     </div>
   );
 }
