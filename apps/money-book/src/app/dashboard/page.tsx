@@ -4,12 +4,13 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { DashboardClient } from './dashboard-client';
 import { CategoriesProvider, type UserCategory } from '../components/categories-context';
+import { SettingsModal } from '../components/settings-modal';
 import { LedgerCookieSync, LEDGER_COOKIE } from '../components/ledger-cookie-sync';
 import type { TxRow, RuleRow } from '../components/transaction-list';
+import { kstDateInput, periodRange, recentPeriods } from '@/lib/period';
 
-// 쿠키 의존 + 항상 최신 DB 상태를 반영해야 하므로 매 요청 서버 렌더 강제.
-// client Router Cache가 옛 RSC payload(카테고리 stale)를 재사용하는 문제를 원천 차단.
-export const dynamic = 'force-dynamic';
+// cookies() 의존이라 자동으로 동적 렌더된다(force-dynamic 불필요). 과거 force-dynamic은
+// 카테고리 stale 방지용이었으나 effManual 해결로 제거 → 이동 시 SSR 왕복이 사라져 빨라짐.
 
 export default async function DashboardPage(props: {
   searchParams: Promise<{ ledger?: string }>;
@@ -30,20 +31,24 @@ export default async function DashboardPage(props: {
     ),
     supabase
       .from('ledger_members')
-      .select('ledger_id, role, ledgers(id, name, created_by)')
+      .select('ledger_id, role, ledgers(id, name, created_by, auto_internal_transfer, anchor_day)')
       .eq('user_id', user.id),
   ]);
 
-  type LedgerInfo = { id: string; name: string; role: string; isOwn: boolean };
+  type LedgerInfo = {
+    id: string; name: string; role: string; isOwn: boolean; autoInternalTransfer: boolean; anchorDay: number;
+  };
   const myLedgers: LedgerInfo[] = (memberRows ?? []).map((r) => {
     const l = (Array.isArray(r.ledgers) ? r.ledgers[0] : r.ledgers) as
-      | { id: string; name: string; created_by: string }
+      | { id: string; name: string; created_by: string; auto_internal_transfer?: boolean; anchor_day?: number }
       | null;
     return {
       id: r.ledger_id as string,
       name: l?.name ?? '가계부',
       role: r.role as string,
       isOwn: l?.created_by === user.id,
+      autoInternalTransfer: l?.auto_internal_transfer ?? true,
+      anchorDay: l?.anchor_day ?? 1,
     };
   });
   // 정렬: 내 가계부 먼저, 그다음 이름순
@@ -55,7 +60,7 @@ export default async function DashboardPage(props: {
   if (myLedgers.length === 0) {
     const { data: newLid } = await supabase.rpc('ensure_default_ledger');
     if (newLid) {
-      myLedgers.push({ id: newLid as string, name: '내 가계부', role: 'owner', isOwn: true });
+      myLedgers.push({ id: newLid as string, name: '내 가계부', role: 'owner', isOwn: true, autoInternalTransfer: true, anchorDay: 1 });
     }
   }
 
@@ -83,32 +88,31 @@ export default async function DashboardPage(props: {
         .find((x) => x.n > 0)?.l) ||
     myLedgers.find((l) => l.isOwn) ||
     myLedgers[0];
-  // 쿠키는 "데이터 있는 가계부"일 때만 존중(빈 가계부로 고정되는 문제 방지)
+  // 사용자가 선택한 가계부는 거래가 아직 없어도 유지한다.
   const savedValid =
     savedLedger &&
     myLedgers.some((l) => l.id === savedLedger) &&
-    (myLedgers.length <= 1 || (ledgerCounts.get(savedLedger) ?? 0) > 0);
+    true;
   const currentLedger =
     (ledger && myLedgers.find((l) => l.id === ledger)) ||
     (savedValid && myLedgers.find((l) => l.id === savedLedger)) ||
     defaultLedger;
   const currentLedgerId = currentLedger?.id ?? '';
 
-  // 최근 13개월 데이터 (12개월 탭까지 지원)
-  const cutoff = new Date();
-  cutoff.setMonth(cutoff.getMonth() - 12);
-  cutoff.setDate(1);
-  cutoff.setHours(0, 0, 0, 0);
+  const anchorDay = currentLedger?.anchorDay ?? 1;
+  // 최근 13개 기준일-월(12개월 탭 포함)의 가장 오래된 시작 시점.
+  const labels = recentPeriods(13, anchorDay);
+  const cutoffIso = periodRange(labels[labels.length - 1], anchorDay).start;
 
   // ── 거래·규칙·카테고리 (모두 currentLedgerId 의존, 서로 독립 → 병렬 실행) ──
-  const [{ data }, { data: ruleData }, { data: ucData }] = await Promise.all([
+  const [{ data }, { data: ruleData }, { data: ucData }, { data: bankDefData }, { data: bankTogData }] = await Promise.all([
     supabase
       .from('transactions')
       .select(
-        'id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)',
+        'id, user_id, occurred_at, applied_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)',
       )
       .eq('ledger_id', currentLedgerId)
-      .gte('occurred_at', cutoff.toISOString())
+      .or(`applied_at.gte.${kstDateInput(cutoffIso)},and(applied_at.is.null,occurred_at.gte.${cutoffIso})`)
       .order('occurred_at', { ascending: false }),
     supabase
       .from('category_rules')
@@ -120,6 +124,14 @@ export default async function DashboardPage(props: {
       .select('key, label, color, excluded, sort_order, monthly_budget')
       .eq('ledger_id', currentLedgerId)
       .order('sort_order', { ascending: true }),
+    supabase
+      .from('bank_category_default')
+      .select('bank, category_key')
+      .eq('ledger_id', currentLedgerId),
+    supabase
+      .from('bank_month_toggle')
+      .select('bank, period_key, enabled')
+      .eq('ledger_id', currentLedgerId),
   ]);
   const categories = (ucData ?? []) as UserCategory[];
 
@@ -163,10 +175,10 @@ export default async function DashboardPage(props: {
               </span>
             </Link>
             <nav style={{ display: 'flex', gap: 2 }}>
-              <Link href="/dashboard" prefetch={false} style={{ ...navLink, ...navLinkActive }}>
+              <Link href={`/dashboard?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}>
                 대시보드
               </Link>
-              <Link href="/transactions" prefetch={false} style={navLink}>
+              <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={navLink}>
                 거래내역수집
               </Link>
             </nav>
@@ -193,7 +205,7 @@ export default async function DashboardPage(props: {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {l.name}
+                      {l.name} · {l.anchorDay}일
                       {!l.isOwn && (
                         <span style={{ marginLeft: 5, fontSize: 11, opacity: 0.7 }}>
                           공유
@@ -204,6 +216,15 @@ export default async function DashboardPage(props: {
                 })}
               </div>
             )}
+            <SettingsModal
+              userId={user.id}
+              ledgerId={currentLedgerId}
+              canEdit={!!currentLedger?.isOwn}
+              bankDefaults={(bankDefData ?? []) as { bank: string; category_key: string }[]}
+              autoInternalTransfer={currentLedger?.autoInternalTransfer ?? true}
+              rules={(ruleData ?? []) as RuleRow[]}
+              anchorDay={anchorDay}
+            />
             <form
               action="/auth/signout"
               method="post"
@@ -235,6 +256,10 @@ export default async function DashboardPage(props: {
           rules={(ruleData ?? []) as unknown as RuleRow[]}
           userId={user.id}
           ledgerId={currentLedgerId}
+          bankDefaults={(bankDefData ?? []) as { bank: string; category_key: string }[]}
+          bankToggles={(bankTogData ?? []) as { bank: string; period_key: string; enabled: boolean }[]}
+          autoInternalTransfer={currentLedger?.autoInternalTransfer ?? true}
+          anchorDay={anchorDay}
         />
       </main>
     </CategoriesProvider>

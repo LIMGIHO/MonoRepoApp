@@ -123,6 +123,35 @@ th {
 
 /* ── 모바일 반응형 (대시보드 / 거래내역) ───────────────────── */
 
+/* 큰 화면에서는 본문을 읽기 좋은 폭으로 가운데에 모은다. */
+.mb-main {
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.mb-transaction-table {
+  max-width: 1060px;
+  margin: 0 auto;
+}
+
+.mb-transaction-table .mb-table-card {
+  table-layout: fixed;
+}
+
+.mb-transaction-table .mb-cell-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-transaction-table .mb-counterparty-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* 요약 카드 그리드 (기본: 3열) */
 .mb-summary-grid {
   display: grid;
@@ -140,6 +169,13 @@ th {
   .mb-main {
     padding-left: 14px !important;
     padding-right: 14px !important;
+  }
+
+  .mb-transaction-table {
+    max-width: none;
+  }
+  .mb-transaction-table .mb-table-card {
+    table-layout: auto;
   }
 
   /* 요약 카드: 1열로 쌓기 */
@@ -193,4 +229,3 @@ th {
     content: none;
   }
 }
-

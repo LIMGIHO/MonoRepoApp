@@ -29,24 +29,25 @@ export interface CategoryMeta {
 }
 
 // 화면 표시 순서 = 이 배열 순서
+// 색 팔레트: 서로 겹치지 않게 색상환에 분산 + 유사군은 명도로 구분.
 export const CATEGORIES: CategoryMeta[] = [
-  { key: 'salary', label: '급여/수입', color: '#0a7d3c' },
-  { key: 'transfer', label: '이체', color: '#6b7280' },
-  { key: 'internal', label: '내계좌이체(제외)', color: '#cbd5e1', excluded: true },
-  { key: 'food', label: '식비', color: '#e0533d' },
-  { key: 'cafe', label: '카페/간식', color: '#b5651d' },
-  { key: 'transport', label: '교통', color: '#2563eb' },
-  { key: 'shopping', label: '쇼핑', color: '#9333ea' },
-  { key: 'mart', label: '마트/생필품', color: '#0891b2' },
-  { key: 'convenience', label: '편의점', color: '#fbbf24' },
-  { key: 'utility', label: '공과금', color: '#475569' },
-  { key: 'telecom', label: '통신', color: '#0d9488' },
-  { key: 'medical', label: '의료', color: '#dc2626' },
-  { key: 'culture', label: '문화/여가', color: '#db2777' },
-  { key: 'allowance', label: '용돈', color: '#f59e0b' },
-  { key: 'puppy_allowance', label: '인삼이', color: '#f59f0b' },
-  { key: 'donation', label: '기부금', color: '#f5bb0b' },
-  { key: 'etc', label: '기타', color: '#94a3b8' },
+  { key: 'salary', label: '급여/수입', color: '#15803d' },       // 진초록
+  { key: 'transfer', label: '이체', color: '#64748b' },          // 슬레이트
+  { key: 'internal', label: '내계좌이체(제외)', color: '#cbd5e1', excluded: true }, // 옅은 회색
+  { key: 'food', label: '식비', color: '#ef4444' },              // 빨강
+  { key: 'cafe', label: '카페/간식', color: '#92400e' },         // 갈색
+  { key: 'transport', label: '교통', color: '#2563eb' },         // 파랑
+  { key: 'shopping', label: '쇼핑', color: '#9333ea' },          // 보라
+  { key: 'mart', label: '마트/생필품', color: '#14b8a6' },       // 청록(teal)
+  { key: 'convenience', label: '편의점', color: '#f59e0b' },      // 앰버
+  { key: 'utility', label: '공과금', color: '#334155' },         // 진한 슬레이트
+  { key: 'telecom', label: '통신', color: '#06b6d4' },           // 시안
+  { key: 'medical', label: '의료', color: '#be123c' },           // 진한 로즈
+  { key: 'culture', label: '문화/여가', color: '#ec4899' },      // 핑크
+  { key: 'allowance', label: '용돈', color: '#f97316' },         // 주황
+  { key: 'puppy_allowance', label: '인삼이', color: '#84cc16' }, // 라임
+  { key: 'donation', label: '기부금', color: '#eab308' },        // 노랑
+  { key: 'etc', label: '기타', color: '#9ca3af' },               // 회색
 ];
 
 /** 요약에서 제외되는 카테고리(내계좌이체 등) 여부 */

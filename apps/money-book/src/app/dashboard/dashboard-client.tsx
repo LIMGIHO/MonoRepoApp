@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -11,6 +11,12 @@ import {
   type UserCategoryRule,
 } from '@packages/money/domain';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
+import { kstDateInput, periodKey, periodKeyOf, periodLabelOf, periodMonthText, periodRange, recentPeriods, type PeriodLabel } from '@/lib/period';
+import {
+  buildBankAutoConfig, bankAutoCategory, isBankEnabled,
+  type BankDefaultRow, type BankToggleRow,
+} from '@/lib/bank-auto';
+import { detectInternalTransferIds } from '@/lib/internal-transfer';
 import { useCategories } from '../components/categories-context';
 import { RuleDialog, type RuleDraft } from '../components/rule-dialog';
 import { AddTxDialog, type ManualTxDraft } from '../components/add-tx-dialog';
@@ -34,6 +40,16 @@ function rowBank(t: TxRow): string | null {
   const a = Array.isArray(t.accounts) ? t.accounts[0] : t.accounts;
   return a?.bank ?? null;
 }
+function appliedDate(t: TxRow): string {
+  return t.applied_at || t.occurred_at;
+}
+function compactAppliedDateTime(t: TxRow): string {
+  const [, month, day] = (t.applied_at ?? kstDateInput(t.occurred_at)).split('-');
+  const time = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(t.occurred_at));
+  return `${Number(month)}/${Number(day)} ${time}`;
+}
 function bankLabel(b: string | null): string {
   if (b === 'woori') return '우리은행';
   if (b === 'shinhan') return '신한은행';
@@ -44,8 +60,6 @@ function fmt(n: number): string {
   return n.toLocaleString('ko-KR');
 }
 function fmtShort(n: number): string {
-  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1)}억`;
-  if (n >= 10_000) return `${Math.floor(n / 10_000)}만`;
   return fmt(n);
 }
 
@@ -77,19 +91,31 @@ export function DashboardClient({
   rules: initialRules,
   userId,
   ledgerId,
+  bankDefaults = [],
+  bankToggles = [],
+  autoInternalTransfer = true,
+  anchorDay = 1,
 }: {
   txs: TxRow[];
   rules: RuleRow[];
   userId: string;
   ledgerId: string;
+  bankDefaults?: BankDefaultRow[];
+  bankToggles?: BankToggleRow[];
+  autoInternalTransfer?: boolean;
+  anchorDay?: number;
 }) {
   const cats = useCategories();
+  const bankAutoCfg = useMemo(() => buildBankAutoConfig(bankDefaults, bankToggles), [bankDefaults, bankToggles]);
   // 거래 목록은 서버 prop을 초기값으로 한 로컬 상태 — 수동 추가 시 즉시 반영하기 위함.
   const [txs, setTxs] = useState<TxRow[]>(initialTxs);
   const [period, setPeriod] = useState(6);
   const [selectedCat, setSelectedCat] = useState<CategoryKey | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(() =>
+    periodKey(periodLabelOf(new Date(), anchorDay)),
+  );
+  const detailSectionRef = useRef<HTMLElement | null>(null);
   // 상세내역 검색어 (상대처 기준). 카테고리 바뀌면 초기화.
   const [detailSearch, setDetailSearch] = useState('');
   // 규칙: 표시(분류)용 + 상대처 드래그로 새 규칙 생성 시 추가.
@@ -111,6 +137,11 @@ export function DashboardClient({
     const m: Record<string, string> = {};
     for (const t of txs) m[t.id] = t.user_note ?? '';
     return m;
+  });
+  const [appliedDates, setAppliedDates] = useState<Record<string, string>>(() => {
+    const dates: Record<string, string> = {};
+    for (const t of txs) dates[t.id] = t.applied_at ?? kstDateInput(t.occurred_at);
+    return dates;
   });
   // 메모 편집 중인 행 id (null이면 모두 보기 모드)
   const [editingNote, setEditingNote] = useState<string | null>(null);
@@ -145,6 +176,25 @@ export function DashboardClient({
     [budgets, supabase, ledgerId, router],
   );
 
+  // 은행 월별 자동분류 토글 — 명시적 변경점만 upsert (앞으로 전파는 표시 계산이 처리)
+  const [togglingCell, setTogglingCell] = useState<string | null>(null);
+  const toggleBankMonth = useCallback(
+    async (bank: string, periodKeyStr: string, nextEnabled: boolean) => {
+      const cellId = `${bank}:${periodKeyStr}`;
+      setTogglingCell(cellId);
+      const { error } = await supabase
+        .from('bank_month_toggle')
+        .upsert(
+          { ledger_id: ledgerId, bank, period_key: periodKeyStr, enabled: nextEnabled, updated_at: new Date().toISOString() },
+          { onConflict: 'ledger_id,bank,period_key' },
+        );
+      setTogglingCell(null);
+      if (error) { alert(`적용 설정 실패: ${error.message}`); return; }
+      router.refresh();
+    },
+    [supabase, ledgerId, router],
+  );
+
   const toggleMonth = useCallback(
     (key: string) => {
       setSelectedMonth((prev) => {
@@ -168,6 +218,12 @@ export function DashboardClient({
       setSelectedCat(catData[0].key);
     }
   }, [selectedMonth]);
+
+  // 기준일이 변경되면 새 기준일의 현재 월을 기본 선택한다.
+  useEffect(() => {
+    setSelectedMonth(periodKey(periodLabelOf(new Date(), anchorDay)));
+    setSelectedCat(null);
+  }, [anchorDay]);
 
   // 카테고리 상세가 바뀌면 검색어 초기화
   useEffect(() => { setDetailSearch(''); }, [selectedCat]);
@@ -206,18 +262,35 @@ export function DashboardClient({
     [cats, matchedRules, manual],
   );
 
-  // 각 거래의 최종 카테고리 (수동 override 반영)
+  // 내 계좌이체 자동 감지 (같은 금액 입출금 쌍)
+  const internalIds = useMemo(
+    () => (autoInternalTransfer ? detectInternalTransferIds(txs) : new Set<string>()),
+    [txs, autoInternalTransfer],
+  );
+
+  // 각 거래의 최종 카테고리 (수동 > 규칙 > 내계좌이체 자동 > 은행 월별 자동 > 미분류)
   const effectiveCat = useMemo(() => {
     const m: Record<string, CategoryKey> = {};
     for (const t of txs) {
-      m[t.id] = resolveCategory(
+      const manualVal = manual[t.id] !== undefined ? manual[t.id] : t.category;
+      let cat = resolveCategory(
         { counterparty: t.counterparty, memo: t.memo, direction: t.direction, bank: rowBank(t), amount: Number(t.amount) },
-        manual[t.id] !== undefined ? manual[t.id] : t.category,
+        manualVal,
         userRules,
       );
+      // 수동/규칙으로 분류 안 된 건에만 자동분류 적용
+      if (manualVal == null && !matchedRules[t.id]) {
+        if (internalIds.has(t.id) && cats.map['internal']) {
+          cat = 'internal' as CategoryKey;
+        } else {
+          const auto = bankAutoCategory(rowBank(t), periodKeyOf(appliedDate(t), anchorDay), bankAutoCfg);
+          if (auto && cats.map[auto]) cat = auto as CategoryKey;
+        }
+      }
+      m[t.id] = cat;
     }
     return m;
-  }, [txs, manual, userRules]);
+  }, [txs, manual, userRules, matchedRules, internalIds, bankAutoCfg, cats, anchorDay]);
 
   // 카테고리 변경 (DB 저장 + 로컬 반영)
   const setCategory = useCallback(async (id: string, next: CategoryKey) => {
@@ -249,6 +322,24 @@ export function DashboardClient({
     }
   }, [supabase, notes, router]);
 
+  // 적용일은 원본 거래 시각을 유지한 채, 대시보드 집계에 사용할 날짜만 바꾼다.
+  const saveAppliedDate = useCallback(async (id: string, nextDate: string) => {
+    const previous = appliedDates[id];
+    setAppliedDates((dates) => ({ ...dates, [id]: nextDate }));
+    setTxs((rows) => rows.map((row) => row.id === id ? { ...row, applied_at: nextDate || null } : row));
+    const { error } = await supabase
+      .from('transactions')
+      .update({ applied_at: nextDate || null })
+      .eq('id', id);
+    if (error) {
+      setAppliedDates((dates) => ({ ...dates, [id]: previous }));
+      setTxs((rows) => rows.map((row) => row.id === id ? { ...row, applied_at: previous ?? null } : row));
+      alert(`적용일 저장 실패: ${error.message}`);
+    } else {
+      router.refresh();
+    }
+  }, [supabase, router, appliedDates]);
+
   // 수동 내역 추가 (DB insert + 로컬 상태 반영)
   const addManualTx = useCallback(async (draft: ManualTxDraft) => {
     setBusy(true);
@@ -268,7 +359,7 @@ export function DashboardClient({
         raw_hash: rawHash,
         user_note: draft.memo || null,
       })
-      .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
+      .select('id, user_id, occurred_at, applied_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
       .single();
     setBusy(false);
     if (error || !data) { alert(`내역 추가 실패: ${error?.message}`); return; }
@@ -316,30 +407,29 @@ export function DashboardClient({
     router.refresh();
   }
 
+  // 선택 기간: 기준일 월 라벨은 과거→현재 순.
+  const periodLabels = useMemo<PeriodLabel[]>(
+    () => recentPeriods(period, anchorDay).reverse(),
+    [period, anchorDay],
+  );
+
   // 선택 기간 필터
   const periodTxs = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setMonth(cutoff.getMonth() - period);
-    cutoff.setDate(1);
-    cutoff.setHours(0, 0, 0, 0);
-    return txs.filter((t) => new Date(t.occurred_at) >= cutoff);
-  }, [txs, period]);
+    const cutoff = kstDateInput(periodRange(periodLabels[0], anchorDay).start);
+    return txs.filter((t) => appliedDate(t) >= cutoff);
+  }, [txs, periodLabels, anchorDay]);
 
   // 월별 집계
   const monthlyData = useMemo((): MonthPoint[] => {
-    const now = new Date();
     const map = new Map<string, MonthPoint>();
-    for (let i = period - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      map.set(key, { key, label: `${d.getMonth() + 1}월`, income: 0, expense: 0 });
+    for (const label of periodLabels) {
+      const key = periodKey(label);
+      map.set(key, { key, label: periodMonthText(label), income: 0, expense: 0 });
     }
     for (const t of periodTxs) {
       const cat = effectiveCat[t.id];
       if (isTxExcluded(t, cat)) continue;
-      const d = new Date(t.occurred_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const m = map.get(key);
+      const m = map.get(periodKeyOf(appliedDate(t), anchorDay));
       if (!m) continue;
       const amt = Number(t.amount);
       // 단순 합산: 입금(+) / 출금(-). 수입은 income, 그 외는 expense(출금이 +).
@@ -348,17 +438,13 @@ export function DashboardClient({
       else m.expense += -signed;
     }
     return Array.from(map.values());
-  }, [periodTxs, effectiveCat, period, isTxExcluded]);
+  }, [periodTxs, effectiveCat, periodLabels, isTxExcluded, anchorDay]);
 
   // 카테고리 집계 대상: 선택 월 or 전체 기간
   const catTxs = useMemo(() => {
     if (!selectedMonth) return periodTxs;
-    return periodTxs.filter((t) => {
-      const d = new Date(t.occurred_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      return key === selectedMonth;
-    });
-  }, [periodTxs, selectedMonth]);
+    return periodTxs.filter((t) => periodKeyOf(appliedDate(t), anchorDay) === selectedMonth);
+  }, [periodTxs, selectedMonth, anchorDay]);
 
   // 카테고리별 지출 집계 — 급여/수입·제외 카테고리 제외, 순지출(출금 +, 입금 -).
   const catData = useMemo((): CatPoint[] => {
@@ -388,7 +474,7 @@ export function DashboardClient({
           pct: total > 0 ? (amount / total) * 100 : 0,
           avgMonthly: !selectedMonth && period > 0 ? amount / period : null,
           txList: agg.get(k)!.txs.sort(
-            (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+            (a, b) => appliedDate(b).localeCompare(appliedDate(a)) || new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
           ),
         };
       })
@@ -449,7 +535,7 @@ export function DashboardClient({
       pct: 0,
       avgMonthly: !selectedMonth && period > 0 ? net / period : null,
       txList: txList.sort(
-        (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+        (a, b) => appliedDate(b).localeCompare(appliedDate(a)) || new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
       ),
     };
   }, [catTxs, effectiveCat, isTxExcluded, selectedMonth, period]);
@@ -464,8 +550,81 @@ export function DashboardClient({
     (selectedCat === 'salary' ? incomePoint : null) ??
     null;
 
+  // 카테고리를 누르면 화면 아래의 상세 내역으로 바로 이동해 선택 결과가 명확히 보이게 한다.
+  useEffect(() => {
+    if (!selectedPoint) return;
+    const timer = window.setTimeout(() => {
+      detailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [selectedPoint]);
+
+  // 히어로: 이번 달 배정 대비 남은 예산
+  const hero = useMemo(() => {
+    const now = new Date();
+    const label = periodLabelOf(now, anchorDay);
+    const key = periodKey(label);
+    let expense = 0;
+    for (const t of txs) {
+      if (periodKeyOf(appliedDate(t), anchorDay) !== key) continue;
+      const cat = effectiveCat[t.id];
+      if (isTxExcluded(t, cat) || isIncomeCategory(cat)) continue;
+      expense += t.direction === 'out' ? Number(t.amount) : -Number(t.amount);
+    }
+    const totalBudget = Object.values(budgets).reduce<number>((s, b) => s + (b ?? 0), 0);
+    return {
+      month: label.month, expense, totalBudget,
+      remaining: totalBudget - expense,
+      pct: totalBudget > 0 ? Math.min(100, (expense / totalBudget) * 100) : 0,
+      over: totalBudget > 0 && expense > totalBudget,
+      hasBudget: totalBudget > 0,
+    };
+  }, [txs, effectiveCat, isTxExcluded, budgets, anchorDay]);
+
   return (
     <div style={{ display: 'grid', gap: 20 }}>
+
+      {/* 임시 숨김: 상단 남은 예산 히어로 카드
+      <section
+        style={{
+          border: `2px solid ${hero.over ? '#fecaca' : '#bbf7d0'}`,
+          background: hero.over ? '#fef2f2' : '#f0fdf4',
+          borderRadius: 14,
+          padding: '18px 22px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <span style={{ fontSize: 13, color: '#6b7280' }}>
+            {hero.hasBudget ? '이번 달 남은 예산' : '이번 달 지출'}
+            <span title={hero.hasBudget ? '이번 달 배정 합계에서 지금까지 지출을 뺀 값' : '이번 달(기준일 기준) 총 지출'} style={{ marginLeft: 5, cursor: 'help', color: '#9ca3af' }}>ⓘ</span>
+          </span>
+          <span style={{ fontSize: 12, color: '#6b7280' }}>
+            {hero.month}월
+          </span>
+        </div>
+        <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.15, color: hero.hasBudget ? (hero.over ? '#dc2626' : '#15803d') : '#111', marginTop: 2 }}>
+          {hero.hasBudget
+            ? `${hero.remaining >= 0 ? '＋' : '－'}${fmtShort(Math.abs(hero.remaining))}원`
+            : `${fmtShort(hero.expense)}원`}
+        </div>
+        {hero.hasBudget && (
+          <>
+            <div style={{ height: 10, background: '#e5e7eb', borderRadius: 6, overflow: 'hidden', marginTop: 10 }}>
+              <div style={{ width: `${hero.pct}%`, height: '100%', background: hero.over ? '#dc2626' : '#16a34a', borderRadius: 6 }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#6b7280', marginTop: 5 }}>
+              <span>지출 {fmtShort(hero.expense)}원</span>
+              <span>배정 {fmtShort(hero.totalBudget)}원</span>
+            </div>
+          </>
+        )}
+        {!hero.hasBudget && (
+          <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
+            카테고리에 <b>배정(예산)</b>을 설정하면 "남은 예산"이 여기 크게 표시됩니다.
+          </div>
+        )}
+      </section>
+      */}
 
       {/* ── 기간 탭 ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -490,7 +649,7 @@ export function DashboardClient({
         ))}
       </div>
 
-      {/* ── 요약 카드 ── */}
+      {/* 임시 숨김: 상단 수입 합계·지출 합계·순수익 요약 카드
       {(() => {
         const monthLabel = selectedMonth
           ? monthlyData.find((m) => m.key === selectedMonth)?.label ?? selectedMonth
@@ -514,6 +673,7 @@ export function DashboardClient({
           </div>
         );
       })()}
+      */}
 
       {/* ── 월별 추이 ── */}
       <section style={card}>
@@ -525,6 +685,52 @@ export function DashboardClient({
           onHover={setHoveredMonth}
           onSelect={toggleMonth}
         />
+
+        {/* 임시 숨김: 은행 월별 자동분류 토글
+        {bankDefaults.length > 0 && (
+          <div style={{ marginTop: 16, borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
+            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+              은행 월별 자동분류 — 체크한 달부터 해당 은행 거래를 기본 카테고리로 분류합니다 (앞으로 전파, 되돌리기 자유)
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th style={{ padding: '4px 8px', textAlign: 'left', color: '#9ca3af', fontWeight: 600, whiteSpace: 'nowrap' }}>은행 → 카테고리</th>
+                    {monthlyData.map((mp) => (
+                      <th key={mp.key} style={{ padding: '4px 6px', color: '#9ca3af', fontWeight: 600, whiteSpace: 'nowrap' }}>{mp.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bankDefaults.map((bd) => (
+                    <tr key={bd.bank}>
+                      <td style={{ padding: '4px 8px', whiteSpace: 'nowrap', color: '#374151' }}>
+                        {bankLabel(bd.bank)} → {cats.getMeta(bd.category_key).label}
+                      </td>
+                      {monthlyData.map((mp) => {
+                        const on = isBankEnabled(bd.bank, mp.key, bankAutoCfg);
+                        const cellId = `${bd.bank}:${mp.key}`;
+                        return (
+                          <td key={mp.key} style={{ padding: '4px 6px', textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              disabled={togglingCell === cellId}
+                              onChange={() => toggleBankMonth(bd.bank, mp.key, !on)}
+                              style={{ cursor: 'pointer' }}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        */}
       </section>
 
       {/* ── 카테고리 분석 ── */}
@@ -683,7 +889,7 @@ export function DashboardClient({
 
       {/* ── 카테고리 세부 거래 ── */}
       {selectedPoint && (
-        <section style={{ ...card, borderTop: `3px solid ${selectedPoint.color}` }}>
+        <section ref={detailSectionRef} style={{ ...card, borderTop: `3px solid ${selectedPoint.color}` }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <h3 style={{ ...sectionTitle, margin: 0 }}>
               <span
@@ -800,9 +1006,16 @@ export function DashboardClient({
                     }}
                   >
                     <td data-label="일시" style={{ ...td, color: '#6b7280', whiteSpace: 'nowrap' }}>
-                      {new Date(t.occurred_at).toLocaleString('ko-KR', {
-                        month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-                      })}
+                      <div>{compactAppliedDateTime(t)}</div>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 11, color: '#6b7280' }}>
+                        적용일
+                        <input
+                          type="date"
+                          value={appliedDates[t.id] ?? t.applied_at ?? kstDateInput(t.occurred_at)}
+                          onChange={(event) => saveAppliedDate(t.id, event.target.value)}
+                          style={{ padding: '2px 4px', border: '1px solid #d1d5db', borderRadius: 5, fontSize: 11, background: '#fff' }}
+                        />
+                      </label>
                     </td>
                     <td
                       data-label="상대처"
@@ -841,7 +1054,7 @@ export function DashboardClient({
                           outline: 'none',
                         }}
                       >
-                        {cats.list.filter((c) => !c.excluded).map((c) => (
+                        {cats.list.map((c) => (
                           <option key={c.key} value={c.key}>{c.label}</option>
                         ))}
                       </select>
@@ -1134,7 +1347,6 @@ function DonutChart({
   });
 
   const selected = data.find((d) => d.key === selectedCat);
-
   return (
     <div style={{ position: 'relative', width: SIZE, height: SIZE, flexShrink: 0 }}>
       <svg width={SIZE} height={SIZE} style={{ overflow: 'visible' }}>
@@ -1178,7 +1390,7 @@ function DonutChart({
       }}>
         {selected ? (
           <>
-            <div style={{ fontSize: 11, color: selected.color, fontWeight: 700, marginBottom: 2 }}>
+            <div style={{ fontSize: 11, color: '#475569', fontWeight: 700, marginBottom: 2 }}>
               {selected.label}
             </div>
             <div style={{ fontSize: 17, fontWeight: 700, color: '#111' }}>
@@ -1227,112 +1439,108 @@ function CatRow({
     if (val !== (budget ?? null)) onSaveBudget(val);
   };
 
+  const hasBudget = budget != null && budget > 0;
+  const barPct = hasBudget ? Math.min(100, (reference / budget!) * 100) : point.pct;
+  const over = hasBudget && reference > budget!;
+  const [editing, setEditing] = useState(false);
+
   return (
     <div
       onClick={onClick}
       style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '8px 10px',
-        borderRadius: 8,
+        display: 'grid',
+        gap: 6,
+        padding: '10px 12px',
+        borderRadius: 10,
         cursor: 'pointer',
-        background: selected ? `${point.color}15` : 'transparent',
-        border: selected ? `1px solid ${point.color}40` : '1px solid transparent',
+        background: selected ? '#f1f5f9' : '#fafafa',
+        border: selected ? '1px solid #64748b' : '1px solid #f0f0f0',
         transition: 'background 0.15s',
       }}
     >
-      {/* 색상 도트 */}
-      <span style={{
-        width: 10,
-        height: 10,
-        borderRadius: '50%',
-        background: point.color,
-        flexShrink: 0,
-      }} />
+      {/* 윗줄: 도트 · 이름 · 사용/배정 */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        <span style={{
+          width: 15, height: 15, borderRadius: '50%', background: point.color,
+          flexShrink: 0, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.08)',
+        }} />
+        <span style={{ fontSize: 14, color: '#1f2937', flex: 1, fontWeight: selected ? 700 : 500 }}>
+          {point.label}
+        </span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: '#111', whiteSpace: 'nowrap' }}>
+          {fmtShort(point.amount)}원
+        </span>
+        {hasBudget && (
+          <span style={{ fontSize: 12, color: '#9ca3af', whiteSpace: 'nowrap' }}>
+            / {fmtShort(budget!)}
+          </span>
+        )}
+      </div>
 
-      {/* 이름 */}
-      <span style={{ fontSize: 13, color: '#374151', flex: 1, fontWeight: selected ? 600 : 400 }}>
-        {point.label}
-      </span>
-
-      {/* 퍼센트 바 */}
-      <div style={{ width: 60, height: 4, background: '#f3f4f6', borderRadius: 2, overflow: 'hidden' }}>
+      {/* 진행바: 배정 있으면 배정 대비, 없으면 전체 비중(옅게) */}
+      <div style={{ height: hasBudget ? 8 : 5, background: '#eceef1', borderRadius: 5, overflow: 'hidden' }}>
         <div style={{
           height: '100%',
-          width: `${point.pct}%`,
-          background: point.color,
-          borderRadius: 2,
+          width: `${barPct}%`,
+          background: over ? '#dc2626' : '#64748b',
+          opacity: hasBudget ? 1 : 0.45,
+          borderRadius: 5,
         }} />
       </div>
 
-      {/* 금액 (+ 전체 기간 보기면 월평균) */}
-      <span style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-end',
-        minWidth: 64,
-      }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#111' }}>
-          {fmtShort(point.amount)}원
-        </span>
+      {/* 아랫줄: 남음/초과(또는 비중) · 건수 · 배정 편집 */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
+        {hasBudget && remain != null ? (
+          <span style={{ fontWeight: 700, color: remain >= 0 ? '#059669' : '#dc2626', whiteSpace: 'nowrap' }}>
+            {remain >= 0 ? `남 ${fmtShort(remain)}원` : `초과 ${fmtShort(-remain)}원`}
+          </span>
+        ) : (
+          <span style={{ color: '#9ca3af', whiteSpace: 'nowrap' }}>비중 {point.pct.toFixed(0)}%</span>
+        )}
         {point.avgMonthly != null && (
-          <span style={{ fontSize: 11, color: '#9ca3af', whiteSpace: 'nowrap' }}>
-            월평균 {fmtShort(point.avgMonthly)}원
-          </span>
+          <span style={{ color: '#9ca3af', whiteSpace: 'nowrap' }}>· 월평균 {fmtShort(point.avgMonthly)}원</span>
         )}
-      </span>
-
-      {/* 퍼센트 */}
-      <span style={{ fontSize: 12, color: '#9ca3af', minWidth: 36, textAlign: 'right' }}>
-        {point.pct.toFixed(1)}%
-      </span>
-
-      {/* 건수 */}
-      <span style={{ fontSize: 11, color: '#d1d5db', minWidth: 30, textAlign: 'right' }}>{point.count}건</span>
-
-      {/* 배정(예산) 입력 + 잔여/초과 */}
-      <span
-        onClick={(e) => e.stopPropagation()}
-        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, minWidth: 96 }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="배정"
-            value={draft ? Number(draft).toLocaleString('ko-KR') : ''}
-            onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              else if (e.key === 'Escape') {
-                setDraft(budget != null ? String(budget) : '');
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            style={{
-              width: 78,
-              padding: '3px 6px',
-              border: '1px solid #e5e7eb',
-              borderRadius: 6,
-              fontSize: 12,
-              textAlign: 'right',
-              outline: 'none',
-              background: '#fff',
-            }}
-          />
-          <span style={{ fontSize: 11, color: '#9ca3af' }}>원</span>
+        <span style={{ color: '#d1d5db', whiteSpace: 'nowrap' }}>· {point.count}건</span>
+        <span style={{ flex: 1 }} />
+        {/* 배정 편집: 값이 있으면 클릭 시 편집, 없으면 "배정 추가" 링크 */}
+        <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+          {editing || hasBudget ? (
+            <>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="배정"
+                autoFocus={editing && !hasBudget}
+                value={draft ? Number(draft).toLocaleString('ko-KR') : ''}
+                onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+                onBlur={() => { commit(); setEditing(false); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                  else if (e.key === 'Escape') {
+                    setDraft(budget != null ? String(budget) : '');
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                style={{
+                  width: 74, padding: '2px 6px', border: '1px solid #e5e7eb',
+                  borderRadius: 6, fontSize: 11.5, textAlign: 'right', outline: 'none', background: '#fff',
+                }}
+              />
+              <span style={{ color: '#9ca3af' }}>원</span>
+            </>
+          ) : (
+            <button
+              onClick={() => setEditing(true)}
+              style={{
+                border: '1px dashed #d1d5db', background: 'transparent', color: '#9ca3af',
+                borderRadius: 6, fontSize: 11, padding: '2px 8px', cursor: 'pointer',
+              }}
+            >
+              + 배정
+            </button>
+          )}
         </span>
-        {remain != null && (
-          <span style={{
-            fontSize: 11,
-            fontWeight: 600,
-            whiteSpace: 'nowrap',
-            color: remain >= 0 ? '#059669' : '#dc2626',
-          }}>
-            {remain >= 0 ? '잔여 +' : '초과 -'}{fmtShort(Math.abs(remain))}원
-          </span>
-        )}
-      </span>
+      </div>
     </div>
   );
 }
@@ -1365,8 +1573,10 @@ const td: React.CSSProperties = {
 };
 const dot: React.CSSProperties = {
   display: 'inline-block',
-  width: 8,
-  height: 8,
+  width: 12,
+  height: 12,
   borderRadius: '50%',
-  marginRight: 4,
+  marginRight: 5,
+  flexShrink: 0,
+  boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.08)',
 };

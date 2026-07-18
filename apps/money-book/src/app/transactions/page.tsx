@@ -5,24 +5,23 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { CollectSection } from '../components/collect-section';
 import { FilterBar } from '../components/filter-bar';
-import { SharedAccessSection } from '../components/shared-access-section';
 import { CategoriesProvider, type UserCategory } from '../components/categories-context';
-import { CategoriesManager } from '../components/categories-manager';
+import { SettingsModal } from '../components/settings-modal';
 import { LedgerCookieSync, LEDGER_COOKIE } from '../components/ledger-cookie-sync';
+import { kstDateInput, periodLabelOf, periodRange } from '@/lib/period';
 import {
   TransactionList,
   type TxRow,
   type RuleRow,
 } from '../components/transaction-list';
 
-// 쿠키 의존 + 항상 최신 DB 상태를 반영해야 하므로 매 요청 서버 렌더 강제.
-// client Router Cache가 옛 RSC payload(카테고리 stale)를 재사용하는 문제를 원천 차단.
-export const dynamic = 'force-dynamic';
+// cookies() 의존이라 자동으로 동적 렌더된다(force-dynamic 불필요). effManual 해결로
+// 카테고리 stale 방지용 force-dynamic 제거 → 이동 시 SSR 왕복 제거.
 
 export default async function Home(props: {
-  searchParams: Promise<{ month?: string; bank?: string; ledger?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; bank?: string; ledger?: string }>;
 }) {
-  const { month = '', bank = '', ledger = '' } = await props.searchParams;
+  const { from: requestedFrom = '', to: requestedTo = '', bank = '', ledger = '' } = await props.searchParams;
 
   const supabase = await createSupabaseServer();
   const {
@@ -38,20 +37,24 @@ export default async function Home(props: {
     ),
     supabase
       .from('ledger_members')
-      .select('ledger_id, role, ledgers(id, name, created_by)')
+      .select('ledger_id, role, ledgers(id, name, created_by, auto_internal_transfer, anchor_day)')
       .eq('user_id', user.id),
   ]);
 
-  type LedgerInfo = { id: string; name: string; role: string; isOwn: boolean };
+  type LedgerInfo = {
+    id: string; name: string; role: string; isOwn: boolean; autoInternalTransfer: boolean; anchorDay: number;
+  };
   const myLedgers: LedgerInfo[] = (memberRows ?? []).map((r) => {
     const l = (Array.isArray(r.ledgers) ? r.ledgers[0] : r.ledgers) as
-      | { id: string; name: string; created_by: string }
+      | { id: string; name: string; created_by: string; auto_internal_transfer?: boolean; anchor_day?: number }
       | null;
     return {
       id: r.ledger_id as string,
       name: l?.name ?? '가계부',
       role: r.role as string,
       isOwn: l?.created_by === user.id,
+      autoInternalTransfer: l?.auto_internal_transfer ?? true,
+      anchorDay: l?.anchor_day ?? 1,
     };
   });
   myLedgers.sort((a, b) =>
@@ -60,7 +63,7 @@ export default async function Home(props: {
   if (myLedgers.length === 0) {
     const { data: newLid } = await supabase.rpc('ensure_default_ledger');
     if (newLid) {
-      myLedgers.push({ id: newLid as string, name: '내 가계부', role: 'owner', isOwn: true });
+      myLedgers.push({ id: newLid as string, name: '내 가계부', role: 'owner', isOwn: true, autoInternalTransfer: true, anchorDay: 1 });
     }
   }
   const savedLedger = (await cookies()).get(LEDGER_COOKIE)?.value;
@@ -86,16 +89,24 @@ export default async function Home(props: {
         .find((x) => x.n > 0)?.l) ||
     myLedgers.find((l) => l.isOwn) ||
     myLedgers[0];
-  // 쿠키는 "데이터 있는 가계부"일 때만 존중(빈 가계부로 고정되는 문제 방지)
+  // 사용자가 선택한 가계부는 거래가 아직 없어도 유지한다.
   const savedValid =
     savedLedger &&
     myLedgers.some((l) => l.id === savedLedger) &&
-    (myLedgers.length <= 1 || (ledgerCounts.get(savedLedger) ?? 0) > 0);
+    true;
   const currentLedger =
     (ledger && myLedgers.find((l) => l.id === ledger)) ||
     (savedValid && myLedgers.find((l) => l.id === savedLedger)) ||
     defaultLedger;
   const currentLedgerId = currentLedger?.id ?? '';
+  const anchorDay = currentLedger?.anchorDay ?? 1;
+
+  // 기본 조회 범위: 현재 기준일-월 1개 구간. 직접 입력한 날짜가 있으면 그 값을 사용한다.
+  const defaultRange = periodRange(periodLabelOf(new Date(), anchorDay), anchorDay);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(requestedFrom) ? requestedFrom : kstDateInput(defaultRange.start);
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(requestedTo)
+    ? requestedTo
+    : kstDateInput(new Date(new Date(defaultRange.end).getTime() - 1));
 
   // ── 멤버 이메일 · 은행 계좌 · 규칙 · 카테고리 (모두 거래 조회와 독립 → 병렬 실행) ──
   const [
@@ -103,6 +114,8 @@ export default async function Home(props: {
     accsRes,
     { data: ruleData },
     { data: catData },
+    { data: bankDefData },
+    { data: bankTogData },
   ] = await Promise.all([
     supabase
       .from('ledger_members')
@@ -125,7 +138,17 @@ export default async function Home(props: {
       .select('key, label, color, excluded, sort_order, monthly_budget')
       .eq('ledger_id', currentLedgerId)
       .order('sort_order', { ascending: true }),
+    supabase
+      .from('bank_category_default')
+      .select('bank, category_key')
+      .eq('ledger_id', currentLedgerId),
+    supabase
+      .from('bank_month_toggle')
+      .select('bank, period_key, enabled')
+      .eq('ledger_id', currentLedgerId),
   ]);
+  const bankDefaults = (bankDefData ?? []) as { bank: string; category_key: string }[];
+  const bankToggles = (bankTogData ?? []) as { bank: string; period_key: string; enabled: boolean }[];
 
   const ownerEmails: Record<string, string> = Object.fromEntries(
     (memberUsers ?? []).map((m) => {
@@ -141,29 +164,26 @@ export default async function Home(props: {
     ? ((accsRes.data ?? []) as { id: string }[]).map((a) => a.id)
     : null;
 
-  // ── 거래 조회 (전체) ──
+  // ── 거래 조회 (입력한 날짜 범위) ──
   // Supabase 는 요청당 기본 1000건 상한이 있어, range 로 페이지네이션해 모두 가져온다.
-  const monthRange = month
-    ? (() => {
-        const [y, m] = month.split('-').map(Number);
-        return {
-          start: new Date(y, m - 1, 1).toISOString(),
-          end: new Date(y, m, 1).toISOString(),
-        };
-      })()
-    : null;
+  const dateRange = {
+    start: new Date(`${from}T00:00:00+09:00`).toISOString(),
+    end: new Date(new Date(`${to}T00:00:00+09:00`).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+  };
 
   const PAGE = 1000;
   const txs: TxRow[] = [];
   let error: { message: string } | null = null;
-  for (let from = 0; ; from += PAGE) {
+  for (let offset = 0; ; offset += PAGE) {
     let q = supabase
       .from('transactions')
-      .select('id, user_id, occurred_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
+      .select('id, user_id, occurred_at, applied_at, amount, direction, counterparty, memo, source, category, user_note, accounts(bank)')
       .eq('ledger_id', currentLedgerId)
       .order('occurred_at', { ascending: false })
-      .range(from, from + PAGE - 1);
-    if (monthRange) q = q.gte('occurred_at', monthRange.start).lt('occurred_at', monthRange.end);
+      .range(offset, offset + PAGE - 1);
+    q = q.or(
+      `and(applied_at.gte.${from},applied_at.lte.${to}),and(applied_at.is.null,occurred_at.gte.${dateRange.start},occurred_at.lt.${dateRange.end})`,
+    );
     if (accountIds !== null) {
       q = accountIds.length === 0
         ? q.in('account_id', ['00000000-0000-0000-0000-000000000000'])
@@ -210,8 +230,8 @@ export default async function Home(props: {
               </span>
             </Link>
             <nav style={{ display: 'flex', gap: 2 }}>
-              <Link href="/dashboard" prefetch={false} style={navLink}>대시보드</Link>
-              <Link href="/transactions" prefetch={false} style={{ ...navLink, ...navLinkActive }}>거래내역수집</Link>
+              <Link href={`/dashboard?ledger=${currentLedgerId}`} prefetch={false} style={navLink}>대시보드</Link>
+              <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}>거래내역수집</Link>
             </nav>
           </div>
 
@@ -222,7 +242,8 @@ export default async function Home(props: {
                 {myLedgers.map((l) => {
                   const active = l.id === currentLedgerId;
                   const qs = new URLSearchParams({ ledger: l.id });
-                  if (month) qs.set('month', month);
+                  qs.set('from', from);
+                  qs.set('to', to);
                   if (bank) qs.set('bank', bank);
                   return (
                     <Link
@@ -241,7 +262,7 @@ export default async function Home(props: {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {l.name}
+                      {l.name} · {l.anchorDay}일
                       {!l.isOwn && (
                         <span style={{ marginLeft: 5, fontSize: 11, opacity: 0.7 }}>공유</span>
                       )}
@@ -250,6 +271,15 @@ export default async function Home(props: {
                 })}
               </div>
             )}
+            <SettingsModal
+              userId={user.id}
+              ledgerId={currentLedgerId}
+              canEdit={!!currentLedger?.isOwn}
+              bankDefaults={bankDefaults}
+              autoInternalTransfer={currentLedger?.autoInternalTransfer ?? true}
+              rules={(ruleData ?? []) as RuleRow[]}
+              anchorDay={currentLedger?.anchorDay ?? 1}
+            />
             <form action="/auth/signout" method="post" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <span className="mb-hide-mobile" style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
               <button
@@ -280,17 +310,7 @@ export default async function Home(props: {
           <CollectSection />
         </section>
 
-        {/* 같이 보기 관리 */}
-        <section style={{ marginBottom: 20 }}>
-          <SectionTitle>같이 보기 관리</SectionTitle>
-          <SharedAccessSection myUserId={user.id} />
-        </section>
-
-        {/* 카테고리 관리 */}
-        <section style={{ marginBottom: 20 }}>
-          <SectionTitle>카테고리 관리</SectionTitle>
-          <CategoriesManager userId={user.id} ledgerId={currentLedgerId} />
-        </section>
+        {/* 설정(카테고리·은행분류·내계좌이체·같이보기)은 헤더 ⚙ 설정 모달로 이동 */}
 
         {/* 거래내역 */}
         <section>
@@ -302,7 +322,8 @@ export default async function Home(props: {
           <div style={{ marginBottom: 14 }}>
             <Suspense>
               <FilterBar
-                currentMonth={month}
+                from={from}
+                to={to}
                 currentBank={bank}
                 txCount={txs.length}
               />
@@ -317,6 +338,9 @@ export default async function Home(props: {
             userId={user.id}
             ledgerId={currentLedgerId}
             ownerEmails={ownerEmails}
+            bankDefaults={bankDefaults}
+            bankToggles={bankToggles}
+            autoInternalTransfer={currentLedger?.autoInternalTransfer ?? true}
           />
         </section>
       </main>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   resolveCategory,
@@ -10,6 +10,9 @@ import {
   type UserCategoryRule,
 } from '@packages/money/domain';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
+import { kstDateInput } from '@/lib/period';
+import { buildBankAutoConfig, bankAutoCategory, type BankDefaultRow, type BankToggleRow } from '@/lib/bank-auto';
+import { detectInternalTransferIds } from '@/lib/internal-transfer';
 import { useCategories } from './categories-context';
 import { RuleDialog, type RuleDraft } from './rule-dialog';
 
@@ -17,6 +20,7 @@ export type TxRow = {
   id: string;
   user_id: string;
   occurred_at: string;
+  applied_at: string | null;
   amount: string | number;
   direction: 'in' | 'out';
   counterparty: string | null;
@@ -51,6 +55,16 @@ function rowBank(t: TxRow): string | null {
   const a = Array.isArray(t.accounts) ? t.accounts[0] : t.accounts;
   return a?.bank ?? null;
 }
+
+function calendarMonthKey(input: string): string {
+  const d = new Date(input);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function compactOccurredAt(input: string): string {
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(input));
+}
 function toUserRule(r: RuleRow): UserCategoryRule {
   return {
     id: r.id,
@@ -72,16 +86,27 @@ export function TransactionList({
   userId,
   ledgerId,
   ownerEmails = {},
+  bankDefaults = [],
+  bankToggles = [],
+  autoInternalTransfer = true,
 }: {
   txs: TxRow[];
   rules: RuleRow[];
   userId: string;
   ledgerId: string;
   ownerEmails?: Record<string, string>; // user_id → email (공유 계정)
+  bankDefaults?: BankDefaultRow[];
+  bankToggles?: BankToggleRow[];
+  autoInternalTransfer?: boolean;
 }) {
   const supabase = useMemo(() => createSupabaseBrowser(), []);
   const router = useRouter();
   const cats = useCategories();
+  const bankAutoCfg = useMemo(() => buildBankAutoConfig(bankDefaults, bankToggles), [bankDefaults, bankToggles]);
+  const internalIds = useMemo(
+    () => (autoInternalTransfer ? detectInternalTransferIds(txs) : new Set<string>()),
+    [txs, autoInternalTransfer],
+  );
   // 수동 override 맵 (transactions.category 의 non-null 값)
   const [manual, setManual] = useState<Record<string, string | null>>(() => {
     const m: Record<string, string | null> = {};
@@ -91,11 +116,17 @@ export function TransactionList({
   const [rules, setRules] = useState<RuleRow[]>(initialRules);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryKey | ''>('');
   // 항목별 사용자 메모 (transactions.user_note)
   const [notes, setNotes] = useState<Record<string, string>>(() => {
     const m: Record<string, string> = {};
     for (const t of txs) m[t.id] = t.user_note ?? '';
     return m;
+  });
+  const [appliedDates, setAppliedDates] = useState<Record<string, string>>(() => {
+    const dates: Record<string, string> = {};
+    for (const t of txs) dates[t.id] = t.applied_at ?? kstDateInput(t.occurred_at);
+    return dates;
   });
   // 메모 편집 중인 행 id (null이면 모두 보기 모드)
   const [editingNote, setEditingNote] = useState<string | null>(null);
@@ -188,18 +219,49 @@ export function TransactionList({
     return m;
   }, [txs, effManual, matchedRules]);
 
-  // 각 거래의 최종 카테고리 (수동 > 규칙 > 자동분류)
+  // 각 거래의 최종 카테고리 (수동 > 규칙 > 은행 월별 자동 > 미분류)
   const effective = useMemo(() => {
     const m: Record<string, CategoryKey> = {};
     for (const t of txs) {
-      m[t.id] = resolveCategory(
+      const manualVal = effManual[t.id];
+      let cat = resolveCategory(
         { counterparty: t.counterparty, memo: t.memo, direction: t.direction, bank: rowBank(t), amount: Number(t.amount) },
-        effManual[t.id],
+        manualVal,
         userRules,
       );
+      // 수동/규칙으로 분류 안 된 건에만 자동분류 적용 (내계좌이체 > 은행 월별)
+      if (manualVal == null && !matchedRules[t.id]) {
+        if (internalIds.has(t.id) && cats.map['internal']) {
+          cat = 'internal' as CategoryKey;
+        } else {
+          const auto = bankAutoCategory(rowBank(t), calendarMonthKey(t.occurred_at), bankAutoCfg);
+          if (auto && cats.map[auto]) cat = auto as CategoryKey;
+        }
+      }
+      m[t.id] = cat;
     }
     return m;
-  }, [txs, effManual, userRules]);
+  }, [txs, effManual, userRules, matchedRules, internalIds, bankAutoCfg, cats]);
+
+  // 검색: 상대처 · 메모 · 카테고리 라벨 모두 매칭 (#9)
+  const matchesSearch = useCallback(
+    (t: TxRow) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      if ((t.counterparty ?? '').toLowerCase().includes(q)) return true;
+      if ((notes[t.id] ?? t.user_note ?? '').toLowerCase().includes(q)) return true;
+      const catLabel = cats.getMeta(effective[t.id]).label.toLowerCase();
+      return catLabel.includes(q);
+    },
+    [search, notes, effective, cats],
+  );
+
+  // 날짜 범위 조회 결과는 모두 표시한다. 서버는 Supabase 1,000행 제한을 별도로 페이지네이션해 가져온다.
+  const filteredTxs = useMemo(
+    () => txs.filter((t) => matchesSearch(t) && (!categoryFilter || effective[t.id] === categoryFilter)),
+    [txs, matchesSearch, categoryFilter, effective],
+  );
+  const visibleTxs = filteredTxs;
 
   // 요약: 제외 카테고리(내계좌이체 등)는 합산에서 뺀다
   const summary = useMemo(() => {
@@ -274,6 +336,18 @@ export function TransactionList({
       alert(`메모 저장 실패: ${error.message}`);
     } else {
       setNotes((m) => ({ ...m, [id]: value }));
+      router.refresh();
+    }
+  };
+
+  const saveAppliedDate = async (id: string, nextDate: string) => {
+    const previous = appliedDates[id];
+    setAppliedDates((dates) => ({ ...dates, [id]: nextDate }));
+    const { error } = await supabase.from('transactions').update({ applied_at: nextDate }).eq('id', id);
+    if (error) {
+      setAppliedDates((dates) => ({ ...dates, [id]: previous }));
+      alert(`적용일 저장 실패: ${error.message}`);
+    } else {
       router.refresh();
     }
   };
@@ -368,7 +442,7 @@ export function TransactionList({
 
   return (
     <div style={{ display: 'grid', gap: 20 }}>
-      {/* ===== 요약 ===== */}
+      {/* 임시 숨김: 수입·지출 합계 및 카테고리(분류)별 합계
       <section style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
           <span style={{ color: '#070' }}>수입 합계 +{summary.inTotal.toLocaleString('ko-KR')}원</span>
@@ -393,9 +467,11 @@ export function TransactionList({
           </p>
         )}
       </section>
+      */}
 
-      {/* ===== 규칙 관리 ===== */}
-      <details style={card}>
+      {/* 설정 팝업으로 이동: 기존 본문 규칙 관리 UI는 렌더링하지 않는다. */}
+      {false && (
+        <details style={card}>
         <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
           분류 규칙 {rules.filter((r) => r.match_field !== 'bank').length > 0
             ? `(${rules.filter((r) => r.match_field !== 'bank').length})`
@@ -487,10 +563,11 @@ export function TransactionList({
             </tbody>
           </table>
         )}
-      </details>
+        </details>
+      )}
 
       {/* ===== 거래 테이블 ===== */}
-      <div>
+      <div className="mb-transaction-table">
         {/* 검색 바 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <div style={{ position: 'relative', flex: 1, maxWidth: 280 }}>
@@ -500,7 +577,7 @@ export function TransactionList({
             }}>🔍</span>
             <input
               type="text"
-              placeholder="상대처 검색…"
+              placeholder="상대처·카테고리·메모 검색…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -511,20 +588,42 @@ export function TransactionList({
               }}
             />
           </div>
-          {search && (
+          <select
+            aria-label="카테고리 필터"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as CategoryKey | '')}
+            style={{
+              padding: '7px 9px', border: '1px solid #e5e7eb', borderRadius: 8,
+              fontSize: 13, color: '#374151', background: '#fff', cursor: 'pointer',
+            }}
+          >
+            <option value="">전체 카테고리</option>
+            {cats.list.map((category) => (
+              <option key={category.key} value={category.key}>{category.label}</option>
+            ))}
+          </select>
+          {(search || categoryFilter) && (
             <button
-              onClick={() => setSearch('')}
+              onClick={() => { setSearch(''); setCategoryFilter(''); }}
               style={{ ...linkBtn, color: '#9ca3af', fontSize: 13 }}
             >✕ 초기화</button>
           )}
           <span style={{ fontSize: 12, color: '#9ca3af', marginLeft: 'auto' }}>
-            {search
-              ? `${txs.filter((t) => (t.counterparty ?? '').toLowerCase().includes(search.toLowerCase())).length} / ${txs.length}건`
+            {(search || categoryFilter)
+              ? `${filteredTxs.length} / ${txs.length}건`
               : `${txs.length}건`}
           </span>
         </div>
 
       <table className="mb-table-card" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <colgroup>
+          <col style={{ width: 188 }} />
+          <col style={{ width: '20%' }} />
+          <col style={{ width: 112 }} />
+          <col style={{ width: 150 }} />
+          <col style={{ width: '24%' }} />
+          <col style={{ width: 120 }} />
+        </colgroup>
         <thead>
           <tr style={{ textAlign: 'left', borderBottom: '2px solid #eee' }}>
             <th style={th}>일시</th>
@@ -536,9 +635,7 @@ export function TransactionList({
           </tr>
         </thead>
         <tbody>
-          {txs.filter((t) =>
-            !search || (t.counterparty ?? '').toLowerCase().includes(search.toLowerCase())
-          ).map((t) => {
+          {visibleTxs.map((t) => {
             const cat = effective[t.id];
             const meta = cats.getMeta(cat);
             const overridden = effManual[t.id] != null;
@@ -550,10 +647,20 @@ export function TransactionList({
             return (
               <tr key={t.id} style={{ borderBottom: '1px solid #f2f2f2' }}>
                 <td data-label="일시" style={{ ...td, ...strike, whiteSpace: 'nowrap' }}>
-                  {new Date(t.occurred_at).toLocaleString('ko-KR', { hour12: false })}
+                  <div>{compactOccurredAt(t.occurred_at)}</div>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 11, color: '#6b7280', textDecoration: 'none' }}>
+                    적용일
+                    <input
+                      type="date"
+                      value={appliedDates[t.id] ?? t.applied_at ?? kstDateInput(t.occurred_at)}
+                      onChange={(event) => saveAppliedDate(t.id, event.target.value)}
+                      style={{ padding: '2px 4px', border: '1px solid #d1d5db', borderRadius: 5, fontSize: 11, background: '#fff' }}
+                    />
+                  </label>
                 </td>
                 <td
                   data-label="상대처"
+                  className="mb-counterparty-cell"
                   style={{ ...td, ...strike, cursor: 'text' }}
                   onMouseUp={(e) => handleCounterpartyMouseUp(t, e)}
                 >
@@ -571,13 +678,13 @@ export function TransactionList({
                   {t.direction === 'out' ? '-' : '+'}
                   {Number(t.amount).toLocaleString('ko-KR')}
                 </td>
-                <td data-label="카테고리" style={{ ...td, whiteSpace: 'nowrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <td data-label="카테고리" style={{ ...td, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
                     <Dot color={meta.color} />
                     <select
                       value={cat}
                       onChange={(e) => setCategory(t.id, e.target.value as CategoryKey)}
-                      style={sel}
+                      style={{ ...sel, minWidth: 0, maxWidth: 112, overflow: 'hidden', textOverflow: 'ellipsis' }}
                     >
                       {cats.list.map((c) => (
                         <option key={c.key} value={c.key}>{c.label}</option>
@@ -595,6 +702,10 @@ export function TransactionList({
                           background: '#ecfeff',
                           padding: '1px 6px',
                           borderRadius: 10,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
                         }}
                       >
                         🔖 {activeRule.pattern}
@@ -602,7 +713,7 @@ export function TransactionList({
                     )}
                   </div>
                 </td>
-                <td data-label="메모" style={{ ...td, minWidth: 160 }}>
+                <td data-label="메모" className="mb-cell-ellipsis" style={{ ...td }}>
                   {editingNote === t.id ? (
                     <input
                       type="text"
@@ -632,6 +743,7 @@ export function TransactionList({
                         border: 'none', background: 'none', cursor: 'text',
                         fontSize: 13, color: effNotes[t.id] ? '#374151' : '#cbd5e1',
                         padding: '4px 2px', textAlign: 'left', width: '100%',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}
                     >
                       {effNotes[t.id] ? effNotes[t.id] : '메모 +'}
@@ -705,7 +817,7 @@ export function TransactionList({
 }
 
 function Dot({ color }: { color: string }) {
-  return <span style={{ width: 10, height: 10, borderRadius: 999, background: color, display: 'inline-block' }} />;
+  return <span style={{ width: 14, height: 14, borderRadius: 999, background: color, display: 'inline-block', flexShrink: 0, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.08)' }} />;
 }
 
 // ── 카드/계좌별 기본 분류 섹션 ─────────────────────────────────

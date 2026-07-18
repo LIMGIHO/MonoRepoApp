@@ -3,29 +3,14 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
 
-function recentMonths(): { value: string; label: string }[] {
-  const result = [{ value: '', label: '전체 기간' }];
-  const now = new Date();
-  for (let i = 0; i < 13; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    result.push({
-      value: `${y}-${m}`,
-      label: i === 0
-        ? `이번 달 (${y}년 ${d.getMonth() + 1}월)`
-        : `${y}년 ${d.getMonth() + 1}월`,
-    });
-  }
-  return result;
-}
-
 export function FilterBar({
-  currentMonth,
+  from,
+  to,
   currentBank,
   txCount,
 }: {
-  currentMonth: string;
+  from: string;
+  to: string;
   currentBank: string;
   txCount: number;
 }) {
@@ -42,7 +27,16 @@ export function FilterBar({
     [router, searchParams],
   );
 
-  const months = recentMonths();
+  const applyDates = useCallback((formData: FormData) => {
+    const nextFrom = String(formData.get('from') ?? '');
+    const nextTo = String(formData.get('to') ?? '');
+    if (!nextFrom || !nextTo) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('from', nextFrom);
+    params.set('to', nextTo);
+    params.delete('month');
+    router.push(`/transactions?${params.toString()}`);
+  }, [router, searchParams]);
 
   return (
     <div
@@ -59,18 +53,12 @@ export function FilterBar({
     >
       <span style={{ fontSize: 13, color: '#374151', fontWeight: 600 }}>조회 조건</span>
 
-      {/* 월 */}
-      <select
-        value={currentMonth}
-        onChange={(e) => update('month', e.target.value)}
-        style={sel}
-      >
-        {months.map((m) => (
-          <option key={m.value} value={m.value}>
-            {m.label}
-          </option>
-        ))}
-      </select>
+      <form action={applyDates} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <input name="from" type="date" defaultValue={from} aria-label="시작일" style={dateInput} />
+        <span style={{ color: '#9ca3af', fontSize: 13 }}>~</span>
+        <input name="to" type="date" defaultValue={to} aria-label="종료일" style={dateInput} />
+        <button type="submit" style={button}>조회</button>
+      </form>
 
       {/* 출처 */}
       <select
@@ -99,3 +87,5 @@ const sel: React.CSSProperties = {
   background: '#fff',
   cursor: 'pointer',
 };
+const dateInput: React.CSSProperties = { ...sel, padding: '6px 8px' };
+const button: React.CSSProperties = { padding: '7px 11px', border: 'none', borderRadius: 8, background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
