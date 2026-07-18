@@ -217,7 +217,7 @@ export default async function Home(props: {
           justifyContent: 'space-between',
         }}>
           {/* 로고 + 앱명 + 네비게이션 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <div className="mb-header-left" style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
             <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
               <span style={{ fontSize: 22 }}>💰</span>
               <span style={{
@@ -226,19 +226,19 @@ export default async function Home(props: {
                 color: '#f8fafc',
                 letterSpacing: '-0.02em',
               }}>
-                가계부
+                <span className="mb-brand-text">가계부</span>
               </span>
             </Link>
-            <nav style={{ display: 'flex', gap: 2 }}>
+            <nav className="mb-nav" style={{ display: 'flex', gap: 2 }}>
               <Link href={`/dashboard?ledger=${currentLedgerId}`} prefetch={false} style={navLink}>대시보드</Link>
-              <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}>거래내역수집</Link>
+              <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}><span className="mb-nav-full">거래내역수집</span><span className="mb-nav-compact">거래내역</span></Link>
             </nav>
           </div>
 
           {/* 가계부 선택 + 사용자 + 로그아웃 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="mb-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {myLedgers.length > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="mb-ledger-switcher" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {myLedgers.map((l) => {
                   const active = l.id === currentLedgerId;
                   const qs = new URLSearchParams({ ledger: l.id });
@@ -280,7 +280,7 @@ export default async function Home(props: {
               rules={(ruleData ?? []) as RuleRow[]}
               anchorDay={currentLedger?.anchorDay ?? 1}
             />
-            <form action="/auth/signout" method="post" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <form className="mb-header-signout" action="/auth/signout" method="post" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <span className="mb-hide-mobile" style={{ fontSize: 13, color: '#94a3b8' }}>{user.email}</span>
               <button
                 type="submit"
@@ -305,7 +305,7 @@ export default async function Home(props: {
       <main className="mb-main" style={{ padding: '28px 28px' }}>
 
         {/* 수집 섹션 (모바일에서는 숨김 — 확장/스크립트 설치는 PC 전용) */}
-        <section className="mb-hide-mobile" style={{ marginBottom: 20 }}>
+        <section className="mb-transaction-content mb-hide-mobile" style={{ marginBottom: 20 }}>
           <SectionTitle>거래내역 수집</SectionTitle>
           <CollectSection />
         </section>
@@ -313,7 +313,7 @@ export default async function Home(props: {
         {/* 설정(카테고리·은행분류·내계좌이체·같이보기)은 헤더 ⚙ 설정 모달로 이동 */}
 
         {/* 거래내역 */}
-        <section>
+        <section className="mb-transaction-content">
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
             <SectionTitle>거래내역</SectionTitle>
           </div>
@@ -326,6 +326,7 @@ export default async function Home(props: {
                 to={to}
                 currentBank={bank}
                 txCount={txs.length}
+                anchorDay={anchorDay}
               />
             </Suspense>
           </div>

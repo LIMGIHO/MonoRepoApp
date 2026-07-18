@@ -1310,6 +1310,32 @@ function TrendChart({
         })}
       </div>
 
+      {/* 월별 금액 요약 — 막대 높이만으로는 정확한 금액을 알기 어려워 함께 표시한다. */}
+      <div style={{
+        display: 'flex', gap: 6, marginTop: 10, overflowX: 'auto', paddingBottom: 2,
+      }}>
+        {data.map((d) => {
+          const isSelected = selectedMonth === d.key;
+          return (
+            <button
+              key={d.key}
+              type="button"
+              onClick={() => onSelect(d.key)}
+              style={{
+                flex: '1 0 108px', minWidth: 108, textAlign: 'left',
+                padding: '7px 8px', borderRadius: 8,
+                border: isSelected ? '1px solid #0f172a' : '1px solid #e5e7eb',
+                background: isSelected ? '#f8fafc' : '#fff', cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>{d.label}</div>
+              <div style={{ fontSize: 10.5, color: '#059669', whiteSpace: 'nowrap' }}>수입 +{fmt(d.income)}</div>
+              <div style={{ fontSize: 10.5, color: '#dc2626', whiteSpace: 'nowrap', marginTop: 2 }}>지출 -{fmt(d.expense)}</div>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Y축 힌트 */}
       <div style={{ marginTop: 6, fontSize: 11, color: '#d1d5db', textAlign: 'right' }}>
         최대 {fmtShort(maxVal)}원

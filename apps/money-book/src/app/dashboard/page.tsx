@@ -157,7 +157,7 @@ export default async function DashboardPage(props: {
             justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <div className="mb-header-left" style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
             <Link
               href="/"
               style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}
@@ -171,21 +171,21 @@ export default async function DashboardPage(props: {
                   letterSpacing: '-0.02em',
                 }}
               >
-                가계부
+                <span className="mb-brand-text">가계부</span>
               </span>
             </Link>
-            <nav style={{ display: 'flex', gap: 2 }}>
+            <nav className="mb-nav" style={{ display: 'flex', gap: 2 }}>
               <Link href={`/dashboard?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}>
                 대시보드
               </Link>
               <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={navLink}>
-                거래내역수집
+                <span className="mb-nav-full">거래내역수집</span><span className="mb-nav-compact">거래내역</span>
               </Link>
             </nav>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="mb-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {myLedgers.length > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="mb-ledger-switcher" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {myLedgers.map((l) => {
                   const active = l.id === currentLedgerId;
                   return (
@@ -226,6 +226,7 @@ export default async function DashboardPage(props: {
               anchorDay={anchorDay}
             />
             <form
+              className="mb-header-signout"
               action="/auth/signout"
               method="post"
               style={{ display: 'flex', alignItems: 'center', gap: 12 }}

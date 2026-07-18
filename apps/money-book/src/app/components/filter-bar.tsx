@@ -1,21 +1,32 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { kstDateInput, periodLabelOf, periodRange, shiftPeriod } from '@/lib/period';
 
 export function FilterBar({
   from,
   to,
   currentBank,
   txCount,
+  anchorDay,
 }: {
   from: string;
   to: string;
   currentBank: string;
   txCount: number;
+  anchorDay: number;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [fromValue, setFromValue] = useState(from);
+  const [toValue, setToValue] = useState(to);
+
+  // 화살표 이동처럼 URL만 바뀌는 경우에도 날짜 입력칸을 현재 조회 범위로 갱신한다.
+  useEffect(() => {
+    setFromValue(from);
+    setToValue(to);
+  }, [from, to]);
 
   const update = useCallback(
     (key: string, value: string) => {
@@ -38,6 +49,20 @@ export function FilterBar({
     router.push(`/transactions?${params.toString()}`);
   }, [router, searchParams]);
 
+  const movePeriod = useCallback((months: number) => {
+    // 종료일은 기준일 전날이므로, 이 날짜가 속한 기준일-월을 기준으로 이동한다.
+    const currentLabel = periodLabelOf(new Date(`${toValue}T12:00:00+09:00`), anchorDay);
+    const nextRange = periodRange(shiftPeriod(currentLabel, months), anchorDay);
+    const params = new URLSearchParams(searchParams.toString());
+    const nextFrom = kstDateInput(nextRange.start);
+    const nextTo = kstDateInput(new Date(new Date(nextRange.end).getTime() - 1));
+    setFromValue(nextFrom);
+    setToValue(nextTo);
+    params.set('from', nextFrom);
+    params.set('to', nextTo);
+    router.push(`/transactions?${params.toString()}`);
+  }, [router, searchParams, toValue, anchorDay]);
+
   return (
     <div
       style={{
@@ -54,9 +79,11 @@ export function FilterBar({
       <span style={{ fontSize: 13, color: '#374151', fontWeight: 600 }}>조회 조건</span>
 
       <form action={applyDates} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <input name="from" type="date" defaultValue={from} aria-label="시작일" style={dateInput} />
+        <button type="button" onClick={() => movePeriod(-1)} style={arrowButton} aria-label="이전 기준일 월" title="이전 기준일 월">←</button>
+        <input name="from" type="date" value={fromValue} onChange={(event) => setFromValue(event.target.value)} aria-label="시작일" style={dateInput} />
         <span style={{ color: '#9ca3af', fontSize: 13 }}>~</span>
-        <input name="to" type="date" defaultValue={to} aria-label="종료일" style={dateInput} />
+        <input name="to" type="date" value={toValue} onChange={(event) => setToValue(event.target.value)} aria-label="종료일" style={dateInput} />
+        <button type="button" onClick={() => movePeriod(1)} style={arrowButton} aria-label="다음 기준일 월" title="다음 기준일 월">→</button>
         <button type="submit" style={button}>조회</button>
       </form>
 
@@ -89,3 +116,4 @@ const sel: React.CSSProperties = {
 };
 const dateInput: React.CSSProperties = { ...sel, padding: '6px 8px' };
 const button: React.CSSProperties = { padding: '7px 11px', border: 'none', borderRadius: 8, background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
+const arrowButton: React.CSSProperties = { width: 30, height: 30, padding: 0, border: '1px solid #d1d5db', borderRadius: 8, background: '#fff', color: '#374151', fontSize: 16, cursor: 'pointer' };

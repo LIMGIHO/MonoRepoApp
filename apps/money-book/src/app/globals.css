@@ -136,6 +136,13 @@ th {
   margin: 0 auto;
 }
 
+.mb-transaction-content {
+  width: 100%;
+  max-width: 1060px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .mb-transaction-table .mb-table-card {
   table-layout: fixed;
 }
@@ -152,6 +159,10 @@ th {
   word-break: break-word;
 }
 
+.mb-nav-compact {
+  display: none;
+}
+
 /* 요약 카드 그리드 (기본: 3열) */
 .mb-summary-grid {
   display: grid;
@@ -166,12 +177,44 @@ th {
     padding-right: 14px !important;
     gap: 10px !important;
   }
+  .mb-header-left {
+    min-width: 0;
+    gap: 8px !important;
+  }
+  .mb-brand-text,
+  .mb-ledger-switcher,
+  .mb-header-signout {
+    display: none !important;
+  }
+  .mb-nav {
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .mb-nav a {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 5px 8px !important;
+    font-size: 12px !important;
+  }
+  .mb-nav-full {
+    display: none;
+  }
+  .mb-nav-compact {
+    display: inline;
+  }
+  .mb-header-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
   .mb-main {
     padding-left: 14px !important;
     padding-right: 14px !important;
   }
 
   .mb-transaction-table {
+    max-width: none;
+  }
+  .mb-transaction-content {
     max-width: none;
   }
   .mb-transaction-table .mb-table-card {
