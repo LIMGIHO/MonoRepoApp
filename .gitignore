@@ -122,6 +122,7 @@ coverage/
 # Temporary files
 tmp/
 temp/
+.worktrees/
 *.tmp
 *.bak
 *.swp
@@ -153,4 +154,3 @@ Desktop.ini
 .next/
 **/.next/
 next-env.d.ts
-
