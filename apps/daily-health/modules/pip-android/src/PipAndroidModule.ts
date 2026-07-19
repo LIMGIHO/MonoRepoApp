@@ -1,4 +1,4 @@
-import { NativeModule, requireNativeModule } from 'expo';
+import { NativeModule, requireOptionalNativeModule } from 'expo';
 import { EventEmitter } from 'expo-modules-core';
 
 import { PipAndroidModuleEvents } from './PipAndroid.types';
@@ -14,39 +14,41 @@ declare class PipAndroidModule extends NativeModule<PipAndroidModuleEvents> {
   getAndClearLastAlarmAt(): number | null;
 }
 
-// This call loads the native module object from the JSI.
-const PipAndroid = requireNativeModule<PipAndroidModule>('PipAndroid');
-const emitter = new EventEmitter(PipAndroid);
+// PIP is an optional Android enhancement. The workout screen must still run when it is unavailable.
+const PipAndroid = requireOptionalNativeModule<PipAndroidModule>('PipAndroid');
+const emitter = PipAndroid ? new EventEmitter(PipAndroid) : null;
 
 export default {
   enterPipMode(width: number, height: number): boolean {
-    return PipAndroid.enterPipMode(width, height);
+    return PipAndroid?.enterPipMode(width, height) ?? false;
   },
   setAutoEnterEnabled(enabled: boolean): boolean {
-    return PipAndroid.setAutoEnterEnabled(enabled);
+    return PipAndroid?.setAutoEnterEnabled(enabled) ?? false;
   },
   isInPipMode(): boolean {
-    return PipAndroid.isInPipMode();
+    return PipAndroid?.isInPipMode() ?? false;
   },
   setSessionActive(enabled: boolean): void {
-    PipAndroid.setSessionActive(enabled);
+    PipAndroid?.setSessionActive(enabled);
   },
   updatePipState(nextSetLabel: string, remainingSeconds: number | null, hasPendingSets: boolean): void {
-    PipAndroid.updatePipState(nextSetLabel, remainingSeconds, hasPendingSets);
+    PipAndroid?.updatePipState(nextSetLabel, remainingSeconds, hasPendingSets);
   },
   setPipActionsEnabled(enabled: boolean): void {
-    PipAndroid.setPipActionsEnabled(enabled);
+    PipAndroid?.setPipActionsEnabled(enabled);
   },
   setAlarmSettings(soundEnabled: boolean, vibrationMs: number): void {
-    PipAndroid.setAlarmSettings(soundEnabled, vibrationMs);
+    PipAndroid?.setAlarmSettings(soundEnabled, vibrationMs);
   },
   getAndClearLastAlarmAt(): number | null {
-    return PipAndroid.getAndClearLastAlarmAt();
+    return PipAndroid?.getAndClearLastAlarmAt() ?? null;
   },
   addListener(eventName: string, listener: (event: any) => void) {
-    return (emitter as any).addListener(eventName, listener);
+    return emitter ? (emitter as any).addListener(eventName, listener) : undefined;
   },
   removeAllListeners(eventName: string) {
-    (emitter as any).removeAllListeners(eventName);
+    if (emitter) {
+      (emitter as any).removeAllListeners(eventName);
+    }
   }
 };
