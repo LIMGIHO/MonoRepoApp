@@ -193,6 +193,9 @@ importers:
       expo-av:
         specifier: ^16.0.7
         version: 16.0.7(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
+      expo-constants:
+        specifier: ~17.1.7
+        version: 17.1.7(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))
       expo-file-system:
         specifier: ~18.1.11
         version: 18.1.11(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))
@@ -214,6 +217,9 @@ importers:
       expo-updates:
         specifier: ~0.28.17
         version: 0.28.17(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react@19.0.0)
+      expo-web-browser:
+        specifier: ~14.2.0
+        version: 14.2.0(expo@53.0.24(@babel/core@7.28.5)(graphql@16.8.1)(react-native-webview@13.13.5(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0))(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))
       pip-android:
         specifier: link:modules/pip-android
         version: link:modules/pip-android

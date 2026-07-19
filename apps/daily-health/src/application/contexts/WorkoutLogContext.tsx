@@ -17,6 +17,7 @@ import { useAuthContext } from './AuthContext';
 import { supabase } from '../../infrastructure/supabase/supabase';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { createId } from '../../utils/id';
+import { findResumableSession, sortSessionsByStartedAt, upsertSessionById } from '../../domain/sessionCollection';
 
 type StartSessionOptions = {
   program: WorkoutProgram;
@@ -230,40 +231,6 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
   perceivedIntensity: session.perceivedIntensity ?? null,
 });
 
-const statusPriority: Record<WorkoutSessionStatus, number> = {
-  'in-progress': 0,
-  aborted: 1,
-  completed: 2,
-};
-
-const shouldReplaceSession = (
-  existing: WorkoutSessionLog | undefined,
-  candidate: WorkoutSessionLog
-): boolean => {
-  if (!existing) {
-    return true;
-  }
-  const existingPriority = statusPriority[existing.status] ?? 0;
-  const candidatePriority = statusPriority[candidate.status] ?? 0;
-  if (candidatePriority !== existingPriority) {
-    return candidatePriority > existingPriority;
-  }
-  return (candidate.startedAt ?? 0) > (existing.startedAt ?? 0);
-};
-
-const deduplicateSessions = (sessions: WorkoutSessionLog[]): WorkoutSessionLog[] => {
-  const map = new Map<string, WorkoutSessionLog>();
-  sessions.forEach((session) => {
-    // STRICT UNIQUENESS: Key by date only. One session per day.
-    const key = session.date;
-    const existing = map.get(key);
-    if (shouldReplaceSession(existing, session)) {
-      map.set(key, session);
-    }
-  });
-  return [...map.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-};
-
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuthContext();
   const userId = user?.id ?? 'local';
@@ -274,12 +241,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     await AppStorage.init();
     const stored = await AppStorage.getWorkoutSessions(userId);
     const normalized = stored.map(normalizeSession);
-    const deduped = deduplicateSessions(normalized);
-    setSessions(deduped);
-    if (deduped.length !== normalized.length) {
-      await AppStorage.clearWorkoutSessions(userId);
-      await Promise.all(deduped.map((session) => AppStorage.saveWorkoutSession(session, userId)));
-    }
+    setSessions(sortSessionsByStartedAt(normalized));
   }, [userId]);
 
   useEffect(() => {
@@ -292,50 +254,18 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const upsertSession = useCallback(async (updated: WorkoutSessionLog) => {
     const normalized = normalizeSession(updated);
-    setSessions((current) => {
-      const exists = current.some((session) => session.id === normalized.id);
-      if (exists) {
-        const next = current.map((session) => (session.id === normalized.id ? normalized : session));
-        return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-      }
-
-      // Check for logical duplicates (SAME DATE ONLY)
-      const logicalDuplicateIndex = current.findIndex(
-        (session) => session.date === normalized.date
-      );
-
-      if (logicalDuplicateIndex >= 0) {
-        const existing = current[logicalDuplicateIndex];
-        // If existing is completed/aborted and new is in-progress, ignore the new one
-        if (existing.status !== 'in-progress' && normalized.status === 'in-progress') {
-          return current;
-        }
-        // Otherwise, replace the logical duplicate
-        const next = [...current];
-        next[logicalDuplicateIndex] = normalized;
-        return next.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-      }
-
-      return [normalized, ...current].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-    });
+    setSessions((current) => upsertSessionById(current, normalized));
     await saveSession(normalized);
   }, [saveSession]);
 
   const startSession = useCallback(
     async ({ program, day, date, forceNew, initialStatus, applyAutoProgression }: StartSessionOptions): Promise<WorkoutSessionLog> => {
       const dateKey = formatDateKey(date);
-      // STRICT CHECK: Find ANY session on this date
       const existing = forceNew
         ? undefined
-        : sessions.find((session) => session.date === dateKey);
+        : findResumableSession(sessions, program.id, day.id, dateKey);
       if (existing) {
         return existing;
-      }
-      if (forceNew) {
-        console.log(`[startSession] Force new: deleting all sessions on ${dateKey}`);
-        setSessions((current) => current.filter((session) => session.date !== dateKey));
-        const sessionsToDelete = sessions.filter((s) => s.date === dateKey);
-        sessionsToDelete.forEach((s) => AppStorage.deleteWorkoutSession(s.id, userId).catch(console.error));
       }
       const now = Date.now();
       const previousSessionsForDay = [...sessions]

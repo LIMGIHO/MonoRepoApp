@@ -2003,11 +2003,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           text: '재생성',
           style: 'destructive',
-          onPress: () => triggerSessionStart(true),
+          onPress: () => {
+            deleteSessionById(activeSession.id);
+            triggerSessionStart(true);
+          },
         },
       ]
     );
-  }, [activeSession, selectedDay, selectedProgram, triggerSessionStart]);
+  }, [activeSession, deleteSessionById, selectedDay, selectedProgram, triggerSessionStart]);
 
   // useEffect(() => {
   //   if (!activeSession || !selectedDay || activeSession.status !== 'in-progress') {
