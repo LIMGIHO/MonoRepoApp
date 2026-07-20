@@ -2231,7 +2231,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
               }}
             >
-              <View style={styles.dayInfoMergedBox} ref={dayInfoLeftRef} collapsable={false}>
+              <View style={styles.dayInfoMainRow} ref={dayInfoLeftRef} collapsable={false}>
                 {activeSession ? (
                   <View style={styles.dateStatusRow}>
                     <View
@@ -2252,32 +2252,26 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   </View>
                 ) : null}
                 <View style={styles.dayInfoLeft}>
-                  <Text style={styles.dayInfoLabel}>오늘 분할</Text>
-                  <Text style={styles.dayInfoTitleText}>{selectedDay.title}</Text>
-                  <Text style={styles.dayInfoHint}>탭하여 다른 분할로 이동</Text>
+                  <Text style={styles.dayInfoLabel}>{`DAY ${selectedDay.order + 1}`}</Text>
+                  <Text style={styles.dayInfoTitleText} numberOfLines={1}>{selectedDay.title}</Text>
                 </View>
-                <View style={styles.dayInfoChipRow}>
-                  <View style={styles.dayInfoChip}>
-                    <Text style={styles.dayInfoChipText}>{formatDisplayDate(selectedDate)}</Text>
-                  </View>
-                  <View style={styles.dayInfoChip}>
-                    <Text style={styles.dayInfoChipText}>{`Day ${selectedDay.order + 1}`}</Text>
-                  </View>
+                <View style={styles.dayInfoChangeChip}>
+                  <Text style={styles.dayInfoChangeChipText}>분할 변경</Text>
                 </View>
               </View>
 
               {activeSession && sessionQuickStats ? (
-                <View style={styles.dayInfoRightGrid} ref={sessionStatsRef} collapsable={false}>
+                <View style={styles.dayInfoStatsStrip} ref={sessionStatsRef} collapsable={false}>
                   <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>시작</Text>
-                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.start}</Text>
+                    <Text style={styles.dayInfoStatLabel}>
+                      {activeSession.status === 'in-progress' ? '시작' : '완료'}
+                    </Text>
+                    <Text style={styles.dayInfoStatValue}>
+                      {activeSession.status === 'in-progress' ? sessionQuickStats.start : sessionQuickStats.end}
+                    </Text>
                   </View>
                   <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>완료</Text>
-                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.end}</Text>
-                  </View>
-                  <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>수행 시간</Text>
+                    <Text style={styles.dayInfoStatLabel}>운동 시간</Text>
                     <Text style={styles.dayInfoStatValue}>{sessionQuickStats.duration}</Text>
                   </View>
                   <View style={styles.dayInfoStat}>

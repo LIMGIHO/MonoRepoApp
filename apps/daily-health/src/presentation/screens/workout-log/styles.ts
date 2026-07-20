@@ -72,93 +72,69 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   dayInfoBanner: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
     backgroundColor: '#0F172A',
-    borderRadius: 20,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    marginBottom: 10,
-    gap: 10,
-  },
-  dayInfoMergedBox: {
-    flex: 0.95,
-    backgroundColor: '#0B1220',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#1F2937',
-    padding: 10,
-    justifyContent: 'space-between',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  dayInfoMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 7,
   },
   dayInfoLeft: {
-    gap: 2,
+    flex: 1,
+    gap: 1,
   },
   dayInfoLabel: {
     color: '#94A3B8',
-    fontSize: 12,
+    fontSize: 9,
     fontWeight: '600',
     letterSpacing: 0.4,
   },
-  dayInfoPrimary: {
-    color: '#F9FAFB',
-    fontSize: 24,
-    fontWeight: '800',
-  },
   dayInfoTitleText: {
     color: '#E5E7EB',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
-  dayInfoHint: {
-    marginTop: 2,
-    color: '#9CA3AF',
-    fontSize: 11,
-  },
-  dayInfoChipRow: {
-    flexDirection: 'row',
-    gap: 6,
-    flexWrap: 'wrap',
-    marginTop: 4,
-  },
-  dayInfoChip: {
-    paddingHorizontal: 9,
+  dayInfoChangeChip: {
+    paddingHorizontal: 8,
     paddingVertical: 5,
-    borderRadius: 10,
+    borderRadius: 999,
     backgroundColor: '#111827',
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: '#26364D',
   },
-  dayInfoChipText: {
-    color: '#E5E7EB',
-    fontSize: 11,
+  dayInfoChangeChipText: {
+    color: '#BFDBFE',
+    fontSize: 10,
     fontWeight: '700',
   },
-  dayInfoRightGrid: {
-    flex: 1.25,
+  dayInfoStatsStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#1F2937',
   },
   dayInfoStat: {
-    flexBasis: '31%',
-    flexGrow: 1,
-    backgroundColor: '#0B1220',
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: '#1F2937',
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 7,
+    borderRightWidth: 1,
+    borderRightColor: '#1F2937',
   },
   dayInfoStatLabel: {
     color: '#9CA3AF',
-    fontSize: 11,
-    marginBottom: 2,
+    fontSize: 8,
+    marginBottom: 1,
   },
   dayInfoStatValue: {
     color: '#F9FAFB',
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '700',
   },
   section: {
@@ -472,10 +448,10 @@ export const styles = StyleSheet.create({
   exerciseCard: {
     backgroundColor: '#0B1220',
     borderRadius: 12,
-    padding: 6,
+    padding: 7,
     borderWidth: 1,
     borderColor: '#1F2937',
-    marginBottom: 1,
+    marginBottom: 2,
   },
   exerciseCardAlignLeft: {
     alignItems: 'flex-start',
@@ -487,13 +463,13 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
+    gap: 6,
+    marginBottom: 5,
   },
   exerciseHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     flex: 1,
   },
   exerciseImage: {
@@ -504,53 +480,36 @@ export const styles = StyleSheet.create({
   },
   exerciseTitle: {
     color: '#F9FAFB',
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '600',
   },
-  exerciseHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  exerciseTitleBlock: {
+    flex: 1,
+    gap: 1,
   },
   exerciseMeta: {
     color: '#9CA3AF',
-    fontSize: 12,
-    textAlign: 'right',
+    fontSize: 9,
   },
-  exerciseRemoveButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+  exerciseMenuButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: '#111827',
     borderWidth: 1,
-    borderColor: '#7F1D1D',
-    backgroundColor: '#451A03',
+    borderColor: '#26364D',
   },
-  exerciseRemoveText: {
-    color: '#FECACA',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  progressionButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    backgroundColor: '#3B2F14',
-  },
-  progressionButtonActive: {
-    backgroundColor: '#1F2937',
-    borderColor: '#3B82F6',
-  },
-  progressionButtonText: {
-    color: '#FCD34D',
-    fontSize: 12,
+  exerciseMenuButtonText: {
+    color: '#BFDBFE',
+    fontSize: 15,
     fontWeight: '700',
   },
   exerciseNote: {
     color: '#93C5FD',
-    marginTop: 4,
-    fontSize: 12,
+    marginTop: 3,
+    fontSize: 10,
   },
   setCircleGrid: {
     flexDirection: 'row',
@@ -568,8 +527,8 @@ export const styles = StyleSheet.create({
   },
   setCircleLabel: {
     color: '#9CA3AF',
-    fontSize: 10,
-    marginBottom: 3,
+    fontSize: 9,
+    marginBottom: 2,
   },
   setCircleButton: {
     borderWidth: 2,
@@ -600,16 +559,16 @@ export const styles = StyleSheet.create({
   },
   setCircleReps: {
     color: '#F9FAFB',
-    fontSize: 15, // 시간형 세트 3자리 표기 대비 작은 글꼴
+    fontSize: 14, // 시간형 세트 3자리 표기 대비 작은 글꼴
     fontWeight: '800',
   },
   setCircleRepsFailed: {
     color: '#FCA5A5',
   },
   setCircleWeightPill: {
-    marginTop: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    marginTop: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: 999,
   },
   setCircleWeightEditable: {
@@ -620,7 +579,7 @@ export const styles = StyleSheet.create({
   },
   setCircleWeight: {
     color: '#E0F2FF',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
   },
   setCircleWeightDisabled: {
@@ -628,8 +587,8 @@ export const styles = StyleSheet.create({
   },
   setCirclePlateText: {
     color: '#9CA3AF',
-    fontSize: 11,
-    marginTop: 4,
+    fontSize: 9,
+    marginTop: 2,
     textAlign: 'center',
   },
   plateSummaryText: {
@@ -657,7 +616,7 @@ export const styles = StyleSheet.create({
   setHintText: {
     color: '#9CA3AF',
     fontSize: 11,
-    marginTop: 8,
+    marginTop: 5,
   },
   editBadge: {
     marginTop: 6,

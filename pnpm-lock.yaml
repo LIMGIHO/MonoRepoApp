@@ -260,6 +260,9 @@ importers:
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/node@22.19.19)(lightningcss@1.27.0)(terser@5.44.0)(yaml@2.8.1)
 
   apps/english-test:
     dependencies:
