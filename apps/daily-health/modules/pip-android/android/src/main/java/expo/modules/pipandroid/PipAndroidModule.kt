@@ -41,7 +41,7 @@ class PipAndroidModule : Module() {
             val aspectRatio = Rational(width, height)
             val builder = PictureInPictureParams.Builder()
               .setAspectRatio(aspectRatio)
-            
+
             activity.enterPictureInPictureMode(builder.build())
             Log.d("PipAndroid", "Entered PiP mode")
             true
@@ -68,11 +68,11 @@ class PipAndroidModule : Module() {
             val decorView = activity.window.decorView
             val screenWidth = decorView.width
             val screenHeight = decorView.height
-            
+
             // Source rect hint: bottom 40% of screen (where timer/buttons usually are)
             val topOffset = (screenHeight * 0.6).toInt()
             val sourceRect = Rect(0, topOffset, screenWidth, screenHeight)
-            
+
             val params = PictureInPictureParams.Builder()
               .setAutoEnterEnabled(enabled)
               .setAspectRatio(Rational(16, 9))
