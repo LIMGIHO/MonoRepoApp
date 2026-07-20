@@ -30,6 +30,10 @@ ios/
 apps/**/android/
 apps/**/ios/
 
+# Local Expo module native source is hand-authored (prebuild never regenerates it) — keep it tracked.
+!apps/*/modules/*/android/
+!apps/*/modules/*/android/**
+
 # Android
 **/android/build
 **/android/app/build

@@ -77,6 +77,7 @@ export const useRestTimer = (
   const pendingAlarmDeadlineRef = useRef<number | null>(null);
   const pendingAlarmCauseRef = useRef<AlarmRetryCause | null>(null);
   const activeAlarmSoundRef = useRef<Audio.Sound | null>(null);
+  const isCreatingAlarmRef = useRef(false);
 
   const setRestTimer = useCallback((value: SetStateAction<RestTimerState | null>) => {
     setRestTimerState((current) => {
@@ -124,6 +125,12 @@ export const useRestTimer = (
   }, []);
 
   const playAlarmSound = useCallback(async (): Promise<boolean> => {
+    // 동시 호출(타이머 완료 이펙트 + 재시도/AppState 리스너)로 추적되지 않는
+    // 고아 루프 사운드가 생겨 무한 재생되는 것을 막는다.
+    if (isCreatingAlarmRef.current) {
+      return true;
+    }
+    isCreatingAlarmRef.current = true;
     try {
       await stopActiveAlarmSound();
       if (alarmStopTimeoutRef.current) {
@@ -156,6 +163,8 @@ export const useRestTimer = (
     } catch (error) {
       console.warn('[RestTimer] Failed to play alarm sound', error);
       return false;
+    } finally {
+      isCreatingAlarmRef.current = false;
     }
   }, [stopActiveAlarmSound, vibrationDurationMs]);
 
