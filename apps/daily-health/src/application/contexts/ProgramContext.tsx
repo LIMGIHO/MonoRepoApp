@@ -17,6 +17,7 @@ import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain/exerciseImageKeys';
 import { SyncService } from '../../infrastructure/sync/SyncService';
+import { STRONGLIFTS_FIVE_BY_FIVE_NOTES, refreshStrongLiftsFiveByFiveNotes } from '../../domain/constants/strongLiftsFiveByFive';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -243,21 +244,21 @@ const buildFiveByFiveProgram = (): WorkoutProgram => {
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '스쿼트 5x5. 세션마다 2.5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.squat,
       }),
       createPresetExercise('bench-press', {
         restSeconds: 180,
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '벤치프레스 5x5. 세션마다 2.5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['bench-press'],
       }),
       createPresetExercise('barbell-row', {
         restSeconds: 180,
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '바벨 로우 5x5. 세션마다 2.5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['barbell-row'],
       }),
     ],
   };
@@ -272,21 +273,21 @@ const buildFiveByFiveProgram = (): WorkoutProgram => {
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '스쿼트 5x5. 세션마다 2.5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.squat,
       }),
       createPresetExercise('overhead-press', {
         restSeconds: 180,
         sets: 5,
         reps: 5,
         autoIncrementKg: 2.5,
-        notes: '오버헤드 프레스 5x5. 세션마다 2.5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['overhead-press'],
       }),
       createPresetExercise('deadlift', {
         restSeconds: 180,
         sets: 1,
         reps: 5,
         autoIncrementKg: 5,
-        notes: '데드리프트 1x5. 세션마다 5kg 증량.',
+        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.deadlift,
       }),
     ],
   };
@@ -342,11 +343,13 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await AppStorage.saveProgram(starter, storageUserId);
       return;
     }
-    const normalized = dedupeDefaultPrograms(dedupeById(stored).map(withDefaultFlag));
+    const normalized = dedupeDefaultPrograms(
+      dedupeById(stored).map((program) => refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
+    );
     setPrograms(normalized);
     normalized.forEach((program) => {
       const original = stored.find((p) => p.id === program.id);
-      if (original && program.isDefault !== original.isDefault) {
+      if (original && program !== original) {
         AppStorage.saveProgram(program, storageUserId).catch(console.error);
       }
     });
