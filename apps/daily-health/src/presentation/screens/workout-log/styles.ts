@@ -45,95 +45,23 @@ export const styles = StyleSheet.create({
     marginBottom: 0,
     marginTop: -8,
   },
-  dateStatusRow: {
+  dayChangeInline: {
+    minHeight: 30,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 4,
     marginBottom: 4,
   },
-  dateStatusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#F97316',
-  },
-  dateStatusDotInProgress: {
-    backgroundColor: '#F97316',
-  },
-  dateStatusDotCompleted: {
-    backgroundColor: '#34D399',
-  },
-  dateStatusDotAborted: {
-    backgroundColor: '#9CA3AF',
-  },
-  dateStatusLabel: {
-    color: '#9CA3AF',
+  dayChangeInlineText: {
+    flex: 1,
+    color: '#94A3B8',
     fontSize: 11,
     fontWeight: '600',
   },
-  dayInfoBanner: {
-    backgroundColor: '#0F172A',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  dayInfoMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 7,
-  },
-  dayInfoLeft: {
-    flex: 1,
-    gap: 1,
-  },
-  dayInfoLabel: {
-    color: '#94A3B8',
-    fontSize: 9,
-    fontWeight: '600',
-    letterSpacing: 0.4,
-  },
-  dayInfoTitleText: {
-    color: '#E5E7EB',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dayInfoChangeChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: '#111827',
-    borderWidth: 1,
-    borderColor: '#26364D',
-  },
-  dayInfoChangeChipText: {
-    color: '#BFDBFE',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  dayInfoStatsStrip: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#1F2937',
-  },
-  dayInfoStat: {
-    flex: 1,
-    paddingVertical: 6,
-    paddingHorizontal: 7,
-    borderRightWidth: 1,
-    borderRightColor: '#1F2937',
-  },
-  dayInfoStatLabel: {
-    color: '#9CA3AF',
-    fontSize: 8,
-    marginBottom: 1,
-  },
-  dayInfoStatValue: {
-    color: '#F9FAFB',
+  dayChangeInlineAction: {
+    color: '#93C5FD',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -506,11 +434,6 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  exerciseNote: {
-    color: '#93C5FD',
-    marginTop: 3,
-    fontSize: 10,
-  },
   setCircleGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -729,43 +652,6 @@ export const styles = StyleSheet.create({
   },
   restTimerCardRight: {
     alignSelf: 'flex-end',
-  },
-  warmupInlinePrompt: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#1E3A8A',
-    backgroundColor: '#0B1B3C',
-    marginBottom: 12,
-  },
-  warmupInlineCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#1D4ED8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  warmupInlineCircleLabel: {
-    color: '#E0F2FE',
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  warmupInlineTextBlock: {
-    flex: 1,
-  },
-  warmupInlineTitle: {
-    color: '#BFDBFE',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  warmupInlineSubtitle: {
-    color: '#93C5FD',
-    fontSize: 12,
-    marginTop: 2,
   },
   restTimerLeft: {
     flexShrink: 1,

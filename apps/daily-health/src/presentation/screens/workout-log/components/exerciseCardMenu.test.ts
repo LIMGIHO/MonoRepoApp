@@ -21,13 +21,13 @@ describe('exercise card menu', () => {
     ).toContainEqual({ id: 'progression', label: '증량 취소' });
   });
 
-  it('keeps exercise description available and hides deletion for completed sessions', () => {
+  it('does not expose exercise description and hides deletion for completed sessions', () => {
     expect(
       getExerciseCardMenuActions({
         hasProgression: false,
         progressionApplied: false,
         canRemove: false,
       })
-    ).toEqual([{ id: 'description', label: '운동 설명' }]);
+    ).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 export type ExerciseCardMenuAction = {
-  id: 'progression' | 'description' | 'remove';
+  id: 'progression' | 'remove';
   label: string;
 };
 
@@ -19,8 +19,6 @@ export const getExerciseCardMenuActions = ({
   if (hasProgression) {
     actions.push({ id: 'progression', label: progressionApplied ? '증량 취소' : '증량 적용' });
   }
-
-  actions.push({ id: 'description', label: '운동 설명' });
 
   if (canRemove) {
     actions.push({ id: 'remove', label: '운동 삭제' });

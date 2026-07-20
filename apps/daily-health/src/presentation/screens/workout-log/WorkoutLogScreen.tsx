@@ -45,7 +45,7 @@ import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
 import { INTENSITY_LABELS, INTENSITY_OPTIONS } from './utils/constants';
-import { makeSetKey, formatDisplayDate, formatCountdown, formatTimeHM, formatDurationLabel } from './utils/helpers';
+import { makeSetKey, formatDisplayDate, formatCountdown, formatDurationLabel } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
@@ -260,10 +260,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const firstSetCircleButtonRef = useRef<View | null>(null);
   const firstSetWeightButtonRef = useRef<View | null>(null);
   const completeNextButtonRef = useRef<View | null>(null);
-  const dayInfoBannerRef = useRef<View | null>(null);
   const dayInfoLeftRef = useRef<View | null>(null);
-  const sessionStatsRef = useRef<View | null>(null);
-  const warmupPromptRef = useRef<View | null>(null);
   const addExerciseButtonRef = useRef<View | null>(null);
   const intensitySelectorRef = useRef<View | null>(null);
   const timerSettingsRef = useRef<View | null>(null);
@@ -406,20 +403,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         placement: 'bottom',
       },
       {
-        id: 'session-stats',
-        title: '운동 현황',
-        description: '시작시간, 완료시간, 수행시간, 총볼륨, 완료세트를 확인할 수 있어요.',
-        targetRef: sessionStatsRef as React.RefObject<View>,
-        placement: 'bottom',
-      },
-      {
-        id: 'warmup',
-        title: '웜업 휴식',
-        description: '웜업 후 선택시 휴식 알람을 받을 수 있어요.',
-        targetRef: warmupPromptRef as React.RefObject<View>,
-        placement: 'bottom',
-      },
-      {
         id: 'set-quick-tap',
         title: '세트 빠른 입력',
         description:
@@ -468,10 +451,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
     // Filter out steps that don't apply to current session state
     return allSteps.filter(step => {
-      // Skip warmup step if session is completed or warmup prompt is not visible
-      if (step.id === 'warmup' && (activeSession.status === 'completed' || !showWarmupPrompt)) {
-        return false;
-      }
       // Skip add-exercise step if session is not in-progress
       if (step.id === 'add-exercise' && activeSession.status !== 'in-progress') {
         return false;
@@ -481,7 +460,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       }
       return true;
     });
-  }, [activeSession?.exerciseLogs?.length, activeSession?.id, activeSession?.status, showWarmupPrompt]);
+  }, [activeSession?.exerciseLogs?.length, activeSession?.id, activeSession?.status]);
 
   const latestCompletedSameDay = useMemo(() => {
     if (!selectedProgram || !selectedDay) return null;
@@ -2174,36 +2153,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         : '선택 후 ‘세션 완료’를 누르면 오늘 운동이 마무리돼요.'
     : '세션을 시작하면 강도를 기록할 수 있어요.';
 
-  const sessionQuickStats = useMemo(() => {
-    if (!activeSession) {
-      return null;
-    }
-    const isAborted = activeSession.status === 'aborted';
-    const startLabel = formatTimeHM(activeSession.startedAt);
-    const endLabel = isAborted
-      ? '-'
-      : activeSession.endedAt != null
-        ? formatTimeHM(activeSession.endedAt)
-        : activeSession.status === 'in-progress'
-          ? '진행 중'
-          : '-';
-    const durationSeconds =
-      !isAborted && activeSession.endedAt != null
-        ? Math.max(0, Math.round((activeSession.endedAt - activeSession.startedAt) / 1000))
-        : activeSession.status === 'in-progress'
-          ? Math.max(0, Math.round((Date.now() - activeSession.startedAt) / 1000))
-          : 0;
-    const durationLabel = isAborted ? '-' : durationSeconds > 0 ? formatCountdown(durationSeconds) : '-';
-    return {
-      status: activeSession.status,
-      start: startLabel,
-      end: endLabel,
-      duration: durationLabel,
-      volume: `${Math.round(activeSession.stats.totalVolumeKg)}kg`,
-      sets: `${activeSession.stats.completedSets}/${activeSession.stats.totalSets}`,
-    };
-  }, [activeSession]);
-
   const content = (
     <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <View style={styles.content}>
@@ -2219,8 +2168,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
           {selectedDay ? (
             <Pressable
-              ref={dayInfoBannerRef}
-              style={styles.dayInfoBanner}
+              ref={dayInfoLeftRef}
+              style={styles.dayChangeInline}
               onPress={() => {
                 if (dayChangeLocked) {
                   Alert.alert('이미 완료된 세션', '완료된 날짜에서는 분할을 바꿀 수 없어요. 다른 날짜를 선택해 주세요.');
@@ -2231,59 +2180,10 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
               }}
             >
-              <View style={styles.dayInfoMainRow} ref={dayInfoLeftRef} collapsable={false}>
-                {activeSession ? (
-                  <View style={styles.dateStatusRow}>
-                    <View
-                      style={[
-                        styles.dateStatusDot,
-                        activeSession.status === 'in-progress' && styles.dateStatusDotInProgress,
-                        activeSession.status === 'completed' && styles.dateStatusDotCompleted,
-                        activeSession.status === 'aborted' && styles.dateStatusDotAborted,
-                      ]}
-                    />
-                    <Text style={styles.dateStatusLabel}>
-                      {activeSession.status === 'completed'
-                        ? '완료된 세션'
-                        : activeSession.status === 'aborted'
-                          ? '중단된 세션'
-                          : '진행 중 세션'}
-                    </Text>
-                  </View>
-                ) : null}
-                <View style={styles.dayInfoLeft}>
-                  <Text style={styles.dayInfoLabel}>{`DAY ${selectedDay.order + 1}`}</Text>
-                  <Text style={styles.dayInfoTitleText} numberOfLines={1}>{selectedDay.title}</Text>
-                </View>
-                <View style={styles.dayInfoChangeChip}>
-                  <Text style={styles.dayInfoChangeChipText}>분할 변경</Text>
-                </View>
-              </View>
-
-              {activeSession && sessionQuickStats ? (
-                <View style={styles.dayInfoStatsStrip} ref={sessionStatsRef} collapsable={false}>
-                  <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>
-                      {activeSession.status === 'in-progress' ? '시작' : '완료'}
-                    </Text>
-                    <Text style={styles.dayInfoStatValue}>
-                      {activeSession.status === 'in-progress' ? sessionQuickStats.start : sessionQuickStats.end}
-                    </Text>
-                  </View>
-                  <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>운동 시간</Text>
-                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.duration}</Text>
-                  </View>
-                  <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>총 볼륨</Text>
-                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.volume}</Text>
-                  </View>
-                  <View style={styles.dayInfoStat}>
-                    <Text style={styles.dayInfoStatLabel}>완료 세트</Text>
-                    <Text style={styles.dayInfoStatValue}>{sessionQuickStats.sets}</Text>
-                  </View>
-                </View>
-              ) : null}
+              <Text style={styles.dayChangeInlineText} numberOfLines={1}>
+                {`DAY ${selectedDay.order + 1} · ${selectedDay.title}`}
+              </Text>
+              <Text style={styles.dayChangeInlineAction}>분할 변경 &gt;</Text>
             </Pressable>
           ) : null}
 
@@ -2317,19 +2217,6 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                     <Text style={styles.sectionLabelLink}>튜토리얼 다시 보기</Text>
                   </Pressable>
                 </View>
-                {showWarmupPrompt && warmupCandidateExercise ? (
-                  <Pressable style={styles.warmupInlinePrompt} onPress={handleStartWarmupRest} ref={warmupPromptRef}>
-                    <View style={styles.warmupInlineCircle}>
-                      <Text style={styles.warmupInlineCircleLabel}>웜업</Text>
-                    </View>
-                    <View style={styles.warmupInlineTextBlock}>
-                      <Text style={styles.warmupInlineTitle}>첫 세트 전에 준비하세요</Text>
-                      <Text style={styles.warmupInlineSubtitle}>
-                        {warmupCandidateExercise.name} · 기본 휴식 {warmupCandidateExercise.restSeconds ?? 0}s
-                      </Text>
-                    </View>
-                  </Pressable>
-                ) : null}
                 {activeSession.exerciseLogs.map((exercise, index) => (
                   <View key={exercise.id} collapsable={false}>
                     <ExerciseLogCard

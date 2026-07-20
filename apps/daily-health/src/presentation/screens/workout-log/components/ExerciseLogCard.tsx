@@ -1,5 +1,5 @@
-import React from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
@@ -10,6 +10,7 @@ import { getExerciseImageSource } from '../../../assets/exerciseImages';
 import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
 import { ExerciseImage } from '../../../components/ExerciseImage';
 import { getExerciseCardMenuActions } from './exerciseCardMenu';
+import { ExerciseCardActionSheet } from './ExerciseCardActionSheet';
 
 type ExerciseLogCardProps = {
   exercise: WorkoutExerciseLog;
@@ -76,32 +77,20 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   const timeDelta = (progression?.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
   const hasProgression = weightDelta > 0 || repsDelta > 0 || timeDelta > 0;
   const progressionApplied = progression?.applied ?? false;
+  const [menuVisible, setMenuVisible] = useState(false);
+  const menuActions = getExerciseCardMenuActions({
+    hasProgression,
+    progressionApplied,
+    canRemove: Boolean(onRemoveExercise),
+  });
 
-  const handleOpenMenu = () => {
-    const actions = getExerciseCardMenuActions({
-      hasProgression,
-      progressionApplied,
-      canRemove: Boolean(onRemoveExercise),
-    });
-
-    Alert.alert(exercise.name, undefined, [
-      ...actions.map((action) => ({
-        text: action.label,
-        style: action.id === 'remove' ? 'destructive' as const : 'default' as const,
-        onPress: () => {
-          if (action.id === 'progression') {
-            onApplyProgression?.(exercise.id);
-            return;
-          }
-          if (action.id === 'description') {
-            Alert.alert('운동 설명', exercise.notes?.trim() || '등록된 설명이 없습니다.');
-            return;
-          }
-          onRemoveExercise?.(exercise.id);
-        },
-      })),
-      { text: '취소', style: 'cancel' },
-    ]);
+  const handleMenuAction = (actionId: 'progression' | 'remove') => {
+    setMenuVisible(false);
+    if (actionId === 'progression') {
+      onApplyProgression?.(exercise.id);
+      return;
+    }
+    onRemoveExercise?.(exercise.id);
   };
 
   return (
@@ -121,9 +110,11 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
             <Text style={styles.exerciseMeta}>{`${exercise.setLogs.length}세트`}</Text>
           </View>
         </View>
-        <Pressable style={styles.exerciseMenuButton} onPress={handleOpenMenu} hitSlop={8}>
-          <Text style={styles.exerciseMenuButtonText}>···</Text>
-        </Pressable>
+        {menuActions.length > 0 ? (
+          <Pressable style={styles.exerciseMenuButton} onPress={() => setMenuVisible(true)} hitSlop={8}>
+            <Text style={styles.exerciseMenuButtonText}>···</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View
         style={[
@@ -274,7 +265,13 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
         })}
       </View>
       {showHint ? <Text style={styles.setHintText}>세트 버튼을 길게 누르면 상세 설정을 열 수 있어요.</Text> : null}
-      {exercise.notes ? <Text style={styles.exerciseNote} numberOfLines={1}>{exercise.notes}</Text> : null}
+      <ExerciseCardActionSheet
+        visible={menuVisible}
+        exerciseName={exercise.name}
+        actions={menuActions}
+        onAction={handleMenuAction}
+        onClose={() => setMenuVisible(false)}
+      />
     </View>
   );
 });
