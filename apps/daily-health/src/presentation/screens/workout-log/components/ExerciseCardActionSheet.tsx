@@ -2,10 +2,12 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ExerciseCardMenuAction } from './exerciseCardMenu';
+import { getExerciseCardDescription } from './exerciseCardDescription';
 
 type ExerciseCardActionSheetProps = {
   visible: boolean;
   exerciseName: string;
+  description?: string | null;
   actions: ExerciseCardMenuAction[];
   onAction: (actionId: ExerciseCardMenuAction['id']) => void;
   onClose: () => void;
@@ -14,50 +16,61 @@ type ExerciseCardActionSheetProps = {
 export const ExerciseCardActionSheet: React.FC<ExerciseCardActionSheetProps> = ({
   visible,
   exerciseName,
+  description: rawDescription,
   actions,
   onAction,
   onClose,
-}) => (
-  <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.overlay}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>운동 옵션</Text>
-            <Text style={styles.title} numberOfLines={1}>{exerciseName}</Text>
+}) => {
+  const description = getExerciseCardDescription(rawDescription);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <View>
+              <Text style={styles.eyebrow}>운동 옵션</Text>
+              <Text style={styles.title} numberOfLines={1}>{exerciseName}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="운동 옵션 닫기"
+              hitSlop={8}
+              onPress={onClose}
+              style={styles.closeButton}
+            >
+              <Text style={styles.closeButtonText}>X</Text>
+            </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="운동 옵션 닫기"
-            hitSlop={8}
-            onPress={onClose}
-            style={styles.closeButton}
-          >
-            <Text style={styles.closeButtonText}>X</Text>
-          </Pressable>
-        </View>
-        <View style={styles.actionList}>
-          {actions.map((action) => {
-            const destructive = action.id === 'remove';
-            return (
-              <Pressable
-                key={action.id}
-                accessibilityRole="button"
-                onPress={() => onAction(action.id)}
-                style={[styles.actionButton, destructive && styles.actionButtonDestructive]}
-              >
-                <Text style={[styles.actionLabel, destructive && styles.actionLabelDestructive]}>{action.label}</Text>
-                <Text style={[styles.actionArrow, destructive && styles.actionArrowDestructive]}>&gt;</Text>
-              </Pressable>
-            );
-          })}
+          {description ? (
+            <View style={styles.descriptionBox}>
+              <Text style={styles.descriptionLabel}>운동 설명</Text>
+              <Text style={styles.descriptionText} numberOfLines={3}>{description}</Text>
+            </View>
+          ) : null}
+          <View style={styles.actionList}>
+            {actions.map((action) => {
+              const destructive = action.id === 'remove';
+              return (
+                <Pressable
+                  key={action.id}
+                  accessibilityRole="button"
+                  onPress={() => onAction(action.id)}
+                  style={[styles.actionButton, destructive && styles.actionButtonDestructive]}
+                >
+                  <Text style={[styles.actionLabel, destructive && styles.actionLabelDestructive]}>{action.label}</Text>
+                  <Text style={[styles.actionArrow, destructive && styles.actionArrowDestructive]}>&gt;</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </View>
-    </View>
-  </Modal>
-);
+    </Modal>
+  );
+};
 
 const styles = StyleSheet.create({
   overlay: {
@@ -122,6 +135,27 @@ const styles = StyleSheet.create({
     fontSize: 25,
     fontWeight: '300',
     lineHeight: 28,
+  },
+  descriptionBox: {
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#26364D',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 12,
+  },
+  descriptionLabel: {
+    color: '#60A5FA',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  descriptionText: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    lineHeight: 19,
   },
   actionList: {
     gap: 8,

@@ -268,6 +268,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
       <ExerciseCardActionSheet
         visible={menuVisible}
         exerciseName={exercise.name}
+        description={exercise.notes}
         actions={menuActions}
         onAction={handleMenuAction}
         onClose={() => setMenuVisible(false)}
