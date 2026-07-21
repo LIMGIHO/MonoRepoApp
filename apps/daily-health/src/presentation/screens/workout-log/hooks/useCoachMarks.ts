@@ -9,12 +9,9 @@ const WORKOUT_COACH_IN_SESSION_KEY = 'daily-health/workout-coach-in-session-seen
 
 type UseCoachMarksProps = {
     activeSession: WorkoutSessionLog | undefined;
-    showWarmupPrompt: boolean;
     scrollRef: React.RefObject<ScrollView>;
     headerProgramButtonRef: React.RefObject<View>;
     dayInfoLeftRef: React.RefObject<View>;
-    sessionStatsRef: React.RefObject<View>;
-    warmupPromptRef: React.RefObject<View>;
     firstExerciseCardRef: React.RefObject<View>;
     addExerciseButtonRef: React.RefObject<View>;
     timerSettingsRef: React.RefObject<View>;
@@ -22,12 +19,9 @@ type UseCoachMarksProps = {
 
 export const useCoachMarks = ({
     activeSession,
-    showWarmupPrompt,
     scrollRef,
     headerProgramButtonRef,
     dayInfoLeftRef,
-    sessionStatsRef,
-    warmupPromptRef,
     firstExerciseCardRef,
     addExerciseButtonRef,
     timerSettingsRef,
@@ -58,20 +52,6 @@ export const useCoachMarks = ({
                 placement: 'bottom',
             },
             {
-                id: 'session-stats',
-                title: '운동 현황',
-                description: '시작시간, 완료시간, 수행시간, 총볼륨, 완료세트를 확인할 수 있어요.',
-                targetRef: sessionStatsRef as React.RefObject<View>,
-                placement: 'bottom',
-            },
-            {
-                id: 'warmup',
-                title: '웜업 휴식',
-                description: '웜업 후 선택시 휴식 알람을 받을 수 있어요.',
-                targetRef: warmupPromptRef as React.RefObject<View>,
-                placement: 'bottom',
-            },
-            {
                 id: 'exercise-card',
                 title: '운동 상세 설정',
                 description:
@@ -97,10 +77,6 @@ export const useCoachMarks = ({
 
         // Filter out steps that don't apply to current session state
         return allSteps.filter((step) => {
-            // Skip warmup step if session is completed or warmup prompt is not visible
-            if (step.id === 'warmup' && (activeSession.status === 'completed' || !showWarmupPrompt)) {
-                return false;
-            }
             // Skip add-exercise step if session is not in-progress
             if (step.id === 'add-exercise' && activeSession.status !== 'in-progress') {
                 return false;
@@ -111,11 +87,8 @@ export const useCoachMarks = ({
         activeSession?.exerciseLogs?.length,
         activeSession?.id,
         activeSession?.status,
-        showWarmupPrompt,
         headerProgramButtonRef,
         dayInfoLeftRef,
-        sessionStatsRef,
-        warmupPromptRef,
         firstExerciseCardRef,
         addExerciseButtonRef,
         timerSettingsRef,

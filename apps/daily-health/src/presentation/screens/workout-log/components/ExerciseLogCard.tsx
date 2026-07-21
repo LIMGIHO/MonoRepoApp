@@ -1,5 +1,5 @@
-import React from 'react';
-import { Alert, Image, Linking, Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
@@ -9,6 +9,8 @@ import { makeSetKey, formatCountdown } from '../utils/helpers';
 import { getExerciseImageSource } from '../../../assets/exerciseImages';
 import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
 import { ExerciseImage } from '../../../components/ExerciseImage';
+import { getExerciseCardMenuActions } from './exerciseCardMenu';
+import { ExerciseCardActionSheet } from './ExerciseCardActionSheet';
 
 type ExerciseLogCardProps = {
   exercise: WorkoutExerciseLog;
@@ -75,6 +77,21 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   const timeDelta = (progression?.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
   const hasProgression = weightDelta > 0 || repsDelta > 0 || timeDelta > 0;
   const progressionApplied = progression?.applied ?? false;
+  const [menuVisible, setMenuVisible] = useState(false);
+  const menuActions = getExerciseCardMenuActions({
+    hasProgression,
+    progressionApplied,
+    canRemove: Boolean(onRemoveExercise),
+  });
+
+  const handleMenuAction = (actionId: 'progression' | 'remove') => {
+    setMenuVisible(false);
+    if (actionId === 'progression') {
+      onApplyProgression?.(exercise.id);
+      return;
+    }
+    onRemoveExercise?.(exercise.id);
+  };
 
   return (
     <View
@@ -87,29 +104,17 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     >
       <View style={styles.exerciseHeader}>
         <View style={styles.exerciseHeaderLeft}>
-          <ExerciseImage source={getExerciseImageSource(exercise.imageKey ?? undefined)} />
-          <Text style={styles.exerciseTitle}>{exercise.name}</Text>
+          <ExerciseImage source={getExerciseImageSource(exercise.imageKey ?? undefined)} size={32} />
+          <View style={styles.exerciseTitleBlock}>
+            <Text style={styles.exerciseTitle}>{exercise.name}</Text>
+            <Text style={styles.exerciseMeta}>{`${exercise.setLogs.length}세트`}</Text>
+          </View>
         </View>
-        <View style={styles.exerciseHeaderRight}>
-          {onRemoveExercise ? (
-            <Pressable style={styles.exerciseRemoveButton} onPress={() => onRemoveExercise(exercise.id)}>
-              <Text style={styles.exerciseRemoveText}>삭제</Text>
-            </Pressable>
-          ) : null}
-          {hasProgression ? (
-            <Pressable
-              style={[
-                styles.progressionButton,
-                progressionApplied && styles.progressionButtonActive,
-              ]}
-              onPress={() => onApplyProgression?.(exercise.id)}
-            >
-              <Text style={styles.progressionButtonText}>
-                {progressionApplied ? '증량 취소' : '증량 적용'}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+        {menuActions.length > 0 ? (
+          <Pressable style={styles.exerciseMenuButton} onPress={() => setMenuVisible(true)} hitSlop={8}>
+            <Text style={styles.exerciseMenuButtonText}>···</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View
         style={[
@@ -260,7 +265,14 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
         })}
       </View>
       {showHint ? <Text style={styles.setHintText}>세트 버튼을 길게 누르면 상세 설정을 열 수 있어요.</Text> : null}
-      {exercise.notes ? <Text style={styles.exerciseNote}>{exercise.notes}</Text> : null}
+      <ExerciseCardActionSheet
+        visible={menuVisible}
+        exerciseName={exercise.name}
+        description={exercise.notes}
+        actions={menuActions}
+        onAction={handleMenuAction}
+        onClose={() => setMenuVisible(false)}
+      />
     </View>
   );
 });
