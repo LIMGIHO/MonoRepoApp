@@ -90,6 +90,9 @@ object PipOverlayController {
       alarmFired = false
     } else if (remaining > 0 && (previousRemaining == null || previousRemaining <= 0 || remaining > previousRemaining)) {
       alarmFired = false
+      // 새 휴식이 시작되면 이전 알람 타임스탬프를 비워, JS가 이전 값을 읽고
+      // 새 알람을 잘못 건너뛰는(중복방지 오작동으로 알람 누락) 것을 막는다.
+      lastAlarmAt = null
     }
     handler.post {
       updateOverlay()

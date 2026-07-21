@@ -273,8 +273,11 @@ export const useRestTimer = (
           if (consumeExternalAlarm?.(8000)) {
             skipAlarm = true;
           } else {
+            // 네이티브가 PiP에서 이미 알람을 울렸으면(lastAlarmAt이 세팅됨) 시간과 무관하게 건너뛴다.
+            // 8초 창에 의존하면, Doze로 얼었던 JS 타이머가 복귀 시점(>8초 뒤)에 0에 도달해
+            // 완료 이펙트가 발화하면서 알람이 중복으로 다시 울리는 문제가 생긴다.
             const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
-            if (typeof lastAlarmAt === 'number' && Date.now() - lastAlarmAt < 8000) {
+            if (typeof lastAlarmAt === 'number') {
               skipAlarm = true;
             }
           }

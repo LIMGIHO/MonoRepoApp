@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, Text, TextInput, View } from 'react-native';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
+import { formatSecondsAsClock, parseClockToSeconds } from '../../../../domain/timeFormat';
 import styles from '../styles';
 
 type Props = {
@@ -12,8 +13,12 @@ type Props = {
 };
 
 export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, onDismiss }) => {
+  // 시간 기반 운동은 actualReps에 초가 담기므로, 사용자에게는 분:초로 보여주고 입력받는다.
+  const isTime = data?.exercise.metricType === 'time';
+  const formatRepsValue = (value: number) => (isTime ? formatSecondsAsClock(value) : String(value));
+
   const [weightInput, setWeightInput] = useState(() => data?.setLog.actualWeightKg.toFixed(1) ?? '0.0');
-  const [repsInput, setRepsInput] = useState(() => String(data?.setLog.actualReps ?? 0));
+  const [repsInput, setRepsInput] = useState(() => formatRepsValue(data?.setLog.actualReps ?? 0));
 
   const weightStep = useMemo(() => {
     if (!data) return 1;
@@ -26,8 +31,8 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
       return;
     }
     setWeightInput(data.setLog.actualWeightKg.toFixed(1));
-    setRepsInput(String(data.setLog.actualReps));
-  }, [data?.setLog.actualWeightKg, data?.setLog.actualReps]);
+    setRepsInput(formatRepsValue(data.setLog.actualReps));
+  }, [data?.setLog.actualWeightKg, data?.setLog.actualReps, isTime]);
 
   if (!data) {
     return null;
@@ -45,12 +50,12 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
   };
 
   const handleCommitReps = () => {
-    const parsed = Number.parseInt(repsInput, 10);
-    if (Number.isFinite(parsed) && parsed >= 0) {
+    const parsed = isTime ? parseClockToSeconds(repsInput) : Number.parseInt(repsInput, 10);
+    if (parsed != null && Number.isFinite(parsed) && parsed >= 0) {
       onChangeValue('actualReps', parsed);
-      setRepsInput(String(parsed));
+      setRepsInput(formatRepsValue(parsed));
     } else {
-      setRepsInput(String(data.setLog.actualReps));
+      setRepsInput(formatRepsValue(data.setLog.actualReps));
     }
   };
 
@@ -62,10 +67,12 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
   };
 
   const handleAdjustLocalReps = (delta: number) => {
-    const parsed = Number.parseInt(repsInput, 10);
-    const base = Number.isFinite(parsed) ? parsed : data?.setLog.actualReps ?? 0;
-    const next = Math.max(0, base + delta);
-    setRepsInput(String(next));
+    // 시간 운동은 1초씩 조절하면 번거로우니 5초 단위로 움직인다.
+    const step = isTime ? 5 : 1;
+    const parsed = isTime ? parseClockToSeconds(repsInput) : Number.parseInt(repsInput, 10);
+    const base = parsed != null && Number.isFinite(parsed) ? parsed : data?.setLog.actualReps ?? 0;
+    const next = Math.max(0, base + step * delta);
+    setRepsInput(formatRepsValue(next));
   };
 
   const handleCommitAndClose = () => {
@@ -86,7 +93,9 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
             </View>
           </View>
           <Text style={styles.setModalSubtitle}>
-            목표 {data.setLog.targetWeightKg.toFixed(1)}kg · {data.setLog.targetReps}회 · 휴식 {data.exercise.restSeconds}s
+            목표 {data.setLog.targetWeightKg.toFixed(1)}kg ·{' '}
+            {isTime ? formatSecondsAsClock(data.setLog.targetReps) : `${data.setLog.targetReps}회`} · 휴식{' '}
+            {formatSecondsAsClock(data.exercise.restSeconds)}
           </Text>
           <View style={styles.setModalMetricRow}>
             <View style={styles.setModalMetric}>
@@ -110,14 +119,14 @@ export const SetAdjustModal: React.FC<Props> = ({ data, onChangeValue, onReset, 
               </View>
             </View>
       <View style={styles.setModalMetric}>
-        <Text style={styles.setModalMetricLabel}>반복 / 시간 (초)</Text>
+        <Text style={styles.setModalMetricLabel}>{isTime ? '시간 (분:초)' : '반복 (회)'}</Text>
         <View style={styles.setModalControls}>
           <Pressable style={styles.setModalButton} onPress={() => handleAdjustLocalReps(-1)}>
             <Text style={styles.setModalButtonText}>-</Text>
           </Pressable>
           <TextInput
             style={styles.setModalValueInput}
-            keyboardType="number-pad"
+            keyboardType={isTime ? 'numbers-and-punctuation' : 'number-pad'}
             value={repsInput}
             selectTextOnFocus
             onChangeText={setRepsInput}

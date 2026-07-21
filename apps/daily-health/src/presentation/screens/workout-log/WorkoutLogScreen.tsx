@@ -293,8 +293,10 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return true;
     }
     try {
+      // 네이티브가 이미 울렸으면(lastAlarmAt 세팅) 경과 시간과 무관하게 중복으로 본다.
+      // 시간창에 의존하면 PiP에 오래 머문 뒤 복귀할 때 JS 알람이 중복 발화한다.
       const lastAlarmAt = PipAndroid?.getAndClearLastAlarmAt?.();
-      if (typeof lastAlarmAt === 'number' && now - lastAlarmAt < windowMs) {
+      if (typeof lastAlarmAt === 'number') {
         lastPipAlarmAtRef.current = 0;
         return true;
       }
