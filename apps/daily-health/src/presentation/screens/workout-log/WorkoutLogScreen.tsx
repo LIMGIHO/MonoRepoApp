@@ -41,6 +41,8 @@ import SessionStats from './components/SessionStats';
 import DayPickerModal from './modals/DayPickerModal';
 import ProgramPickerModal from './modals/ProgramPickerModal';
 import SetAdjustModal from './modals/SetAdjustModal';
+import ChangeSessionDateModal from './modals/ChangeSessionDateModal';
+import { shiftSessionToDate } from '../../../domain/sessionDate';
 import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
@@ -273,6 +275,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [isCompletingSession, setIsCompletingSession] = useState(false);
   const [programPickerVisible, setProgramPickerVisible] = useState(false);
   const [dayPickerVisible, setDayPickerVisible] = useState(false);
+  const [dateChangeSession, setDateChangeSession] = useState<WorkoutSessionLog | null>(null);
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
   const lastPipAlarmAtRef = useRef(0);
   const consumeRecentPipAlarm = useCallback((windowMs = 8000) => {
@@ -340,6 +343,20 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     return anySessionOnDate;
   }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
   const sessionId = activeSession?.id ?? null;
+
+  const handleConfirmSessionDateChange = useCallback(
+    async (nextDateKey: string) => {
+      const target = dateChangeSession;
+      setDateChangeSession(null);
+      if (!target) {
+        return;
+      }
+      await updateSession(target.id, (session) => shiftSessionToDate(session, nextDateKey));
+      // 옮긴 날짜로 화면도 같이 이동해 결과를 바로 확인할 수 있게 한다.
+      setSelectedDate(nextDateKey);
+    },
+    [dateChangeSession, setSelectedDate, updateSession]
+  );
 
   useEffect(() => {
     if (activeSession?.status !== 'in-progress') {
@@ -2169,6 +2186,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         >
           <View style={styles.dateStandalone}>
             <DateSelector date={selectedDate} onChange={setSelectedDate} />
+            {activeSession ? (
+              <Pressable
+                style={{ alignSelf: 'flex-end', paddingHorizontal: 10, paddingVertical: 4 }}
+                onPress={() => setDateChangeSession(activeSession)}
+              >
+                <Text style={{ color: '#60A5FA', fontSize: 12, fontWeight: '700' }}>날짜 변경</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {selectedDay ? (
@@ -2488,6 +2513,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         onChangeValue={handleModalCommitMetric}
         onReset={handleModalResetProgress}
         onDismiss={handleDismissEditingSet}
+      />
+      <ChangeSessionDateModal
+        session={dateChangeSession}
+        onConfirm={handleConfirmSessionDateChange}
+        onDismiss={() => setDateChangeSession(null)}
       />
     </SafeAreaView>
   );
