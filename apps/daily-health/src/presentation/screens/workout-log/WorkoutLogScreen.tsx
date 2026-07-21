@@ -44,6 +44,7 @@ import SetAdjustModal from './modals/SetAdjustModal';
 import ChangeSessionDateModal from './modals/ChangeSessionDateModal';
 import { shiftSessionToDate } from '../../../domain/sessionDate';
 import { formatSecondsAsClock } from '../../../domain/timeFormat';
+import { findPreviousExerciseRecords } from '../../../domain/previousRecords';
 import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
@@ -516,6 +517,22 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       )
       .sort((a, b) => (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0))[0] ?? null;
   }, [selectedDay, selectedProgram, sessions]);
+
+  // 지금 보고 있는 세션은 빼고, 같은 분할에서 마지막으로 끝낸 세션을 직전 기록으로 삼는다.
+  const previousSessionForDay = useMemo(() => {
+    if (!selectedProgram || !selectedDay) return null;
+    return (
+      [...sessions]
+        .filter(
+          (session) =>
+            session.programId === selectedProgram.id &&
+            session.dayId === selectedDay.id &&
+            session.status === 'completed' &&
+            session.id !== sessionId
+        )
+        .sort((a, b) => (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0))[0] ?? null
+    );
+  }, [selectedDay, selectedProgram, sessionId, sessions]);
 
   const playPrepBeep = useCallback(async () => {
     try {
@@ -2306,6 +2323,10 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                       activeTimeSet={activeTimeSet}
                       alignment={oneHandEnabled ? (preferLeftHand ? 'left' : 'right') : 'center'}
                       showHint={index === 0}
+                      previousRecords={findPreviousExerciseRecords(
+                        previousSessionForDay,
+                        exercise.programExerciseId
+                      )}
                       onRemoveExercise={
                         activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
                       }
