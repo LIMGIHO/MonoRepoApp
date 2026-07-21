@@ -43,11 +43,12 @@ import ProgramPickerModal from './modals/ProgramPickerModal';
 import SetAdjustModal from './modals/SetAdjustModal';
 import ChangeSessionDateModal from './modals/ChangeSessionDateModal';
 import { shiftSessionToDate } from '../../../domain/sessionDate';
+import { formatSecondsAsClock } from '../../../domain/timeFormat';
 import { useRestTimer } from './hooks/useRestTimer';
 import { useSessionPlanner } from './hooks/useSessionPlanner';
 import styles from './styles';
 import { INTENSITY_LABELS, INTENSITY_OPTIONS } from './utils/constants';
-import { makeSetKey, formatDisplayDate, formatCountdown, formatDurationLabel } from './utils/helpers';
+import { makeSetKey, formatDisplayDate, formatCountdown, formatDurationLabel, formatTimeHM } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
@@ -357,6 +358,31 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     },
     [dateChangeSession, setSelectedDate, updateSession]
   );
+
+  // 진행 중일 때만 1초마다 갱신해 상단 요약의 수행 시간이 실제로 흐르게 한다.
+  const [sessionNowTick, setSessionNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (activeSession?.status !== 'in-progress') {
+      return;
+    }
+    const timer = setInterval(() => setSessionNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [activeSession?.status]);
+
+  const sessionQuickStats = useMemo(() => {
+    if (!activeSession) {
+      return null;
+    }
+    const endMs = activeSession.endedAt ?? (activeSession.status === 'in-progress' ? sessionNowTick : null);
+    const durationSeconds =
+      endMs != null ? Math.max(0, Math.round((endMs - activeSession.startedAt) / 1000)) : 0;
+    return {
+      start: formatTimeHM(activeSession.startedAt),
+      duration: durationSeconds > 0 ? formatSecondsAsClock(durationSeconds) : '-',
+      volume: `${Math.round(activeSession.stats.totalVolumeKg)}kg`,
+      sets: `${activeSession.stats.completedSets}/${activeSession.stats.totalSets}`,
+    };
+  }, [activeSession, sessionNowTick]);
 
   useEffect(() => {
     if (activeSession?.status !== 'in-progress') {
@@ -2186,15 +2212,33 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         >
           <View style={styles.dateStandalone}>
             <DateSelector date={selectedDate} onChange={setSelectedDate} />
-            {activeSession ? (
-              <Pressable
-                style={{ alignSelf: 'flex-end', paddingHorizontal: 10, paddingVertical: 4 }}
-                onPress={() => setDateChangeSession(activeSession)}
-              >
-                <Text style={{ color: '#60A5FA', fontSize: 12, fontWeight: '700' }}>날짜 변경</Text>
-              </Pressable>
-            ) : null}
           </View>
+
+          {sessionQuickStats && activeSession ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 2,
+                marginBottom: 2,
+              }}
+            >
+              <Text style={{ color: '#9CA3AF', fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
+                시작 <Text style={{ color: '#E5E7EB', fontWeight: '700' }}>{sessionQuickStats.start}</Text>
+                {' · '}수행 <Text style={{ color: '#E5E7EB', fontWeight: '700' }}>{sessionQuickStats.duration}</Text>
+                {' · '}볼륨 <Text style={{ color: '#E5E7EB', fontWeight: '700' }}>{sessionQuickStats.volume}</Text>
+                {' · '}세트 <Text style={{ color: '#E5E7EB', fontWeight: '700' }}>{sessionQuickStats.sets}</Text>
+              </Text>
+              {/* 진행 중인 운동은 아직 '수행한 기록'이 아니라 종료 시각이 없어, 날짜를 옮기면
+                  수행 시간이 현재 시각 기준으로 부풀어 오른다. 기록이 끝난 세션에서만 옮긴다. */}
+              {activeSession.status !== 'in-progress' ? (
+                <Pressable style={{ paddingLeft: 8, paddingVertical: 2 }} onPress={() => setDateChangeSession(activeSession)}>
+                  <Text style={{ color: '#60A5FA', fontSize: 11, fontWeight: '700' }}>날짜 변경</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
           {selectedDay ? (
             <Pressable
