@@ -1,4 +1,4 @@
-import type { WorkoutSessionLog, WorkoutSetLogStatus } from './entities/workoutLog';
+import type { WorkoutSessionLog, WorkoutSetLog, WorkoutSetLogStatus } from './entities/workoutLog';
 
 export type PreviousSetRecord = {
   setNumber: number;
@@ -8,6 +8,21 @@ export type PreviousSetRecord = {
 };
 
 const PERFORMED_STATUSES: WorkoutSetLogStatus[] = ['completed', 'failed'];
+
+export type PreviousSetVisualState = 'completed' | 'failed' | 'skipped' | 'pending';
+
+export const getPreviousSetVisualState = (set: WorkoutSetLog): PreviousSetVisualState => {
+  if (set.status === 'skipped') {
+    return 'skipped';
+  }
+  if (set.status === 'failed' || (set.status === 'completed' && set.actualReps < set.targetReps)) {
+    return 'failed';
+  }
+  if (set.status === 'completed') {
+    return 'completed';
+  }
+  return 'pending';
+};
 
 /**
  * 직전 세션에서 같은 운동의 세트별 실제 기록을 찾는다.

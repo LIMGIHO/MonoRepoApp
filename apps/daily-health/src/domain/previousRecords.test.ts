@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WorkoutExerciseLog, WorkoutSessionLog, WorkoutSetLog } from './entities/workoutLog';
-import { findPreviousExerciseRecords } from './previousRecords';
+import { findPreviousExerciseRecords, getPreviousSetVisualState } from './previousRecords';
 
 const setLog = (overrides: Partial<WorkoutSetLog> & { setNumber: number }): WorkoutSetLog => ({
   id: `set-${overrides.setNumber}`,
@@ -99,5 +99,12 @@ describe('findPreviousExerciseRecords', () => {
   it('세션이 없거나 해당 운동이 없으면 빈 배열을 돌려준다', () => {
     expect(findPreviousExerciseRecords(null, 'program-exercise-squat')).toEqual([]);
     expect(findPreviousExerciseRecords(session(), 'program-exercise-bench')).toEqual([]);
+  });
+});
+
+describe('getPreviousSetVisualState', () => {
+  it('실패 처리되었거나 목표 반복에 미달한 완료 세트를 실패 색상으로 분류한다', () => {
+    expect(getPreviousSetVisualState(setLog({ setNumber: 1, status: 'failed', actualReps: 3 }))).toBe('failed');
+    expect(getPreviousSetVisualState(setLog({ setNumber: 2, status: 'completed', actualReps: 3 }))).toBe('failed');
   });
 });
