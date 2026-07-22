@@ -400,6 +400,11 @@ export const styles = StyleSheet.create({
     gap: 6,
     flex: 1,
   },
+  exerciseHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   exerciseImage: {
     width: 44,
     height: 44,
@@ -432,6 +437,20 @@ export const styles = StyleSheet.create({
   exerciseMenuButtonText: {
     color: '#BFDBFE',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  previousRecordsButton: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    backgroundColor: '#0B1D3A',
+    borderWidth: 1,
+    borderColor: '#1D4ED8',
+  },
+  previousRecordsButtonText: {
+    color: '#93C5FD',
+    fontSize: 10,
     fontWeight: '700',
   },
   setCircleGrid: {

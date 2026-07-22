@@ -117,10 +117,23 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
             <Text style={styles.exerciseMeta}>{`${exercise.setLogs.length}세트`}</Text>
           </View>
         </View>
-        {menuActions.length > 0 ? (
-          <Pressable style={styles.exerciseMenuButton} onPress={() => setMenuVisible(true)} hitSlop={8}>
-            <Text style={styles.exerciseMenuButtonText}>···</Text>
-          </Pressable>
+        {hasPreviousRecords || menuActions.length > 0 ? (
+          <View style={styles.exerciseHeaderActions}>
+            {hasPreviousRecords && onShowPreviousRecords ? (
+              <Pressable
+                style={styles.previousRecordsButton}
+                onPress={() => onShowPreviousRecords(exercise.programExerciseId)}
+                hitSlop={6}
+              >
+                <Text style={styles.previousRecordsButtonText}>직전 기록</Text>
+              </Pressable>
+            ) : null}
+            {menuActions.length > 0 ? (
+              <Pressable style={styles.exerciseMenuButton} onPress={() => setMenuVisible(true)} hitSlop={8}>
+                <Text style={styles.exerciseMenuButtonText}>···</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
       </View>
       <View
@@ -271,14 +284,6 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           );
         })}
       </View>
-      {hasPreviousRecords && onShowPreviousRecords ? (
-        <Pressable
-          style={{ alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 2, marginTop: 4 }}
-          onPress={() => onShowPreviousRecords(exercise.programExerciseId)}
-        >
-          <Text style={{ color: '#60A5FA', fontSize: 11, fontWeight: '700' }}>직전 기록 보기 ›</Text>
-        </Pressable>
-      ) : null}
       {showHint ? <Text style={styles.setHintText}>세트 버튼을 길게 누르면 상세 설정을 열 수 있어요.</Text> : null}
       <ExerciseCardActionSheet
         visible={menuVisible}
