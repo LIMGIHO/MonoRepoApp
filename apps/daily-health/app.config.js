@@ -1,0 +1,30 @@
+const appConfig = require('./app.json');
+
+const requiredPlugins = [
+  './plugins/withAndroidApi36',
+  'react-native-edge-to-edge',
+];
+
+function getPluginName(plugin) {
+  return Array.isArray(plugin) ? plugin[0] : plugin;
+}
+
+const configuredPlugins = appConfig.expo.plugins ?? [];
+const plugins = [...configuredPlugins];
+
+for (const plugin of requiredPlugins) {
+  if (!configuredPlugins.some((configuredPlugin) => getPluginName(configuredPlugin) === plugin)) {
+    plugins.push(plugin);
+  }
+}
+
+module.exports = {
+  expo: {
+    ...appConfig.expo,
+    android: {
+      ...appConfig.expo.android,
+      edgeToEdgeEnabled: true,
+    },
+    plugins,
+  },
+};

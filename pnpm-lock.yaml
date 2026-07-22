@@ -229,6 +229,9 @@ importers:
       react-native:
         specifier: 0.79.6
         version: 0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0)
+      react-native-edge-to-edge:
+        specifier: 1.6.0
+        version: 1.6.0(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
       react-native-gesture-handler:
         specifier: ~2.17.1
         version: 2.17.1(patch_hash=9454431f1228cde4c2dc74c1d27fd6c831191fc32778f0842350f1e964a1b984)(react-native@0.79.6(@babel/core@7.28.5)(@types/react@19.2.2)(react@19.0.0))(react@19.0.0)
