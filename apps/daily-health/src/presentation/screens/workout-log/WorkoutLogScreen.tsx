@@ -42,6 +42,8 @@ import DayPickerModal from './modals/DayPickerModal';
 import ProgramPickerModal from './modals/ProgramPickerModal';
 import SetAdjustModal from './modals/SetAdjustModal';
 import ChangeSessionDateModal from './modals/ChangeSessionDateModal';
+import ChoiceModal, { type ChoicePrompt } from './modals/ChoiceModal';
+import PreviousSessionModal from './modals/PreviousSessionModal';
 import { shiftSessionToDate } from '../../../domain/sessionDate';
 import { formatSecondsAsClock } from '../../../domain/timeFormat';
 import { findPreviousExerciseRecords } from '../../../domain/previousRecords';
@@ -278,6 +280,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [programPickerVisible, setProgramPickerVisible] = useState(false);
   const [dayPickerVisible, setDayPickerVisible] = useState(false);
   const [dateChangeSession, setDateChangeSession] = useState<WorkoutSessionLog | null>(null);
+  const [choicePrompt, setChoicePrompt] = useState<ChoicePrompt | null>(null);
+  const [previousRecordsFocusId, setPreviousRecordsFocusId] = useState<string | null>(null);
   const [restVibrationDuration, setRestVibrationDuration] = useState<number>(REST_VIBRATION_OPTIONS[1]);
   const lastPipAlarmAtRef = useRef(0);
   const consumeRecentPipAlarm = useCallback((windowMs = 8000) => {
@@ -1360,12 +1364,21 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         const inProgressDay = selectedProgram.days.find((day) => day.id === latestInProgressSession.dayId);
         const inProgressDayLabel = inProgressDay?.title ?? '이전 분할';
         const inProgressDateLabel = formatDisplayDate(latestInProgressSession.date);
-        Alert.alert(
-          '이전 운동이 아직 끝나지 않았어요',
-          `${inProgressDateLabel} · ${inProgressDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`,
-          [
+        setChoicePrompt({
+          title: '이전 운동이 아직 끝나지 않았어요',
+          message: `${inProgressDateLabel} · ${inProgressDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`,
+          options: [
             {
-              text: '이전 운동 이어서 하기',
+              label: '이전 운동 완료 처리하고 오늘 운동 시작',
+              tone: 'primary',
+              onPress: () => {
+                clearRestNotifications();
+                completeSession(latestInProgressSession.id);
+                executeStart(undefined, selectedDate, true);
+              },
+            },
+            {
+              label: '이전 운동 이어서 하기',
               onPress: () => {
                 const continuedDay =
                   selectedProgram?.days.find((day) => day.id === latestInProgressSession.dayId) ?? null;
@@ -1377,17 +1390,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 performStart(continuedDay, selectedDate, true);
               },
             },
-            {
-              text: '이전 운동 완료 처리하고 오늘 운동 시작',
-              onPress: () => {
-                clearRestNotifications();
-                completeSession(latestInProgressSession.id);
-                executeStart(undefined, selectedDate, true);
-              },
-            },
-            { text: '취소', style: 'cancel' },
-          ]
-        );
+            { label: '취소', tone: 'cancel' },
+          ],
+        });
         return;
       }
       if (selectedProgram?.settings?.autoProgressionEnabled === false) {
@@ -2147,26 +2152,31 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     const pendingDay = selectedProgram.days.find((day) => day.id === pendingPastSession.dayId);
     const pendingDayLabel = pendingDay?.title ?? '이전 분할';
     const pendingDateLabel = formatDisplayDate(pendingPastSession.date);
-    Alert.alert('이전 운동이 아직 끝나지 않았어요', `${pendingDateLabel} · ${pendingDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`, [
-      {
-        text: '이전 운동 이어서 하기',
-        onPress: () => {
-          setSelectedDayId(pendingPastSession.dayId);
-          setSelectedDate(pendingPastSession.date);
+    setChoicePrompt({
+      title: '이전 운동이 아직 끝나지 않았어요',
+      message: `${pendingDateLabel} · ${pendingDayLabel} 운동이 미완료 상태예요.\n어떻게 진행할까요?`,
+      options: [
+        {
+          label: '이전 운동 완료 처리하고 다음 분할로 이동',
+          tone: 'primary',
+          onPress: () => {
+            clearRestNotifications();
+            completeSession(pendingPastSession.id);
+            const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
+            setSelectedDayId(nextTarget);
+            setSelectedDate(todayKey);
+          },
         },
-      },
-      {
-        text: '이전 운동 완료 처리하고 다음 분할로 이동',
-        onPress: () => {
-          clearRestNotifications();
-          completeSession(pendingPastSession.id);
-          const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
-          setSelectedDayId(nextTarget);
-          setSelectedDate(todayKey);
+        {
+          label: '이전 운동 이어서 하기',
+          onPress: () => {
+            setSelectedDayId(pendingPastSession.dayId);
+            setSelectedDate(pendingPastSession.date);
+          },
         },
-      },
-      { text: '나중에', style: 'cancel' },
-    ]);
+        { label: '나중에', tone: 'cancel' },
+      ],
+    });
   }, [clearRestNotifications, completeSession, latestCompletedSession, pendingPastSession, resolveNextDayId, selectedProgram, setSelectedDate, setSelectedDayId, todayCompletedSession, todayInProgressSession, todayKey]);
 
   const handleSelectProgramFromPicker = useCallback(
@@ -2327,6 +2337,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                         previousSessionForDay,
                         exercise.programExerciseId
                       )}
+                      onShowPreviousRecords={setPreviousRecordsFocusId}
                       onRemoveExercise={
                         activeSession.status === 'in-progress' ? handleRemoveExercise : undefined
                       }
@@ -2583,6 +2594,12 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         session={dateChangeSession}
         onConfirm={handleConfirmSessionDateChange}
         onDismiss={() => setDateChangeSession(null)}
+      />
+      <ChoiceModal prompt={choicePrompt} onDismiss={() => setChoicePrompt(null)} />
+      <PreviousSessionModal
+        session={previousRecordsFocusId ? previousSessionForDay : null}
+        focusProgramExerciseId={previousRecordsFocusId}
+        onDismiss={() => setPreviousRecordsFocusId(null)}
       />
     </SafeAreaView>
   );

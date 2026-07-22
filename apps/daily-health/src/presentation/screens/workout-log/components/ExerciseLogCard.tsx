@@ -4,7 +4,6 @@ import Svg, { Circle } from 'react-native-svg';
 
 import type { WorkoutExerciseLog, WorkoutSetLog } from '../../../../domain/entities/workoutLog';
 import type { PreviousSetRecord } from '../../../../domain/previousRecords';
-import { formatSecondsAsClock } from '../../../../domain/timeFormat';
 import { SetCircleLayout } from '../types';
 import styles from '../styles';
 import { makeSetKey, formatCountdown } from '../utils/helpers';
@@ -33,6 +32,7 @@ type ExerciseLogCardProps = {
   alignment: 'left' | 'right' | 'center';
   showHint?: boolean;
   previousRecords?: PreviousSetRecord[];
+  onShowPreviousRecords?: (programExerciseId: string) => void;
   onRemoveExercise?: (exerciseId: string) => void;
   barbellWeight?: number;
   availablePlates?: number[];
@@ -55,6 +55,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     alignment,
     showHint = false,
     previousRecords,
+    onShowPreviousRecords,
     onRemoveExercise,
     barbellWeight = 20,
     availablePlates,
@@ -62,22 +63,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     firstSetWeightRef,
   } = props;
 
-  // 직전 세션에서 이 운동을 어떻게 했는지 한 줄로 보여준다.
-  const previousLabel = (() => {
-    if (!previousRecords || previousRecords.length === 0) {
-      return null;
-    }
-    const isTime = exercise.metricType === 'time';
-    return previousRecords
-      .map((record) => {
-        if (isTime) {
-          return formatSecondsAsClock(record.reps);
-        }
-        const weight = Number.isInteger(record.weightKg) ? String(record.weightKg) : record.weightKg.toFixed(1);
-        return `${weight}×${record.reps}`;
-      })
-      .join(' · ');
-  })();
+  const hasPreviousRecords = Boolean(previousRecords && previousRecords.length > 0);
   const metricType = exercise.metricType ?? 'weight';
   const weightEditable = metricType !== 'time';
 
@@ -285,10 +271,13 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           );
         })}
       </View>
-      {previousLabel ? (
-        <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 6 }} numberOfLines={1}>
-          직전 <Text style={{ color: '#E5E7EB', fontWeight: '700' }}>{previousLabel}</Text>
-        </Text>
+      {hasPreviousRecords && onShowPreviousRecords ? (
+        <Pressable
+          style={{ alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 2, marginTop: 4 }}
+          onPress={() => onShowPreviousRecords(exercise.programExerciseId)}
+        >
+          <Text style={{ color: '#60A5FA', fontSize: 11, fontWeight: '700' }}>직전 기록 보기 ›</Text>
+        </Pressable>
       ) : null}
       {showHint ? <Text style={styles.setHintText}>세트 버튼을 길게 누르면 상세 설정을 열 수 있어요.</Text> : null}
       <ExerciseCardActionSheet
