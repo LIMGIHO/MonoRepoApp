@@ -12,4 +12,9 @@ describe('AI 프로그램 변경 요청', () => {
     expect(() => parseCoachChangeRequest('{"type":"replace","fromPresetId":"bench-press","toPresetId":"unknown"}')).toThrow();
     expect(() => parseCoachChangeRequest('운동을 바꿔드릴게요')).toThrow();
   });
+
+  it('부분 변경과 추가 질문 응답을 파싱한다', () => {
+    expect(parseCoachChangeRequest('{"type":"partial","presetId":"bench-press","sets":3,"reps":5,"restSeconds":240,"autoIncrementKg":2.5,"summary":"벤치를 3x5로 변경"}')).toMatchObject({ type: 'partial', presetId: 'bench-press', sets: 3, reps: 5 });
+    expect(parseCoachChangeRequest('{"type":"question","question":"현재 5x5에서 실패 세트가 있나요?"}')).toEqual({ type: 'question', question: '현재 5x5에서 실패 세트가 있나요?' });
+  });
 });
