@@ -34,6 +34,7 @@
     "expo-updates": "~0.28.17",
     "expo-web-browser": "~14.2.0",
     "pip-android": "link:modules/pip-android",
+    "genai-coach": "link:modules/genai-coach",
     "react": "19.0.0",
     "react-native": "0.79.6",
     "react-native-edge-to-edge": "1.6.0",

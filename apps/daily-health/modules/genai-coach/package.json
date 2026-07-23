@@ -1,0 +1,6 @@
+{
+  "name": "genai-coach",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" }
+}
