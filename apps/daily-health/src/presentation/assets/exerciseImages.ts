@@ -20,6 +20,8 @@ const sources: Record<string, ImageSourcePropType> = {
   'shoulder-lateral-raise': require('../../../assets/exercises/side_lateral_raise.png'),
   side_lateral_raise: require('../../../assets/exercises/side_lateral_raise.png'),
   'barbell-row': require('../../../assets/exercises/barbell_row.png'),
+  'lat-pull-down': require('../../../assets/exercises/lat-pull-down.png'),
+  'dumbbell-bench-press': require('../../../assets/exercises/dumbbell-bench-press.png'),
   'barbell-curl': require('../../../assets/exercises/barbell_curl.png'),
   'pull-up': require('../../../assets/exercises/pull_up.png'),
   plank: require('../../../assets/exercises/plank.png'),

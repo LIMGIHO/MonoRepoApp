@@ -19,6 +19,8 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   'leg-raise': 'custom',
   'pull-up': 'pull-up',
   'barbell-row': 'barbell-row',
+  'lat-pulldown': 'lat-pull-down',
+  'dumbbell-bench': 'dumbbell-bench-press',
   'bicep-curl': 'barbell-curl',
   'hanging-leg-raise': 'hanging-leg-raise',
   'hanging-wiper': 'hanging-wiper',

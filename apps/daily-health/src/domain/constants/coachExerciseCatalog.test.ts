@@ -6,14 +6,11 @@ describe('AI 운동 카탈로그', () => {
     const ids = getCoachExerciseCatalog().map((exercise) => exercise.presetId);
 
     expect(ids).toContain('squat');
-    expect(ids).not.toContain('lat-pulldown');
-    expect(ids).not.toContain('dumbbell-bench');
+    expect(ids).toContain('lat-pulldown');
+    expect(ids).toContain('dumbbell-bench');
   });
 
   it('추가 이미지가 필요한 프리셋을 콘텐츠 보완 목록으로 제공한다', () => {
-    expect(getMissingCoachExerciseImages().map((exercise) => exercise.presetId)).toEqual([
-      'lat-pulldown',
-      'dumbbell-bench',
-    ]);
+    expect(getMissingCoachExerciseImages()).toEqual([]);
   });
 });
