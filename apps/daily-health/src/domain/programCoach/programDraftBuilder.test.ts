@@ -45,4 +45,25 @@ describe('AI 프로그램 초안 생성', () => {
     expect(draft.days[1].exercises.find((exercise) => exercise.presetId === 'plank')?.metricType).toBe('time');
     expect(draft.days.flatMap((day) => day.exercises).every((exercise) => exercise.imageKey)).toBe(true);
   });
+
+  it('PPL 근비대 프로그램을 3일 분할로 만든다', () => {
+    const draft = buildCoachProgramDraft('ppl-hypertrophy-v1', 100);
+
+    expect(draft.name).toBe('PPL 근비대 3일');
+    expect(draft.days.map((day) => day.title)).toEqual(['푸시', '풀', '하체']);
+    expect(draft.days[0].exercises.map((exercise) => exercise.presetId)).toContain('bench-press');
+    expect(draft.days[1].exercises.map((exercise) => exercise.presetId)).toContain('lat-pulldown');
+  });
+
+  it('5/3/1 근력 프로그램을 스쿼트·벤치·데드리프트·프레스 분할로 만든다', () => {
+    const draft = buildCoachProgramDraft('five-three-one-strength-v1', 100);
+
+    expect(draft.name).toBe('5/3/1 근력 4일');
+    expect(draft.days.map((day) => day.title)).toEqual(['스쿼트', '벤치 프레스', '데드리프트', '오버헤드 프레스']);
+    expect(draft.days[0].exercises[0]).toMatchObject({
+      presetId: 'squat',
+      setTargets: [5, 5, 5],
+      setWeights: [0, 0, 0],
+    });
+  });
 });
