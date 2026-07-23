@@ -32,6 +32,7 @@ import { NumericStepper } from '../components/NumericStepper';
 import { OptionPills } from '../components/OptionPills';
 import { ToggleRow } from '../components/ToggleRow';
 import { ExerciseImage } from '../components/ExerciseImage';
+import { OneRepMaxSuggestModal } from '../components/OneRepMaxSuggestModal';
 import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
 import { SyncService } from '../../infrastructure/sync/SyncService';
@@ -382,6 +383,14 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     return day?.exercises.find((ex) => ex.id === repInputTarget.exerciseId) ?? null;
   }, [repInputTarget, days]);
 
+  const [oneRepMaxTarget, setOneRepMaxTarget] = useState<{ dayId: string; exerciseId: string } | null>(null);
+
+  const oneRepMaxExercise = useMemo(() => {
+    if (!oneRepMaxTarget) return null;
+    const day = days.find((d) => d.id === oneRepMaxTarget.dayId);
+    return day?.exercises.find((ex) => ex.id === oneRepMaxTarget.exerciseId) ?? null;
+  }, [oneRepMaxTarget, days]);
+
   const [repInputValue, setRepInputValue] = useState('');
   const repInputRef = useRef<TextInput | null>(null);
   const [bulkAdjustMode, setBulkAdjustMode] = useState<Record<string, 'reps' | 'weight'>>({});
@@ -729,6 +738,21 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       }));
     },
     [updateDay]
+  );
+
+  const handleApplyOneRepMaxSuggestion = useCallback(
+    (setWeights: number[]) => {
+      if (!oneRepMaxTarget || setWeights.length === 0) {
+        return;
+      }
+      const { dayId, exerciseId } = oneRepMaxTarget;
+      updateExercise(dayId, exerciseId, (exercise) => ({
+        ...exercise,
+        setWeights,
+      }));
+      setOneRepMaxTarget(null);
+    },
+    [oneRepMaxTarget, updateExercise]
   );
 
   const handleAddReference = useCallback(
@@ -1678,6 +1702,14 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                                 <Text style={styles.setActionButtonText}>전체 +1</Text>
                               </Pressable>
                             </View>
+                            {metricType === 'weight' ? (
+                              <Pressable
+                                style={styles.oneRepMaxButton}
+                                onPress={() => setOneRepMaxTarget({ dayId: selectedDay.id, exerciseId: exercise.id })}
+                              >
+                                <Text style={styles.oneRepMaxButtonText}>1RM로 제안</Text>
+                              </Pressable>
+                            ) : null}
                           </View>
                         </View>
                         <View style={styles.exerciseControlsRow}>
@@ -2186,6 +2218,12 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
           </Pressable>
         </Pressable>
       </Modal>
+      <OneRepMaxSuggestModal
+        exercise={oneRepMaxExercise}
+        minPlateWeight={settings.equipment.minPlateWeight}
+        onApply={handleApplyOneRepMaxSuggestion}
+        onDismiss={() => setOneRepMaxTarget(null)}
+      />
     </SafeAreaView >
   );
 };
@@ -2779,6 +2817,21 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontSize: 12,
     fontWeight: '600',
+  },
+  oneRepMaxButton: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#7C3AED',
+    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+  },
+  oneRepMaxButtonText: {
+    color: '#C4B5FD',
+    fontSize: 12,
+    fontWeight: '700',
   },
   inlineControl: {
     flex: 1,

@@ -1,5 +1,6 @@
 import { EXERCISE_PRESETS } from '../../../domain/constants/exerciseCatalog';
 import type { WorkoutSessionLog } from '../../../domain/entities/workoutLog';
+import { estimateOneRepMax } from '../../../domain/oneRepMax';
 
 const createUtcDate = (year: number, month: number, day: number): Date => new Date(Date.UTC(year, month, day));
 const parseDateKey = (value: string): Date => {
@@ -12,15 +13,6 @@ const startOfWeek = (date: Date): Date => {
 };
 const formatDateKey = (date: Date): string => date.toISOString().slice(0, 10);
 const safeNumber = (value?: number | null): number => (Number.isFinite(value) ? (value as number) : 0);
-// Epley formula: 1RM = weight * (1 + reps / 30)
-const estimateOneRepMax = (weightKg: number, reps: number): number => {
-  const safeWeight = safeNumber(weightKg);
-  const safeReps = Math.max(1, Math.round(reps));
-  if (safeWeight <= 0) {
-    return 0;
-  }
-  return safeWeight * (1 + safeReps / 30);
-};
 
 const normalizeExerciseName = (value: string): string =>
   value.toLowerCase().replace(/[\s\-_./()]+/g, '');
