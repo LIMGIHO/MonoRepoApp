@@ -1,4 +1,4 @@
-import { requireOptionalNativeModule } from 'expo';
+import { NativeModules } from 'react-native';
 
 type GenAiCoachNativeModule = {
   getStatus(): Promise<string>;
@@ -6,7 +6,8 @@ type GenAiCoachNativeModule = {
   generate(prompt: string): Promise<string>;
 };
 
-const nativeModule = requireOptionalNativeModule<GenAiCoachNativeModule>('GenAiCoach');
+// GenAiCoach is registered through a ReactPackage, not Expo Modules.
+const nativeModule = NativeModules.GenAiCoach as GenAiCoachNativeModule | undefined;
 
 export default {
   getStatus: (): Promise<string> => nativeModule?.getStatus() ?? Promise.resolve('UNAVAILABLE'),
