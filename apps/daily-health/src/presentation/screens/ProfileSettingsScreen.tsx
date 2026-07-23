@@ -14,9 +14,32 @@ import giho3SplitHistory from '../../../backups/giho-3split-history.json';
 import { RevenueCatService } from '@packages/lib/payment';
 import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
 import { derivePremiumStateFromCustomerInfo } from '../../application/services/premiumStatus';
+import type { TrainingEquipment, TrainingExperience, TrainingGoal } from '../../domain/entities/trainingProfile';
 
 const ADMIN_HISTORY_UPLOAD_EMAIL = 'lasid84@gmail.com';
 const PREMIUM_PRICE_TEXT = '2,900';
+
+const EQUIPMENT_OPTIONS: Array<{ value: TrainingEquipment; label: string }> = [
+  { value: 'barbell', label: '랙·바벨' },
+  { value: 'dumbbell', label: '덤벨' },
+  { value: 'machine', label: '머신' },
+  { value: 'cable', label: '케이블' },
+  { value: 'kettlebell', label: '케틀벨' },
+  { value: 'bodyweight', label: '맨몸' },
+];
+
+const GOAL_OPTIONS: Array<{ value: TrainingGoal; label: string }> = [
+  { value: 'hypertrophy', label: '근비대' },
+  { value: 'strength', label: '근력' },
+  { value: 'endurance', label: '근지구력' },
+  { value: 'fatLoss', label: '체지방 감량' },
+];
+
+const EXPERIENCE_OPTIONS: Array<{ value: TrainingExperience; label: string }> = [
+  { value: 'beginner', label: '초급' },
+  { value: 'intermediate', label: '중급' },
+  { value: 'advanced', label: '고급' },
+];
 
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,6 +104,24 @@ export const ProfileSettingsScreen: React.FC = () => {
   const [gihoUploadDone, setGihoUploadDone] = useState(false);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [blockedUserNicknames, setBlockedUserNicknames] = useState<Record<string, string>>({});
+
+  const updateTrainingProfile = useCallback((patch: Partial<typeof profile.trainingProfile>) => {
+    updateProfile({
+      trainingProfile: {
+        ...profile.trainingProfile,
+        ...patch,
+      },
+    });
+  }, [profile.trainingProfile, updateProfile]);
+
+  const toggleEquipment = useCallback((equipment: TrainingEquipment) => {
+    const selected = profile.trainingProfile.equipment;
+    updateTrainingProfile({
+      equipment: selected.includes(equipment)
+        ? selected.filter((value) => value !== equipment)
+        : [...selected, equipment],
+    });
+  }, [profile.trainingProfile.equipment, updateTrainingProfile]);
 
   const parseRemoteUpdatedAt = useCallback((value: unknown): number | null => {
     if (typeof value === 'number' && Number.isFinite(value)) {
@@ -971,6 +1012,82 @@ export const ProfileSettingsScreen: React.FC = () => {
         </View>
       </View>
 
+      <View style={styles.card}>
+        <Text style={styles.headerTitle}>AI 운동 도우미 설정</Text>
+        <Text style={styles.headerHelper}>운동 프로그램 생성과 수정에만 사용되며, 통증·질환 정보는 저장하지 않아요.</Text>
+
+        <Text style={styles.inputLabel}>사용 가능한 장비</Text>
+        <View style={styles.optionGrid}>
+          {EQUIPMENT_OPTIONS.map((option) => (
+            <Pressable
+              key={option.value}
+              style={[
+                styles.optionChip,
+                profile.trainingProfile.equipment.includes(option.value) && styles.optionChipSelected,
+              ]}
+              onPress={() => toggleEquipment(option.value)}
+            >
+              <Text style={[
+                styles.optionChipText,
+                profile.trainingProfile.equipment.includes(option.value) && styles.optionChipTextSelected,
+              ]}>{option.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.inputLabel}>목표</Text>
+        <View style={styles.optionGrid}>
+          {GOAL_OPTIONS.map((option) => (
+            <Pressable
+              key={option.value}
+              style={[styles.optionChip, profile.trainingProfile.goal === option.value && styles.optionChipSelected]}
+              onPress={() => updateTrainingProfile({ goal: option.value })}
+            >
+              <Text style={[styles.optionChipText, profile.trainingProfile.goal === option.value && styles.optionChipTextSelected]}>{option.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.inputLabel}>주당 운동 횟수</Text>
+        <View style={styles.optionGrid}>
+          {[2, 3, 4, 5, 6].map((sessionsPerWeek) => (
+            <Pressable
+              key={sessionsPerWeek}
+              style={[styles.optionChip, profile.trainingProfile.sessionsPerWeek === sessionsPerWeek && styles.optionChipSelected]}
+              onPress={() => updateTrainingProfile({ sessionsPerWeek })}
+            >
+              <Text style={[styles.optionChipText, profile.trainingProfile.sessionsPerWeek === sessionsPerWeek && styles.optionChipTextSelected]}>{sessionsPerWeek}회</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.inputLabel}>1회 운동 시간</Text>
+        <View style={styles.optionGrid}>
+          {[45, 60, 70, 90].map((sessionMinutes) => (
+            <Pressable
+              key={sessionMinutes}
+              style={[styles.optionChip, profile.trainingProfile.sessionMinutes === sessionMinutes && styles.optionChipSelected]}
+              onPress={() => updateTrainingProfile({ sessionMinutes })}
+            >
+              <Text style={[styles.optionChipText, profile.trainingProfile.sessionMinutes === sessionMinutes && styles.optionChipTextSelected]}>{sessionMinutes}분</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.inputLabel}>운동 경험</Text>
+        <View style={styles.optionGrid}>
+          {EXPERIENCE_OPTIONS.map((option) => (
+            <Pressable
+              key={option.value}
+              style={[styles.optionChip, profile.trainingProfile.experience === option.value && styles.optionChipSelected]}
+              onPress={() => updateTrainingProfile({ experience: option.value })}
+            >
+              <Text style={[styles.optionChipText, profile.trainingProfile.experience === option.value && styles.optionChipTextSelected]}>{option.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
       {/* 커뮤니티 관리 */}
       {blockedUserIds.length > 0 && (
         <View style={[styles.card, { marginTop: 20 }]}>
@@ -1219,5 +1336,30 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontSize: 15,
     fontWeight: '600',
+  },
+  optionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  optionChip: {
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 10,
+    backgroundColor: '#0C1424',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  optionChipSelected: {
+    borderColor: '#27AE60',
+    backgroundColor: '#123525',
+  },
+  optionChipText: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  optionChipTextSelected: {
+    color: '#86EFAC',
   },
 });

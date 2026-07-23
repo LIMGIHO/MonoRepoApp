@@ -79,6 +79,15 @@ export type ProgramSettings = {
   autoProgressionEnabled: boolean;
 };
 
+export type ProgramOrigin = 'manual' | 'community' | 'ai';
+
+export type AiProgramMetadata = {
+  templateId: string;
+  templateVersion: number;
+  appliedAt: number;
+  changes: string[];
+};
+
 export type WorkoutProgram = {
   id: string;
   name: string;
@@ -86,6 +95,8 @@ export type WorkoutProgram = {
   days: ProgramDay[];
   settings: ProgramSettings;
   isDefault?: boolean;
+  origin?: ProgramOrigin;
+  aiMetadata?: AiProgramMetadata;
   createdAt: number;
   updatedAt: number;
 };
@@ -97,6 +108,8 @@ export type ProgramDraft = {
   days: ProgramDay[];
   settings?: ProgramSettings;
   isDefault?: boolean;
+  origin?: ProgramOrigin;
+  aiMetadata?: AiProgramMetadata;
 };
 
 export type ProgramSummary = Pick<WorkoutProgram, 'id' | 'name' | 'splitCount' | 'updatedAt' | 'isDefault'>;

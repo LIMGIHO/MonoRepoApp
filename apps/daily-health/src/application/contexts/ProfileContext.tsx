@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import type { BodyProfile } from '../../domain/entities/profile';
-import { createEmptyProfile } from '../../domain/entities/profile';
+import { createEmptyProfile, hydrateBodyProfile } from '../../domain/entities/profile';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 
@@ -25,7 +25,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     AppStorage.getProfile(userId)
       .then((stored) => {
         if (stored) {
-          setProfile(stored);
+          setProfile(hydrateBodyProfile(stored));
         }
       })
       .finally(() => setLoading(false));

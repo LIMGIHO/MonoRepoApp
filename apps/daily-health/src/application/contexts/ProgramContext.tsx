@@ -381,6 +381,8 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       days: normalizedDays,
       settings: normalizeSettings(draft.settings),
       isDefault: draft.isDefault ?? false,
+      origin: draft.origin ?? 'manual',
+      aiMetadata: draft.aiMetadata,
       createdAt: now,
       updatedAt: now,
     };
