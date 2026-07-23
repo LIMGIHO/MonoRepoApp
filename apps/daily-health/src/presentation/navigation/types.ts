@@ -37,6 +37,7 @@ export type RootStackParamList = {
   ProgramEditor: {
     programId?: string;
   };
+  ProgramCoach: undefined;
   ProfileSettings: undefined;
   AccessibilitySettings: undefined;
   WorkoutLog: {

@@ -34,6 +34,7 @@ import type {
 import { ProgramSharingProvider } from './src/application/contexts/ProgramSharingContext';
 import { useWorkoutLogContext } from './src/application/contexts/WorkoutLogContext';
 import { ProgramEditorScreen } from './src/presentation/screens/ProgramEditorScreen';
+import { ProgramCoachScreen } from './src/presentation/screens/ProgramCoachScreen';
 import { PremiumProvider } from './src/application/contexts/PremiumContext';
 import { communityTabButtonRef } from './src/presentation/navigation/tabButtonRefs';
 import { update } from '@packages/lib';
@@ -197,6 +198,7 @@ const RootNavigator: React.FC = () => {
               title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
             })}
           />,
+          <Stack.Screen key="ProgramCoach" name="ProgramCoach" component={ProgramCoachScreen} options={{ title: 'AI 운동 도우미' }} />,
           <Stack.Screen
             key="ProfileSettings"
             name="ProfileSettings"

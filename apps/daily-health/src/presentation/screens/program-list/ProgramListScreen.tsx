@@ -721,6 +721,12 @@ export const ProgramListScreen: React.FC = () => {
           onReplayTutorial={handleReplayHomeCoach}
           createButtonRef={createProgramButtonRef}
         />
+        <Pressable
+          onPress={() => navigation.navigate('ProgramCoach' as never)}
+          style={{ marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: '#123525', borderWidth: 1, borderColor: '#27AE60' }}
+        >
+          <Text style={{ color: '#86EFAC', textAlign: 'center', fontWeight: '800' }}>AI 운동 도우미로 프로그램 만들기</Text>
+        </Pressable>
 
         {sortedPrograms.length === 0 ? (
           <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />
