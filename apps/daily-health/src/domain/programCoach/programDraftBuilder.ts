@@ -1,9 +1,15 @@
 import { getCoachExerciseCatalog } from '../constants/coachExerciseCatalog';
 import { STRONGLIFTS_FIVE_BY_FIVE_NOTES } from '../constants/strongLiftsFiveByFive';
-import type { ProgramDay, ProgramDraft, ProgramExercise } from '../entities/program';
+import type { ExerciseMetricType, ProgramDay, ProgramDraft, ProgramExercise } from '../entities/program';
 import type { ProgramTemplateId } from './templateSelection';
 
-const exercise = (presetId: string, sets: number, reps: number, restSeconds: number): ProgramExercise => {
+const exercise = (
+  presetId: string,
+  sets: number,
+  reps: number,
+  restSeconds: number,
+  metricType: ExerciseMetricType = 'weight'
+): ProgramExercise => {
   const definition = getCoachExerciseCatalog().find((item) => item.presetId === presetId);
   if (!definition) {
     throw new Error(`AI 카탈로그에 없는 운동입니다: ${presetId}`);
@@ -24,7 +30,7 @@ const exercise = (presetId: string, sets: number, reps: number, restSeconds: num
     offlineNotes: null,
     referenceResources: [],
     autoIncrementKg: presetId === 'deadlift' ? 5 : 2.5,
-    metricType: 'weight',
+    metricType,
   };
 };
 
@@ -52,13 +58,54 @@ const buildStrongLifts = (): Pick<ProgramDraft, 'name' | 'splitCount' | 'days'> 
   ],
 });
 
+const buildUpperLowerHypertrophy = (): Pick<ProgramDraft, 'name' | 'splitCount' | 'days'> => ({
+  name: '상하체 근비대 4일',
+  splitCount: 4,
+  days: [
+    day('coach-upper-a', '상체 A', [
+      exercise('dumbbell-bench', 3, 8, 120),
+      exercise('barbell-row', 3, 8, 120),
+      exercise('overhead-press', 3, 10, 90),
+      exercise('shoulder-lateral-raise', 3, 12, 60),
+      exercise('tricep-pushdown', 3, 12, 60),
+      exercise('bicep-curl', 3, 12, 60),
+    ]),
+    day('coach-lower-a', '하체 A', [
+      exercise('squat', 4, 8, 150),
+      exercise('romanian-deadlift', 3, 10, 120),
+      exercise('hip-thrust', 3, 10, 90),
+      exercise('plank', 3, 45, 60, 'time'),
+    ]),
+    day('coach-upper-b', '상체 B', [
+      exercise('bench-press', 3, 10, 120),
+      exercise('pull-up', 3, 8, 120),
+      exercise('incline-bench', 3, 10, 90),
+      exercise('shoulder-lateral-raise', 3, 15, 60),
+      exercise('tricep-pushdown', 3, 12, 60),
+      exercise('bicep-curl', 3, 12, 60),
+    ]),
+    day('coach-lower-b', '하체 B', [
+      exercise('deadlift', 3, 6, 150),
+      exercise('front-squat', 3, 10, 120),
+      exercise('hip-thrust', 3, 12, 90),
+      exercise('leg-raise', 3, 12, 60),
+    ]),
+  ],
+});
+
 export const buildCoachProgramDraft = (templateId: ProgramTemplateId, appliedAt: number): ProgramDraft => {
-  if (templateId !== 'stronglifts-5x5-v1') {
+  const template = templateId === 'stronglifts-5x5-v1'
+    ? buildStrongLifts()
+    : templateId === 'upper-lower-hypertrophy-v1'
+      ? buildUpperLowerHypertrophy()
+      : null;
+
+  if (!template) {
     throw new Error(`아직 생성할 수 없는 템플릿입니다: ${templateId}`);
   }
 
   return {
-    ...buildStrongLifts(),
+    ...template,
     origin: 'ai',
     aiMetadata: {
       templateId,

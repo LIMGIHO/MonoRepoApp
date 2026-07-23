@@ -30,4 +30,19 @@ describe('AI 프로그램 초안 생성', () => {
       imageKey: 'deadlift',
     });
   });
+
+  it('상하체 근비대 프로그램을 주 4회 분할로 만든다', () => {
+    const draft = buildCoachProgramDraft('upper-lower-hypertrophy-v1', 100);
+
+    expect(draft).toMatchObject({
+      name: '상하체 근비대 4일',
+      splitCount: 4,
+      origin: 'ai',
+    });
+    expect(draft.days.map((day) => day.title)).toEqual(['상체 A', '하체 A', '상체 B', '하체 B']);
+    expect(draft.days[0].exercises.map((exercise) => exercise.presetId)).toContain('dumbbell-bench');
+    expect(draft.days[1].exercises.map((exercise) => exercise.presetId)).toContain('romanian-deadlift');
+    expect(draft.days[1].exercises.find((exercise) => exercise.presetId === 'plank')?.metricType).toBe('time');
+    expect(draft.days.flatMap((day) => day.exercises).every((exercise) => exercise.imageKey)).toBe(true);
+  });
 });
