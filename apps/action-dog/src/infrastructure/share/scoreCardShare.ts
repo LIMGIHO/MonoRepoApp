@@ -38,7 +38,15 @@ const cleanStaleShareFiles = async (keepUri: string): Promise<void> => {
   }
 };
 
-export const shareScoreCard = async (
+// 진행 중인 공유 하나만 허용한다(ActionDogAudioManager의 initializing/warming/priming과 동일한
+// 관용구). 결과 공유 버튼을 연타하면 두 번째 호출이 새 캡처를 또 시작하는 대신 같은 Promise를
+// 공유받아 기다린다 — 재진입을 막지 않으면, 나중 호출이 쓴 파일을 먼저 호출의 cleanStaleShareFiles가
+// "내가 아는 keepName이 아니다"라고 보고 지워버릴 수 있고, 그러면 나중 호출의 shareAsync가 이미
+// 삭제된 파일을 가리키게 된다. finally에서 항상 null로 되돌리므로, 공유가 실패하거나 예외가 나도
+// 모듈이 영구히 멈추지 않고 다음 호출이 새로 시작할 수 있다.
+let sharing: Promise<ShareScoreCardResult> | null = null;
+
+const performShare = async (
   cardRef: React.RefObject<View | null>,
   score: number,
 ): Promise<ShareScoreCardResult> => {
@@ -60,13 +68,16 @@ export const shareScoreCard = async (
     });
     capturedUri = dir + buildShareCacheFileName(score);
     await FileSystem.copyAsync({ from: tmpUri, to: capturedUri });
-  } catch {
+  } catch (error) {
+    if (__DEV__) {
+      console.warn('[ActionDog] score card capture failed', error);
+    }
     return { shared: false, reason: 'capture_failed' };
   }
 
-  // capturedUri가 디스크에 쓰인 뒤에만 정리를 호출한다. 그렇지 않으면 readDirectoryAsync가
-  // 아직 존재하지 않는 파일명을 keepName으로 비교하게 되어 방금 만든 파일이 목록에 없을 뿐이라
-  // 실수로 지워지지는 않지만(다른 stale 파일만 지움), 안전을 위해 항상 쓰기 완료 후 호출한다.
+  // capturedUri는 이미 디스크에 쓰여 있으므로(위 copyAsync 완료) readDirectoryAsync 목록에
+  // 반드시 포함되고 keepName과 정확히 일치해 보존된다. 동시 호출로 인한 삭제 경쟁은 모듈
+  // 상단의 in-flight 가드(sharing)가 애초에 두 번째 캡처가 시작되지 않도록 막아 방지한다.
   await cleanStaleShareFiles(capturedUri);
 
   try {
@@ -84,7 +95,27 @@ export const shareScoreCard = async (
       UTI: 'public.png',
     });
     return { shared: true };
-  } catch {
+  } catch (error) {
+    if (__DEV__) {
+      console.warn('[ActionDog] score card share failed', error);
+    }
     return { shared: false, reason: 'share_error' };
+  }
+};
+
+export const shareScoreCard = async (
+  cardRef: React.RefObject<View | null>,
+  score: number,
+): Promise<ShareScoreCardResult> => {
+  if (sharing) {
+    return sharing;
+  }
+
+  sharing = performShare(cardRef, score);
+
+  try {
+    return await sharing;
+  } finally {
+    sharing = null;
   }
 };
