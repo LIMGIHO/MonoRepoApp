@@ -1,5 +1,5 @@
 import React from 'react';
-import { Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -110,8 +110,10 @@ export function ActionDogGameScreen({
   const announcedMillionUnitRef = React.useRef(0);
   const hasAnnouncedNewRecordRef = React.useRef(false);
   const gameOverMessage = '바닥선에 블록이 닿아 종료되었습니다.';
-  const challengeResult =
-    challengeScore != null ? resolveChallengeResult(state.score, challengeScore) : null;
+  const challengeOutcome =
+    challengeScore != null
+      ? { kind: resolveChallengeResult(state.score, challengeScore), target: challengeScore }
+      : null;
   const guideMessage =
     selectedLane === null
       ? '블록이 있는 열을 먼저 선택하세요.'
@@ -227,8 +229,11 @@ export function ActionDogGameScreen({
     setSharing(true);
     try {
       const result = await shareScoreCard(scoreCardRef, state.score);
-      if (!result.shared && __DEV__) {
-        console.warn('[ActionDog] score card share not completed', result.reason);
+      if (!result.shared) {
+        if (__DEV__) {
+          console.warn('[ActionDog] score card share not completed', result.reason);
+        }
+        Alert.alert('공유 실패', '공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
       }
     } finally {
       setSharing(false);
@@ -769,16 +774,16 @@ export function ActionDogGameScreen({
             <View style={styles.gameOverCard}>
               <Text style={styles.gameOverTitle}>GAME OVER</Text>
               <Text style={styles.gameOverScore}>최종 점수 {state.score}</Text>
-              {challengeResult === 'success' ? (
+              {challengeOutcome === null ? (
+                <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
+              ) : challengeOutcome.kind === 'success' ? (
                 <Text style={[styles.challengeResultText, styles.challengeSuccess]}>
-                  도전 성공! ({(challengeScore as number).toLocaleString('ko-KR')}점 돌파)
-                </Text>
-              ) : challengeResult === 'retry' ? (
-                <Text style={[styles.challengeResultText, styles.challengeRetry]}>
-                  조금만 더! (-{((challengeScore as number) - state.score).toLocaleString('ko-KR')}점)
+                  도전 성공! ({challengeOutcome.target.toLocaleString('ko-KR')}점 돌파)
                 </Text>
               ) : (
-                <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
+                <Text style={[styles.challengeResultText, styles.challengeRetry]}>
+                  조금만 더! (-{(challengeOutcome.target - state.score).toLocaleString('ko-KR')}점)
+                </Text>
               )}
               <View style={styles.gameOverButtonRow}>
                 <Pressable style={[styles.gameOverActionButton, styles.gameOverSecondaryButton]} onPress={onGoHome}>
@@ -794,7 +799,7 @@ export function ActionDogGameScreen({
                   onPress={onRestartRun ?? restart}
                 >
                   <Text style={styles.primaryButtonText}>
-                    {restartLoading ? '준비 중...' : challengeResult !== null ? '다시 도전' : '다시 시작'}
+                    {restartLoading ? '준비 중...' : challengeOutcome !== null ? '다시 도전' : '다시 시작'}
                   </Text>
                 </Pressable>
               </View>
@@ -1136,6 +1141,10 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
   },
-  challengeSuccess: { color: '#66e0a3' },
-  challengeRetry: { color: '#ffb3b3' },
+  challengeSuccess: {
+    color: '#66e0a3',
+  },
+  challengeRetry: {
+    color: '#ffb3b3',
+  },
 });
