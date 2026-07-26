@@ -152,10 +152,14 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
 
           const weightForPlates = resolveWeightForPlates(set);
 
-          const plateSummary =
+          const plateCalculation =
             metricType !== 'time' && weightForPlates > 0
-              ? formatPlateSummary(calculatePlates(weightForPlates, barbellWeight, availablePlates))
+              ? calculatePlates(weightForPlates, barbellWeight, availablePlates)
               : null;
+          const plateSummary = plateCalculation ? formatPlateSummary(plateCalculation) : null;
+          const loadedWeightLabel = plateCalculation && plateCalculation.difference > 0
+            ? `${plateCalculation.loadedWeight.toFixed(1)}kg 세팅`
+            : null;
 
           // Gauge calculation
           const strokeWidth = 4;
@@ -279,6 +283,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                 </Text>
               </Pressable>
               {plateSummary ? <Text style={styles.setCirclePlateText}>{plateSummary}</Text> : null}
+              {loadedWeightLabel ? <Text style={styles.setCirclePlateAdjustmentText}>{loadedWeightLabel}</Text> : null}
               {isEditing ? <View style={styles.editBadge} /> : null}
             </View>
           );

@@ -530,7 +530,15 @@ export const styles = StyleSheet.create({
   setCirclePlateText: {
     color: '#9CA3AF',
     fontSize: 9,
+    lineHeight: 11,
     marginTop: 2,
+    textAlign: 'center',
+  },
+  setCirclePlateAdjustmentText: {
+    color: '#FCD34D',
+    fontSize: 8,
+    lineHeight: 10,
+    marginTop: 1,
     textAlign: 'center',
   },
   plateSummaryText: {
