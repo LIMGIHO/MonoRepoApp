@@ -13,3 +13,7 @@ export const toCoachAvailability = (status: CoachModelStatus): CoachAvailability
 export const shouldShowCoachEntry = (status: CoachModelStatus | undefined): boolean => (
   status === 'AVAILABLE' || status === 'DOWNLOADABLE' || status === 'DOWNLOADING' || status === 'PREPARING'
 );
+
+export const shouldStartCoachModelDownload = (status: CoachModelStatus, isWifiConnected: boolean): boolean => (
+  status === 'DOWNLOADABLE' && isWifiConnected
+);
