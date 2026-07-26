@@ -9,3 +9,7 @@ export const toCoachAvailability = (status: CoachModelStatus): CoachAvailability
   available: status === 'AVAILABLE',
   downloadable: status === 'DOWNLOADABLE',
 });
+
+export const shouldShowCoachEntry = (status: CoachModelStatus | undefined): boolean => (
+  status === 'AVAILABLE' || status === 'DOWNLOADABLE' || status === 'DOWNLOADING'
+);
