@@ -10,9 +10,10 @@ describe('온디바이스 AI 가용성', () => {
     expect(toCoachAvailability('DOWNLOADABLE')).toEqual({ available: false, downloadable: true });
   });
 
-  it('지원 또는 다운로드 가능한 기기에서만 AI 도우미 진입을 노출한다', () => {
+  it('지원, 다운로드 또는 초기 준비 중인 기기에서 AI 도우미 진입을 노출한다', () => {
     expect(shouldShowCoachEntry(undefined)).toBe(false);
     expect(shouldShowCoachEntry('UNAVAILABLE')).toBe(false);
+    expect(shouldShowCoachEntry('PREPARING')).toBe(true);
     expect(shouldShowCoachEntry('DOWNLOADABLE')).toBe(true);
     expect(shouldShowCoachEntry('DOWNLOADING')).toBe(true);
     expect(shouldShowCoachEntry('AVAILABLE')).toBe(true);

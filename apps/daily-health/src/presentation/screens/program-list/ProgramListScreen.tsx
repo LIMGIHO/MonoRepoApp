@@ -101,16 +101,30 @@ export const ProgramListScreen: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-    GenAiCoach.getStatus()
-      .then((status) => {
-        if (active) setCoachStatus(status as CoachModelStatus);
-      })
-      .catch(() => {
-        if (active) setCoachStatus('UNAVAILABLE');
-      });
+    const refreshStatus = () => {
+      GenAiCoach.getStatus()
+        .then((status) => {
+          if (!active) return;
 
-    return () => { active = false; };
+          const nextStatus = status as CoachModelStatus;
+          setCoachStatus(nextStatus);
+          if (nextStatus === 'PREPARING' || nextStatus === 'DOWNLOADING') {
+            refreshTimer = setTimeout(refreshStatus, 15_000);
+          }
+        })
+        .catch(() => {
+          if (active) setCoachStatus('UNAVAILABLE');
+        });
+    };
+
+    refreshStatus();
+
+    return () => {
+      active = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+    };
   }, []);
 
   // 로컬에 저장된 닉네임을 우선 적용 (앱 재시작 시 익명으로 보이는 문제 방지)

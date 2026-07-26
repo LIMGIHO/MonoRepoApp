@@ -1,4 +1,4 @@
-export type CoachModelStatus = 'AVAILABLE' | 'DOWNLOADABLE' | 'DOWNLOADING' | 'UNAVAILABLE';
+export type CoachModelStatus = 'AVAILABLE' | 'DOWNLOADABLE' | 'DOWNLOADING' | 'PREPARING' | 'UNAVAILABLE';
 
 export type CoachAvailability = {
   available: boolean;
@@ -11,5 +11,5 @@ export const toCoachAvailability = (status: CoachModelStatus): CoachAvailability
 });
 
 export const shouldShowCoachEntry = (status: CoachModelStatus | undefined): boolean => (
-  status === 'AVAILABLE' || status === 'DOWNLOADABLE' || status === 'DOWNLOADING'
+  status === 'AVAILABLE' || status === 'DOWNLOADABLE' || status === 'DOWNLOADING' || status === 'PREPARING'
 );

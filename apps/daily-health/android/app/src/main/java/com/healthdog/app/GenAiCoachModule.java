@@ -24,7 +24,13 @@ public class GenAiCoachModule extends ReactContextBaseJavaModule {
     if (Build.VERSION.SDK_INT < 26) { promise.resolve("UNAVAILABLE"); return; }
     Futures.addCallback(model.checkStatus(), new com.google.common.util.concurrent.FutureCallback<Integer>() {
       public void onSuccess(Integer status) { promise.resolve(status == FeatureStatus.AVAILABLE ? "AVAILABLE" : status == FeatureStatus.DOWNLOADABLE ? "DOWNLOADABLE" : status == FeatureStatus.DOWNLOADING ? "DOWNLOADING" : "UNAVAILABLE"); }
-      public void onFailure(@NonNull Throwable error) { promise.resolve("UNAVAILABLE"); }
+      public void onFailure(@NonNull Throwable error) {
+        if (error instanceof GenAiException && ((GenAiException) error).getErrorCode() == 606) {
+          promise.resolve("PREPARING");
+          return;
+        }
+        promise.resolve("UNAVAILABLE");
+      }
     }, MoreExecutors.directExecutor());
   }
   @ReactMethod public void generate(String prompt, Promise promise) {
