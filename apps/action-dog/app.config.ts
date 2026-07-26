@@ -67,6 +67,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     './plugins/with-android-api36',
+    './plugins/with-legacy-back',
     'react-native-edge-to-edge',
     [
       'react-native-google-mobile-ads',
