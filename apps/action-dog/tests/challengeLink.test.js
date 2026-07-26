@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHALLENGE_PERSIST_TTL_MS,
   MAX_CHALLENGE_SCORE,
   buildChallengeUrl,
+  isValidChallengeScore,
   parseChallengeUrl,
+  parseStoredChallenge,
   resolveChallengeResult,
+  serializeChallengeState,
 } from '../src/application/challengeLink';
 
 describe('parseChallengeUrl', () => {
@@ -88,5 +92,72 @@ describe('resolveChallengeResult', () => {
 
   it('내 점수가 도전 점수 미만이면 retry', () => {
     expect(resolveChallengeResult(99, 100)).toBe('retry');
+  });
+});
+
+describe('parseStoredChallenge', () => {
+  const NOW = 1_700_000_000_000;
+
+  it('방금 저장한 값은 복원된다', () => {
+    const raw = serializeChallengeState(12345, NOW);
+    expect(parseStoredChallenge(raw, NOW)).toEqual({ score: 12345 });
+  });
+
+  it('TTL 이내면 복원된다', () => {
+    const raw = serializeChallengeState(500, NOW - (CHALLENGE_PERSIST_TTL_MS - 1));
+    expect(parseStoredChallenge(raw, NOW)).toEqual({ score: 500 });
+  });
+
+  it('TTL을 넘기면 복원하지 않는다 — 다음날 일반 실행은 기존 화면과 같아야 한다', () => {
+    const raw = serializeChallengeState(500, NOW - (CHALLENGE_PERSIST_TTL_MS + 1));
+    expect(parseStoredChallenge(raw, NOW)).toBeNull();
+  });
+
+  it('점수 0도 복원된다', () => {
+    const raw = serializeChallengeState(0, NOW);
+    expect(parseStoredChallenge(raw, NOW)).toEqual({ score: 0 });
+  });
+
+  it('MAX_CHALLENGE_SCORE를 넘는 저장값은 복원하지 않는다', () => {
+    const raw = JSON.stringify({ score: MAX_CHALLENGE_SCORE + 1, savedAtMs: NOW });
+    expect(parseStoredChallenge(raw, NOW)).toBeNull();
+  });
+
+  it('정수가 아닌 점수는 복원하지 않는다', () => {
+    expect(parseStoredChallenge(JSON.stringify({ score: 12.5, savedAtMs: NOW }), NOW)).toBeNull();
+  });
+
+  it('구버전 포맷(숫자 문자열)은 복원하지 않는다', () => {
+    expect(parseStoredChallenge('12345', NOW)).toBeNull();
+  });
+
+  it('손상된 값/빈 값은 복원하지 않는다', () => {
+    expect(parseStoredChallenge('{oops', NOW)).toBeNull();
+    expect(parseStoredChallenge('', NOW)).toBeNull();
+    expect(parseStoredChallenge(null, NOW)).toBeNull();
+    expect(parseStoredChallenge(undefined, NOW)).toBeNull();
+    expect(parseStoredChallenge('null', NOW)).toBeNull();
+  });
+
+  it('savedAtMs가 없거나 숫자가 아니면 복원하지 않는다', () => {
+    expect(parseStoredChallenge(JSON.stringify({ score: 10 }), NOW)).toBeNull();
+    expect(parseStoredChallenge(JSON.stringify({ score: 10, savedAtMs: 'x' }), NOW)).toBeNull();
+  });
+
+  it('미래 시각으로 저장된 값은 신뢰하지 않는다', () => {
+    const raw = serializeChallengeState(10, NOW + 60_000);
+    expect(parseStoredChallenge(raw, NOW)).toBeNull();
+  });
+});
+
+describe('isValidChallengeScore', () => {
+  it('0 이상 MAX 이하 정수만 유효하다', () => {
+    expect(isValidChallengeScore(0)).toBe(true);
+    expect(isValidChallengeScore(MAX_CHALLENGE_SCORE)).toBe(true);
+    expect(isValidChallengeScore(MAX_CHALLENGE_SCORE + 1)).toBe(false);
+    expect(isValidChallengeScore(-1)).toBe(false);
+    expect(isValidChallengeScore(1.5)).toBe(false);
+    expect(isValidChallengeScore(Number.NaN)).toBe(false);
+    expect(isValidChallengeScore(Number.POSITIVE_INFINITY)).toBe(false);
   });
 });
