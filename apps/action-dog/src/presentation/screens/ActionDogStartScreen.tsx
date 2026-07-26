@@ -16,6 +16,8 @@ interface ActionDogStartScreenProps {
   authErrorMessage: string | null;
   onLogin: () => Promise<boolean>;
   onLogout: () => Promise<void>;
+  challengeScore?: number | null;
+  onExitChallenge?: () => void;
 }
 
 const TOP_RANK_LIMIT = 10;
@@ -54,6 +56,8 @@ export function ActionDogStartScreen({
   authErrorMessage,
   onLogin,
   onLogout,
+  challengeScore,
+  onExitChallenge,
 }: ActionDogStartScreenProps) {
   const insets = useSafeAreaInsets();
   const [tutorialVisible, setTutorialVisible] = React.useState(false);
@@ -165,6 +169,16 @@ export function ActionDogStartScreen({
             </Text>
           </Pressable>
           {authErrorMessage ? <Text style={styles.authErrorText}>{authErrorMessage}</Text> : null}
+          {challengeScore != null ? (
+            <View style={styles.challengeBanner}>
+              <Text style={styles.challengeBannerText}>{`${challengeScore.toLocaleString('ko-KR')}점 기록에 도전합니다`}</Text>
+              {onExitChallenge ? (
+                <Pressable style={styles.challengeBannerExit} onPress={onExitChallenge}>
+                  <Text style={styles.challengeBannerExitText}>도전 그만두기</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           <Pressable style={[styles.startButton, startLoading && styles.startButtonDisabled]} disabled={startLoading} onPress={() => void onStart()}>
             <Text style={styles.startButtonText}>{startLoading ? '준비 중...' : 'START'}</Text>
           </Pressable>
@@ -359,6 +373,32 @@ const styles = StyleSheet.create({
     color: '#ffb2b2',
     fontSize: 11,
     fontWeight: '600',
+  },
+  challengeBanner: {
+    width: '100%',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#f4c64d',
+    backgroundColor: '#1e2642',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  challengeBannerText: {
+    color: '#ffd84d',
+    fontSize: 18,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  challengeBannerExit: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  challengeBannerExitText: {
+    color: '#8ea0d0',
+    fontSize: 12,
+    fontWeight: '700',
   },
   startButton: {
     height: 52,
