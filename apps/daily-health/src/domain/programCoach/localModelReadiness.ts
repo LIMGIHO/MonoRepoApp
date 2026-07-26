@@ -26,9 +26,9 @@ export const toCoachEntryState = (
 
   return {
     kind: 'missing',
-    modelName: 'Gemma 3n E2B',
-    bytesTotal: 2_965_000_000,
-    noticeUrl: 'https://ai.google.dev/gemma/terms',
+    modelName: 'Qwen2.5 1.5B Instruct',
+    bytesTotal: 1_597_931_520,
+    noticeUrl: 'https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct',
   };
 };
 

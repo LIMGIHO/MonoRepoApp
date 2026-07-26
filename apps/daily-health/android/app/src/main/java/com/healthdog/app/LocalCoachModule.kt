@@ -16,6 +16,7 @@ import com.healthdog.app.localcoach.DownloadProgress
 import com.healthdog.app.localcoach.LiteRtCoachRuntime
 import com.healthdog.app.localcoach.LocalCoachState
 import com.healthdog.app.localcoach.ModelManifest
+import com.healthdog.app.localcoach.ModelManifestSource
 import com.healthdog.app.localcoach.ModelManifestVerifier
 import com.healthdog.app.localcoach.ModelStore
 import com.healthdog.app.localcoach.ResumableModelDownloader
@@ -27,6 +28,11 @@ class LocalCoachModule(private val context: ReactApplicationContext) : ReactCont
   private val executor = Executors.newSingleThreadExecutor()
   private val runtime = LiteRtCoachRuntime(context)
   private val client = OkHttpClient()
+  private val manifestSource = ModelManifestSource {
+    context.resources.openRawResource(R.raw.local_coach_default_manifest).use { input ->
+      input.readBytes().toString(Charsets.UTF_8)
+    }
+  }
 
   override fun getName(): String = "LocalCoach"
 
@@ -90,8 +96,7 @@ class LocalCoachModule(private val context: ReactApplicationContext) : ReactCont
     check(BuildConfig.LOCAL_COACH_MANIFEST_URL.startsWith("https://")) { "Local coach manifest URL must use HTTPS." }
     val request = Request.Builder().url(BuildConfig.LOCAL_COACH_MANIFEST_URL).build()
     client.newCall(request).execute().use { response ->
-      check(response.isSuccessful) { "Model manifest request failed: HTTP ${response.code}" }
-      return ModelManifest.parse(requireNotNull(response.body).string())
+      return ModelManifest.parse(manifestSource.resolve(response.code, response.body?.string().orEmpty()))
     }
   }
 
@@ -104,9 +109,9 @@ class LocalCoachModule(private val context: ReactApplicationContext) : ReactCont
   private fun stateMap(name: String, reasons: List<String>): WritableMap = Arguments.createMap().apply {
     putString("state", name)
     if (name == "MISSING") {
-      putString("modelName", "Gemma 3n E2B")
-      putDouble("bytesTotal", 2_965_000_000.0)
-      putString("noticeUrl", "https://ai.google.dev/gemma/terms")
+      putString("modelName", "Qwen2.5 1.5B Instruct")
+      putDouble("bytesTotal", 1_597_931_520.0)
+      putString("noticeUrl", "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct")
     }
     if (reasons.isNotEmpty()) {
       putArray("reasons", Arguments.fromList(reasons))

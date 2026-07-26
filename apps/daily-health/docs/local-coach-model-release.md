@@ -1,46 +1,35 @@
 # 로컬 AI 모델 배포 절차
 
-이 앱은 APK에 모델을 포함하지 않는다. 앱 내 공개키로 검증되는 서명 매니페스트와 모델 파일을 Firebase Storage에 배포한다.
+앱은 APK에 모델을 포함하지 않는다. 모델은 최초 사용 시 Wi-Fi로 내려받고, 앱에 포함된 공개키로 서명 매니페스트와 SHA-256을 검증한다.
 
-## 사전 조건
+## 현재 기본 배포
 
-- Hugging Face에서 `google/gemma-3n-E2B-it-litert-lm` 이용약관을 운영자 계정으로 수락한다.
-- 배포 대상 `*.litertlm` 파일을 내려받아 검증한다. 모델 파일은 저장소에 커밋하지 않는다.
-- 매니페스트 개인키는 운영자 비밀 저장소에만 보관한다. 현재 개발 키의 공개키는 Android 앱에 포함돼 있으므로, 개인키를 분실하면 새 키 쌍과 앱 업데이트가 필요하다.
+- 기본 모델: `litert-community/Qwen2.5-1.5B-Instruct`의 LiteRT-LM 아티팩트
+- 모델 파일: Hugging Face의 공개 HTTPS URL
+- 기본 매니페스트: `android/app/src/main/res/raw/local_coach_default_manifest.json`
+- 기본 매니페스트는 앱 공개키로 서명돼 있으며, Firebase Storage 매니페스트 URL이 `404`일 때만 사용한다.
 
-## 파일과 URL
+모델 대화, 프롬프트, 운동 프로그램 데이터는 모델 다운로드 URL로 전송되지 않는다. 다운로드 요청에는 일반적인 네트워크 메타데이터만 포함될 수 있다.
 
-- 모델: `gs://healthdog-e88ec.firebasestorage.app/local-coach/gemma-3n-e2b/<version>/model.litertlm`
-- 매니페스트: `gs://healthdog-e88ec.firebasestorage.app/local-coach/gemma-3n-e2b/manifest.json`
-- 앱 기본 매니페스트 URL: `https://firebasestorage.googleapis.com/v0/b/healthdog-e88ec.firebasestorage.app/o/local-coach%2Fgemma-3n-e2b%2Fmanifest.json?alt=media`
+## Firebase 원격 배포 전환
 
-## 배포
+Firebase Storage 버킷을 프로비저닝한 뒤에는 원격 매니페스트를 배포할 수 있다. 원격 매니페스트가 `2xx`로 응답하면 앱은 기본 매니페스트 대신 원격 값을 사용한다. 네트워크 오류, 5xx, 서명 불일치는 기본값으로 우회하지 않고 실패 처리한다.
 
-1. 모델 파일을 버전 경로에 업로드한다.
-
-```bash
-gcloud storage cp /secure/model.litertlm \
-  gs://healthdog-e88ec.firebasestorage.app/local-coach/gemma-3n-e2b/2026-07-26/model.litertlm
-```
-
-2. 업로드한 파일의 공개 다운로드 URL을 넣어 서명 매니페스트를 만든다.
+1. 새 `*.litertlm` 모델 파일을 신뢰할 수 있는 HTTPS 또는 Firebase Storage 경로에 업로드한다.
+2. 실제 모델 파일로 SHA-256과 서명을 포함한 매니페스트를 만든다.
 
 ```bash
 node apps/daily-health/scripts/create_local_coach_manifest.mjs \
   --model=/secure/model.litertlm \
   --private-key=/secure/local-coach-manifest-signing-private.pem \
-  --model-id=gemma-3n-e2b \
+  --model-id=qwen2.5-1.5b-instruct \
   --version=2026-07-26 \
-  --download-url='https://firebasestorage.googleapis.com/v0/b/healthdog-e88ec.firebasestorage.app/o/local-coach%2Fgemma-3n-e2b%2F2026-07-26%2Fmodel.litertlm?alt=media' \
-  --notice-url=https://ai.google.dev/gemma/terms \
+  --download-url='https://storage.googleapis.com/<bucket>/local-coach/<version>/model.litertlm' \
+  --notice-url=https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct \
   --output=/secure/manifest.json
 ```
 
-3. 매니페스트를 기본 경로에 올린 뒤, 물리 기기에서 새 설치와 이어받기를 각각 확인한다.
+3. 서명된 `manifest.json`을 `LOCAL_COACH_MANIFEST_URL`에 배포한다.
+4. 새 설치, 다운로드 중 앱 재시작 후 이어받기, SHA-256 불일치 실패를 물리 기기에서 확인한다.
 
-```bash
-gcloud storage cp /secure/manifest.json \
-  gs://healthdog-e88ec.firebasestorage.app/local-coach/gemma-3n-e2b/manifest.json
-```
-
-매니페스트 또는 모델이 공개적으로 읽히지 않으면 앱은 `모델 준비 실패` 상태와 원인을 표시해야 한다. 임의 URL, 서명 불일치, SHA-256 불일치는 다운로드하거나 실행하지 않는다.
+개인키와 모델 파일은 저장소에 커밋하지 않는다. 공개키를 교체하면 앱 업데이트가 필요하다.

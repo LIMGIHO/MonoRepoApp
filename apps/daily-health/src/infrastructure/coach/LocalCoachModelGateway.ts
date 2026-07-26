@@ -30,9 +30,9 @@ const fromNativeState = (state: NativeModelState): CoachModelState => {
     case 'MISSING':
       return {
         kind: 'missing',
-        modelName: state.modelName ?? 'Gemma 3n E2B',
+        modelName: state.modelName ?? 'Qwen2.5 1.5B Instruct',
         bytesTotal: state.bytesTotal ?? 0,
-        noticeUrl: state.noticeUrl ?? 'https://ai.google.dev/gemma/terms',
+        noticeUrl: state.noticeUrl ?? 'https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct',
       };
     case 'DOWNLOADING':
       return {

@@ -19,4 +19,18 @@ describe('로컬 AI 모델 준비 상태', () => {
       bytesPerSecond: 50,
     })).toBe(true);
   });
+
+  it('다운로드 전에는 배포된 Qwen 모델 용량과 고지를 보여준다', () => {
+    expect(toCoachEntryState({
+      abiSupported: true,
+      androidSupported: true,
+      ramSupported: true,
+      storageSupported: true,
+    }, 'missing')).toEqual({
+      kind: 'missing',
+      modelName: 'Qwen2.5 1.5B Instruct',
+      bytesTotal: 1_597_931_520,
+      noticeUrl: 'https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct',
+    });
+  });
 });
