@@ -49,6 +49,25 @@ describe('parseChallengeUrl', () => {
     expect(parseChallengeUrl(null)).toBeNull();
     expect(parseChallengeUrl(undefined)).toBeNull();
   });
+
+  it('v 파라미터가 없으면 v=1로 간주한다', () => {
+    expect(parseChallengeUrl('actiondog://challenge?score=42')).toEqual({ score: 42 });
+  });
+
+  it('v=1이 아닌 버전은 차단한다', () => {
+    expect(parseChallengeUrl('actiondog://challenge?score=42&v=2')).toBeNull();
+    expect(parseChallengeUrl('actiondog://challenge?score=42&v=abc')).toBeNull();
+  });
+
+  it('MAX_CHALLENGE_SCORE 자체는 유효하다 (경계값 포함)', () => {
+    expect(parseChallengeUrl(`actiondog://challenge?score=${MAX_CHALLENGE_SCORE}&v=1`)).toEqual({
+      score: MAX_CHALLENGE_SCORE,
+    });
+  });
+
+  it('호스트 뒤 trailing slash는 허용한다', () => {
+    expect(parseChallengeUrl('actiondog://challenge/?score=5&v=1')).toEqual({ score: 5 });
+  });
 });
 
 describe('buildChallengeUrl', () => {
