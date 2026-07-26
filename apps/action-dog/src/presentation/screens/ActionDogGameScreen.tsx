@@ -3,10 +3,13 @@ import { Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { resolveChallengeResult } from '../../application/challengeLink';
 import { resolveGameBackAction } from '../../application/navigationGuard';
 import { actionDogAudioManager } from '../../infrastructure/audio/ActionDogAudioManager';
+import { shareScoreCard } from '../../infrastructure/share/scoreCardShare';
 import { GameBoard } from '../components/GameBoard';
 import { LaneCharacter } from '../components/LaneCharacter';
+import { SCORE_CARD_SIZE, ScoreCardCanvas } from '../components/ScoreCardCanvas';
 import { useActionDogGame } from '../hooks/useActionDogGame';
 import { LANE_COUNT } from '../../domain/gameConstants';
 import { SpecialItemEffectKind } from '../../domain/gameTypes';
@@ -39,6 +42,7 @@ interface ActionDogGameScreenProps {
   restartLoading?: boolean;
   onSubmitScore?: (score: number) => Promise<void> | void;
   onGameCompleted?: () => Promise<void> | void;
+  challengeScore?: number | null;
 }
 
 type CelebrationPopup = {
@@ -64,6 +68,7 @@ export function ActionDogGameScreen({
   restartLoading = false,
   onSubmitScore,
   onGameCompleted,
+  challengeScore,
 }: ActionDogGameScreenProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -94,6 +99,8 @@ export function ActionDogGameScreen({
   const boardAreaRef = React.useRef<View | null>(null);
   const boardLeftRef = React.useRef(0);
   const boardWidthRef = React.useRef(0);
+  const scoreCardRef = React.useRef<View | null>(null);
+  const [sharing, setSharing] = React.useState(false);
   const [specialItemEffect, setSpecialItemEffect] = React.useState<SpecialItemEffectKind | null>(null);
   const [celebrationPopups, setCelebrationPopups] = React.useState<CelebrationPopup[]>([]);
   const effectOpacity = React.useRef(new Animated.Value(0)).current;
@@ -103,6 +110,8 @@ export function ActionDogGameScreen({
   const announcedMillionUnitRef = React.useRef(0);
   const hasAnnouncedNewRecordRef = React.useRef(false);
   const gameOverMessage = '바닥선에 블록이 닿아 종료되었습니다.';
+  const challengeResult =
+    challengeScore != null ? resolveChallengeResult(state.score, challengeScore) : null;
   const guideMessage =
     selectedLane === null
       ? '블록이 있는 열을 먼저 선택하세요.'
@@ -210,6 +219,21 @@ export function ActionDogGameScreen({
     },
     [endLaneTouch, queueLaneInput, startLaneTouch],
   );
+
+  const handleShareResult = React.useCallback(async () => {
+    if (sharing) {
+      return;
+    }
+    setSharing(true);
+    try {
+      const result = await shareScoreCard(scoreCardRef, state.score);
+      if (!result.shared && __DEV__) {
+        console.warn('[ActionDog] score card share not completed', result.reason);
+      }
+    } finally {
+      setSharing(false);
+    }
+  }, [sharing, state.score]);
 
   React.useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') {
@@ -728,11 +752,34 @@ export function ActionDogGameScreen({
         ))}
 
         {state.phase === 'game_over' ? (
+          // ScoreCardCanvas는 게임오버일 때만 마운트한다(플레이 중 매 프레임 레이아웃/메모리 비용을
+          // 물지 않도록). offscreenCardHost는 opacity를 0으로 두지 않는다 — react-native-view-shot의
+          // Android 구현(ViewShot.java captureViewImpl)은 조상 뷰를 거치지 않고 캡처 대상 View의
+          // draw(canvas)를 직접 호출하므로 조상의 alpha가 이론상 캡처에 섞이지 않을 가능성이 높지만,
+          // 그 보장은 네이티브 라이브러리 내부 구현에 기대는 것이라 버전업/아키텍처 변경에 취약하다.
+          // left: -9999만으로도 사용자에게는 완전히 보이지 않으면서 alpha=1을 유지해 캡처 안전성을
+          // 구현 세부사항에 의존하지 않고 확보할 수 있으므로 이 방식을 택한다.
+          <View style={styles.offscreenCardHost} pointerEvents="none">
+            <ScoreCardCanvas ref={scoreCardRef} score={state.score} bestCombo={state.bestCombo} />
+          </View>
+        ) : null}
+
+        {state.phase === 'game_over' ? (
           <View style={styles.gameOverOverlay}>
             <View style={styles.gameOverCard}>
               <Text style={styles.gameOverTitle}>GAME OVER</Text>
               <Text style={styles.gameOverScore}>최종 점수 {state.score}</Text>
-              <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
+              {challengeResult === 'success' ? (
+                <Text style={[styles.challengeResultText, styles.challengeSuccess]}>
+                  도전 성공! ({(challengeScore as number).toLocaleString('ko-KR')}점 돌파)
+                </Text>
+              ) : challengeResult === 'retry' ? (
+                <Text style={[styles.challengeResultText, styles.challengeRetry]}>
+                  조금만 더! (-{((challengeScore as number) - state.score).toLocaleString('ko-KR')}점)
+                </Text>
+              ) : (
+                <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
+              )}
               <View style={styles.gameOverButtonRow}>
                 <Pressable style={[styles.gameOverActionButton, styles.gameOverSecondaryButton]} onPress={onGoHome}>
                   <Text style={styles.secondaryButtonText}>메인화면</Text>
@@ -746,9 +793,18 @@ export function ActionDogGameScreen({
                   disabled={restartLoading}
                   onPress={onRestartRun ?? restart}
                 >
-                  <Text style={styles.primaryButtonText}>{restartLoading ? '준비 중...' : '다시 시작'}</Text>
+                  <Text style={styles.primaryButtonText}>
+                    {restartLoading ? '준비 중...' : challengeResult !== null ? '다시 도전' : '다시 시작'}
+                  </Text>
                 </Pressable>
               </View>
+              <Pressable
+                style={[styles.gameOverShareButton, sharing ? styles.disabledActionButton : null]}
+                disabled={sharing}
+                onPress={handleShareResult}
+              >
+                <Text style={styles.shareButtonText}>{sharing ? '준비 중...' : '결과 공유'}</Text>
+              </Pressable>
             </View>
           </View>
         ) : null}
@@ -1053,4 +1109,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  offscreenCardHost: {
+    position: 'absolute',
+    left: -9999,
+    top: 0,
+    width: SCORE_CARD_SIZE,
+    height: SCORE_CARD_SIZE,
+  },
+  gameOverShareButton: {
+    width: '100%',
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    backgroundColor: '#f4c64d',
+    borderColor: '#ffd84d',
+  },
+  shareButtonText: {
+    color: '#241a00',
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  challengeResultText: {
+    fontSize: 16,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  challengeSuccess: { color: '#66e0a3' },
+  challengeRetry: { color: '#ffb3b3' },
 });
