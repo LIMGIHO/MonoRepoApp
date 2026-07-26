@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { update } from '@packages/lib';
 
@@ -12,7 +12,11 @@ import { useActionDogAuth } from './src/presentation/hooks/useActionDogAuth';
 import { uploadRankingToSupabase } from './src/infrastructure/ranking/supabaseRankingApi';
 import { actionDogAudioManager } from './src/infrastructure/audio/ActionDogAudioManager';
 import { useActionDogRewarded } from './src/infrastructure/ads/useActionDogRewarded';
-import { ACTION_DOG_GAMES_UNTIL_REWARDED_KEY } from './src/application/storageKeys';
+import { parseChallengeUrl } from './src/application/challengeLink';
+import {
+  ACTION_DOG_CHALLENGE_SCORE_KEY,
+  ACTION_DOG_GAMES_UNTIL_REWARDED_KEY,
+} from './src/application/storageKeys';
 
 void actionDogAudioManager.prime().catch(() => undefined);
 
@@ -31,9 +35,14 @@ export default function App() {
   const [starting, setStarting] = React.useState(false);
   const [audioReady, setAudioReady] = React.useState(false);
   const [rewardedCounterReady, setRewardedCounterReady] = React.useState(false);
+  const [challengeScore, setChallengeScore] = React.useState<number | null>(null);
   const { user, authLoading, errorMessage, login, logout } = useActionDogAuth();
   const audioWarmupRef = React.useRef<Promise<void> | null>(null);
   const startingRef = React.useRef(false);
+  // 복원된(구) 도전 점수가 방금 도착한 새 링크를 덮어쓰지 않도록 하는 가드.
+  // applyChallengeLink는 유효한 링크를 파싱하는 즉시(await 이전에) 이 값을 true로 설정하므로,
+  // 복원 프로미스가 나중에 풀리더라도 그 시점에 이 값을 확인하면 새 링크 도착 여부를 정확히 알 수 있다.
+  const challengeLinkAppliedRef = React.useRef(false);
   const rewardedAd = useActionDogRewarded();
   const gamesUntilRewardedRef = React.useRef(DEFAULT_GAMES_UNTIL_REWARDED);
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
@@ -108,6 +117,73 @@ export default function App() {
       mounted = false;
     };
   }, [rewardedAd]);
+
+  const applyChallengeLink = React.useCallback((url: string | null | undefined) => {
+    const parsed = parseChallengeUrl(url);
+    if (!parsed) {
+      return;
+    }
+
+    challengeLinkAppliedRef.current = true;
+    setChallengeScore(parsed.score);
+    AsyncStorage.setItem(ACTION_DOG_CHALLENGE_SCORE_KEY, String(parsed.score)).catch((error) => {
+      if (__DEV__) {
+        console.warn('[App] challenge score save failed', error);
+      }
+    });
+  }, []);
+
+  React.useEffect(() => {
+    let mounted = true;
+
+    AsyncStorage.getItem(ACTION_DOG_CHALLENGE_SCORE_KEY)
+      .then((stored) => {
+        if (!mounted || challengeLinkAppliedRef.current || stored == null) {
+          return;
+        }
+
+        const parsed = Number(stored);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          setChallengeScore(parsed);
+        }
+      })
+      .catch((error) => {
+        if (__DEV__) {
+          console.warn('[App] challenge score restore failed', error);
+        }
+      });
+
+    Linking.getInitialURL()
+      .then((url) => {
+        if (!mounted) {
+          return;
+        }
+        applyChallengeLink(url);
+      })
+      .catch((error) => {
+        if (__DEV__) {
+          console.warn('[App] initial challenge link read failed', error);
+        }
+      });
+
+    const subscription = Linking.addEventListener('url', (event) => {
+      applyChallengeLink(event.url);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [applyChallengeLink]);
+
+  const clearChallenge = React.useCallback(() => {
+    setChallengeScore(null);
+    AsyncStorage.removeItem(ACTION_DOG_CHALLENGE_SCORE_KEY).catch((error) => {
+      if (__DEV__) {
+        console.warn('[App] challenge score clear failed', error);
+      }
+    });
+  }, []);
 
   const persistRewardedCounter = React.useCallback(async (value: number) => {
     gamesUntilRewardedRef.current = value;
@@ -217,6 +293,7 @@ export default function App() {
           restartLoading={starting}
           onSubmitScore={handleSubmitScore}
           onGameCompleted={handleGameCompleted}
+          challengeScore={challengeScore}
         />
       ) : (
         <ActionDogStartScreen
@@ -227,6 +304,8 @@ export default function App() {
           authErrorMessage={errorMessage}
           onLogin={login}
           onLogout={logout}
+          challengeScore={challengeScore}
+          onExitChallenge={clearChallenge}
         />
       )}
       <VersionBadge currentVersion={currentVersion} />

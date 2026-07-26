@@ -4,3 +4,4 @@ export const ACTION_DOG_GOOGLE_REFRESH_TOKEN_KEY = 'action-dog.google-refresh-to
 export const ACTION_DOG_FORCE_ACCOUNT_PICKER_KEY = 'action-dog.force-account-picker.v1';
 export const ACTION_DOG_COMPLETED_GAMES_KEY = 'action-dog.completed-games.v1';
 export const ACTION_DOG_GAMES_UNTIL_REWARDED_KEY = 'action-dog.games-until-rewarded.v1';
+export const ACTION_DOG_CHALLENGE_SCORE_KEY = 'action-dog.challenge-score.v1';
