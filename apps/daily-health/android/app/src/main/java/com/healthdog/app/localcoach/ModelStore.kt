@@ -40,4 +40,10 @@ class ModelStore(
     }
     digest.digest().joinToString("") { "%02x".format(it) }
   }
+
+  companion object {
+    fun findActiveModel(filesDirectory: File): File? = File(filesDirectory, "local-coach")
+      .walkTopDown()
+      .firstOrNull { it.isFile && it.name == "model.litertlm" }
+  }
 }

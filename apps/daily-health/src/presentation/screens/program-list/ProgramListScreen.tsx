@@ -28,8 +28,10 @@ import { usePremiumContext } from '../../../application/contexts/PremiumContext'
 import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
 import { communityTabButtonRef } from '../../navigation/tabButtonRefs';
-import GenAiCoach from 'genai-coach';
-import { type CoachModelStatus, shouldShowCoachEntry } from '../../../domain/programCoach/availability';
+import LocalCoach from 'local-coach';
+import type { CoachModelState } from '../../../application/ports/CoachModelGateway';
+import { shouldShowCoachEntry } from '../../../domain/programCoach/localModelReadiness';
+import { LocalCoachModelGateway } from '../../../infrastructure/coach/LocalCoachModelGateway';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -81,7 +83,7 @@ export const ProgramListScreen: React.FC = () => {
   const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
   const [homeCoachVisible, setHomeCoachVisible] = useState(false);
   const [homeCoachIndex, setHomeCoachIndex] = useState(0);
-  const [coachStatus, setCoachStatus] = useState<CoachModelStatus>();
+  const [coachState, setCoachState] = useState<CoachModelState>();
 
   const headerActionsRef = useRef<View | null>(null);
   const heroActionsRef = useRef<View | null>(null);
@@ -101,29 +103,20 @@ export const ProgramListScreen: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const refreshStatus = () => {
-      GenAiCoach.getStatus()
-        .then((status) => {
-          if (!active) return;
-
-          const nextStatus = status as CoachModelStatus;
-          setCoachStatus(nextStatus);
-          if (nextStatus === 'PREPARING' || nextStatus === 'DOWNLOADING') {
-            refreshTimer = setTimeout(refreshStatus, 15_000);
-          }
+    const refreshState = () => {
+      new LocalCoachModelGateway(LocalCoach).getState()
+        .then((state) => {
+          if (active) setCoachState(state);
         })
         .catch(() => {
-          if (active) setCoachStatus('UNAVAILABLE');
+          if (active) setCoachState({ kind: 'blocked', reasons: ['ANDROID_VERSION'] });
         });
     };
 
-    refreshStatus();
+    refreshState();
 
     return () => {
       active = false;
-      if (refreshTimer) clearTimeout(refreshTimer);
     };
   }, []);
 
@@ -752,7 +745,7 @@ export const ProgramListScreen: React.FC = () => {
           onReplayTutorial={handleReplayHomeCoach}
           createButtonRef={createProgramButtonRef}
         />
-        {shouldShowCoachEntry(coachStatus) && (
+        {shouldShowCoachEntry(coachState) && (
           <Pressable
             onPress={() => navigation.navigate('ProgramCoach' as never)}
             style={{ marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: '#123525', borderWidth: 1, borderColor: '#27AE60' }}

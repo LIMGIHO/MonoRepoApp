@@ -98,6 +98,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2
         versionName "1.4.1"
+        def localCoachManifestUrl = findProperty('LOCAL_COACH_MANIFEST_URL') ?: 'https://firebasestorage.googleapis.com/v0/b/healthdog-e88ec.firebasestorage.app/o/local-coach%2Fgemma-3n-e2b%2Fmanifest.json?alt=media'
+        buildConfigField "String", "LOCAL_COACH_MANIFEST_URL", "\"${localCoachManifestUrl}\""
     }
     signingConfigs {
         debug {
@@ -164,7 +166,8 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.14.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
