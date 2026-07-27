@@ -13,7 +13,7 @@ const admobIosAppId =
 const config: ExpoConfig = {
   name: 'Action Dog',
   slug: 'action-dog',
-  version: '1.0.2',
+  version: '1.1.0',
   orientation: 'portrait',
   icon: './assets/icon-square.png',
   scheme: 'actiondog',
@@ -22,6 +22,7 @@ const config: ExpoConfig = {
   android: {
     edgeToEdgeEnabled: true,
     package: 'com.giholim.actiondog',
+    versionCode: 7,
     adaptiveIcon: {
       foregroundImage: './assets/icon-foreground.png',
       backgroundColor: '#0b0f1f',
