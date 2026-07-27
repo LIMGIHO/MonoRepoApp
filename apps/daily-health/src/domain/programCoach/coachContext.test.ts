@@ -19,7 +19,7 @@ const program = {
   id: 'program-1',
   name: '테스트 프로그램',
   splitCount: 1,
-  settings: {},
+  settings: {} as WorkoutProgram['settings'],
   createdAt: 1,
   updatedAt: 1,
   days: [{
