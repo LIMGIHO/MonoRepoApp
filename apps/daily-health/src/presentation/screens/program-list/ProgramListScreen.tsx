@@ -28,10 +28,6 @@ import { usePremiumContext } from '../../../application/contexts/PremiumContext'
 import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
 import { communityTabButtonRef } from '../../navigation/tabButtonRefs';
-import LocalCoach from 'local-coach';
-import type { CoachModelState } from '../../../application/ports/CoachModelGateway';
-import { shouldShowCoachEntry } from '../../../domain/programCoach/localModelReadiness';
-import { LocalCoachModelGateway } from '../../../infrastructure/coach/LocalCoachModelGateway';
 
 type HomeScreenNavigation = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList, 'ProgramListHome'>,
@@ -83,7 +79,6 @@ export const ProgramListScreen: React.FC = () => {
   const [displayName, setDisplayName] = useState<string | null>(user?.name ?? null);
   const [homeCoachVisible, setHomeCoachVisible] = useState(false);
   const [homeCoachIndex, setHomeCoachIndex] = useState(0);
-  const [coachState, setCoachState] = useState<CoachModelState>();
 
   const headerActionsRef = useRef<View | null>(null);
   const heroActionsRef = useRef<View | null>(null);
@@ -100,25 +95,6 @@ export const ProgramListScreen: React.FC = () => {
   useEffect(() => {
     setDisplayName(user?.name ?? null);
   }, [user?.name]);
-
-  useEffect(() => {
-    let active = true;
-    const refreshState = () => {
-      new LocalCoachModelGateway(LocalCoach).getState()
-        .then((state) => {
-          if (active) setCoachState(state);
-        })
-        .catch(() => {
-          if (active) setCoachState({ kind: 'blocked', reasons: ['ANDROID_VERSION'] });
-        });
-    };
-
-    refreshState();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // 로컬에 저장된 닉네임을 우선 적용 (앱 재시작 시 익명으로 보이는 문제 방지)
   useEffect(() => {
@@ -745,14 +721,12 @@ export const ProgramListScreen: React.FC = () => {
           onReplayTutorial={handleReplayHomeCoach}
           createButtonRef={createProgramButtonRef}
         />
-        {shouldShowCoachEntry(coachState) && (
-          <Pressable
-            onPress={() => navigation.navigate('ProgramCoach' as never)}
-            style={{ marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: '#123525', borderWidth: 1, borderColor: '#27AE60' }}
-          >
-            <Text style={{ color: '#86EFAC', textAlign: 'center', fontWeight: '800' }}>AI 운동 도우미로 프로그램 만들기</Text>
-          </Pressable>
-        )}
+        <Pressable
+          onPress={() => navigation.navigate('ProgramCoach' as never)}
+          style={{ marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: '#123525', borderWidth: 1, borderColor: '#27AE60' }}
+        >
+          <Text style={{ color: '#86EFAC', textAlign: 'center', fontWeight: '800' }}>AI 운동 도우미로 프로그램 만들기</Text>
+        </Pressable>
 
         {sortedPrograms.length === 0 ? (
           <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />

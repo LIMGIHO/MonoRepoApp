@@ -9,9 +9,15 @@ export type CoachChangeRequest =
 
 const templates: ProgramTemplateId[] = ['stronglifts-5x5-v1', 'upper-lower-hypertrophy-v1', 'ppl-hypertrophy-v1', 'five-three-one-strength-v1'];
 
+const unwrapJsonCodeFence = (raw: string): string => {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match?.[1] ?? trimmed;
+};
+
 export const parseCoachChangeRequest = (raw: string): CoachChangeRequest => {
   let value: unknown;
-  try { value = JSON.parse(raw); } catch { throw new Error('AI 응답이 올바른 JSON이 아닙니다.'); }
+  try { value = JSON.parse(unwrapJsonCodeFence(raw)); } catch { throw new Error('AI 응답이 올바른 JSON이 아닙니다.'); }
   if (!value || typeof value !== 'object') throw new Error('AI 응답 형식이 올바르지 않습니다.');
   const request = value as Record<string, unknown>;
   if (request.type === 'question' && typeof request.question === 'string' && request.question.trim()) return { type: 'question', question: request.question.trim() };

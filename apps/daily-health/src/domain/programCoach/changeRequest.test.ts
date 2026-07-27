@@ -17,4 +17,11 @@ describe('AI 프로그램 변경 요청', () => {
     expect(parseCoachChangeRequest('{"type":"partial","presetId":"bench-press","sets":3,"reps":5,"restSeconds":240,"autoIncrementKg":2.5,"summary":"벤치를 3x5로 변경"}')).toMatchObject({ type: 'partial', presetId: 'bench-press', sets: 3, reps: 5 });
     expect(parseCoachChangeRequest('{"type":"question","question":"현재 5x5에서 실패 세트가 있나요?"}')).toEqual({ type: 'question', question: '현재 5x5에서 실패 세트가 있나요?' });
   });
+
+  it('모델이 JSON 코드 펜스를 붙여도 변경 요청을 파싱한다', () => {
+    expect(parseCoachChangeRequest('```json\n{"type":"question","question":"현재 통증 강도를 알려주세요."}\n```')).toEqual({
+      type: 'question',
+      question: '현재 통증 강도를 알려주세요.',
+    });
+  });
 });
