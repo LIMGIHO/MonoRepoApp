@@ -1,0 +1,75 @@
+import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
+
+export type TtsPlaybackItem = {
+  id: string;
+  title: string;
+  utterances: string[];
+};
+
+export type TtsPlaybackEvent = {
+  state: 'idle' | 'playing' | 'stopped' | 'error';
+  currentIndex: number;
+  title?: string;
+  error?: string;
+};
+
+type NativeTtsModule = {
+  start(itemsJson: string, startIndex: number, rate: number): Promise<void>;
+  stop(): Promise<void>;
+  next(): Promise<void>;
+  previous(): Promise<void>;
+};
+
+export type AndroidTtsGateway = {
+  start(input: { items: TtsPlaybackItem[]; startIndex: number; rate: number }): Promise<void>;
+  stop(): Promise<void>;
+  next(): Promise<void>;
+  previous(): Promise<void>;
+  subscribe(listener: (event: TtsPlaybackEvent) => void): () => void;
+};
+
+function getNativeModule(): NativeTtsModule {
+  if (Platform.OS !== 'android') throw new Error('Android에서만 낭독을 지원합니다.');
+  const module = NativeModules.CommentFilterTtsPlayback as NativeTtsModule | undefined;
+  if (!module) throw new Error('낭독 서비스를 불러오지 못했습니다. 앱을 다시 설치해 주세요.');
+  return module;
+}
+
+function parseEvent(value: unknown): TtsPlaybackEvent {
+  const raw = value && typeof value === 'object' ? (value as Partial<TtsPlaybackEvent>) : {};
+  const state = raw.state;
+  if (state !== 'idle' && state !== 'playing' && state !== 'stopped' && state !== 'error') {
+    return { state: 'error', currentIndex: -1, error: '낭독 상태를 해석하지 못했습니다.' };
+  }
+  return {
+    state,
+    currentIndex: typeof raw.currentIndex === 'number' ? raw.currentIndex : -1,
+    title: typeof raw.title === 'string' ? raw.title : undefined,
+    error: typeof raw.error === 'string' ? raw.error : undefined,
+  };
+}
+
+export function createAndroidTtsGateway(): AndroidTtsGateway {
+  return {
+    async start({ items, startIndex, rate }) {
+      await getNativeModule().start(JSON.stringify(items), startIndex, rate);
+    },
+    async stop() {
+      await getNativeModule().stop();
+    },
+    async next() {
+      await getNativeModule().next();
+    },
+    async previous() {
+      await getNativeModule().previous();
+    },
+    subscribe(listener) {
+      const nativeModule = getNativeModule();
+      const subscription = new NativeEventEmitter(nativeModule as never).addListener(
+        'CommentFilterTtsPlaybackState',
+        (event) => listener(parseEvent(event))
+      );
+      return () => subscription.remove();
+    },
+  };
+}

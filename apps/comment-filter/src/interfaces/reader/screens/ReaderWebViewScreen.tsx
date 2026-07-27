@@ -8,6 +8,8 @@ import {
   TextInput,
   BackHandler,
   Alert,
+  Modal,
+  ScrollView,
   StatusBar,
   useColorScheme,
 } from 'react-native';
@@ -40,6 +42,20 @@ import {
   type SpeechPauseType,
 } from '../../../domain/reader/speechRules';
 import {
+  addReadingItem,
+  createReadingListState,
+  moveReadingItem,
+  removeReadingItem,
+  setReadingListCurrentIndex,
+  type ReadingListItem,
+  type ReadingListState,
+} from '../../../domain/reader/readingList';
+import {
+  loadReadingList,
+  persistReadingList,
+} from '../../../application/reader/readingListService';
+import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
+import {
   ADMOB_REWARDED_UNIT,
   CURRENT_AD_PROVIDER,
   initAds,
@@ -63,6 +79,7 @@ type PlaylistItem = {
   title: string;
   author: string;
 };
+type PendingContentAction = 'add-to-list' | 'read-from-list' | null;
 type ReaderPageKind = 'list' | 'post' | 'comment';
 type PostSearchStats = {
   active: boolean;
@@ -579,6 +596,8 @@ export default function ReaderWebViewScreen() {
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
   const [pageKind, setPageKind] = React.useState<ReaderPageKind>(() => getReaderPageKind(initialUrl));
   const [isReadingPost, setIsReadingPost] = React.useState(false);
+  const [readingList, setReadingList] = React.useState<ReadingListState>(createReadingListState);
+  const [showReadingList, setShowReadingList] = React.useState(false);
   const [isContinuousReading, setIsContinuousReading] = React.useState(false);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
@@ -600,6 +619,9 @@ export default function ReaderWebViewScreen() {
   const continuousPendingUrlRef = React.useRef('');
   const lastAutoReadUrlRef = React.useRef('');
   const continuousCompletedCountRef = React.useRef(0);
+  const readingListRef = React.useRef<ReadingListState>(createReadingListState());
+  const pendingContentActionRef = React.useRef<PendingContentAction>(null);
+  const ttsGatewayRef = React.useRef(createAndroidTtsGateway());
   const isPostPage = pageKind === 'post';
   const canUsePostListActions = isPostListUrl(currentUrl);
   const canStartContinuousPlayback = canUsePostListActions;
@@ -742,6 +764,73 @@ export default function ReaderWebViewScreen() {
   const updateSettings = React.useCallback((next: FilterSettings) => {
     settingsRef.current = next;
     setSettings(next);
+  }, []);
+
+  const updateReadingList = React.useCallback((next: ReadingListState) => {
+    readingListRef.current = next;
+    setReadingList(next);
+    void persistReadingList(next);
+    return next;
+  }, []);
+
+  const addCurrentPostToReadingList = React.useCallback(
+    (content: string, url: string) => {
+      const normalizedUrl = normalizeComparableUrl(url || currentUrl);
+      if (!normalizedUrl) return null;
+      const item: ReadingListItem = {
+        id: normalizedUrl,
+        url: normalizedUrl,
+        title: headerTitle || '제목 없는 글',
+        author: '',
+        content,
+        addedAt: Date.now(),
+      };
+      const next = addReadingItem(readingListRef.current, item);
+      updateReadingList(next);
+      return next.items.findIndex((entry) => entry.url === normalizedUrl);
+    },
+    [currentUrl, headerTitle, updateReadingList]
+  );
+
+  const startNativeReading = React.useCallback(
+    async (state: ReadingListState, startIndex: number) => {
+      const items = state.items
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          utterances: buildSpeechQueueFromContent(item.content).map((part) => part.text),
+        }))
+        .filter((item) => item.utterances.length > 0);
+      const selectedId = state.items[startIndex]?.id;
+      const nativeIndex = items.findIndex((item) => item.id === selectedId);
+      if (nativeIndex < 0) {
+        Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+        return;
+      }
+      const next = setReadingListCurrentIndex(state, startIndex);
+      updateReadingList(next);
+      await ttsGatewayRef.current.start({ items, startIndex: nativeIndex, rate: speechRateRef.current });
+      setIsReadingPost(true);
+    },
+    [updateReadingList]
+  );
+
+  React.useEffect(() => {
+    let active = true;
+    void loadReadingList().then((saved) => {
+      if (!active) return;
+      readingListRef.current = saved;
+      setReadingList(saved);
+    });
+    const unsubscribe = ttsGatewayRef.current.subscribe((event) => {
+      if (!active) return;
+      setIsReadingPost(event.state === 'playing');
+      if (event.state === 'error' && event.error) Alert.alert('낭독 오류', event.error);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   // 1) 광고 로드
@@ -999,6 +1088,7 @@ export default function ReaderWebViewScreen() {
     clearSpeechPauseTimer();
     speechModeRef.current = null;
     Speech.stop();
+    void ttsGatewayRef.current.stop();
     setIsReadingPost(false);
   }, [clearSpeechPauseTimer]);
 
@@ -1268,6 +1358,8 @@ export default function ReaderWebViewScreen() {
         if (msg?.type === 'POST_CONTENT_TEXT') {
           const content = String(msg.text || '').trim();
           const messageUrl = normalizeComparableUrl(msg.href);
+          const pendingAction = pendingContentActionRef.current;
+          pendingContentActionRef.current = null;
           const isContinuousTurn =
             continuousActiveRef.current &&
             !!messageUrl &&
@@ -1282,6 +1374,35 @@ export default function ReaderWebViewScreen() {
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
             return;
           }
+
+          if (pendingAction === 'add-to-list') {
+            const wasAlreadyAdded = readingListRef.current.items.some(
+              (item) => item.url === normalizeComparableUrl(messageUrl || currentUrl)
+            );
+            const addedIndex = addCurrentPostToReadingList(content, messageUrl);
+            if (addedIndex === null) {
+              Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
+            } else if (wasAlreadyAdded) {
+              Alert.alert('읽기 목록', '이미 읽기 목록에 있는 글입니다.');
+            } else {
+              Alert.alert('읽기 목록', '글을 읽기 목록에 추가했어요.');
+            }
+            return;
+          }
+
+          if (pendingAction === 'read-from-list') {
+            const startIndex = addCurrentPostToReadingList(content, messageUrl);
+            if (startIndex === null) {
+              Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
+              return;
+            }
+            void startNativeReading(readingListRef.current, startIndex).catch(() => {
+              setIsReadingPost(false);
+              Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
+            });
+            return;
+          }
+
           const queue = buildSpeechQueueFromContent(content);
 
           if (!queue.length) {
@@ -1303,10 +1424,13 @@ export default function ReaderWebViewScreen() {
     [
       advanceContinuousPlayback,
       applyRulesToWeb,
+      addCurrentPostToReadingList,
       handleAuthorLongPress,
+      currentUrl,
       moveContinuousToIndex,
       requestContinuousPostRead,
       resetContinuousPlayback,
+      startNativeReading,
       startSpeechQueue,
     ]
   );
@@ -1328,7 +1452,6 @@ export default function ReaderWebViewScreen() {
           }
           if (nextPageKind === 'comment' && continuousActiveRef.current) {
             resetContinuousPlayback();
-            stopSpeechPlayback();
           }
           setTimeout(() => {
             applyRulesToWeb(settingsRef.current);
@@ -1338,7 +1461,7 @@ export default function ReaderWebViewScreen() {
         // ignore parse errors
       }
     },
-    [applyRulesToWeb, requestContinuousPostRead, resetContinuousPlayback, stopSpeechPlayback]
+    [applyRulesToWeb, requestContinuousPostRead, resetContinuousPlayback]
   );
 
   const handleReadPost = React.useCallback(() => {
@@ -1346,8 +1469,39 @@ export default function ReaderWebViewScreen() {
       stopSpeechPlayback();
       return;
     }
+    pendingContentActionRef.current = 'read-from-list';
     requestPostContentExtraction();
   }, [isReadingPost, requestPostContentExtraction, stopSpeechPlayback]);
+
+  const handleAddToReadingList = React.useCallback(() => {
+    pendingContentActionRef.current = 'add-to-list';
+    requestPostContentExtraction();
+  }, [requestPostContentExtraction]);
+
+  const handleReadListItem = React.useCallback(
+    (index: number) => {
+      void startNativeReading(readingListRef.current, index).catch(() => {
+        setIsReadingPost(false);
+        Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
+      });
+      setShowReadingList(false);
+    },
+    [startNativeReading]
+  );
+
+  const handleRemoveReadingListItem = React.useCallback(
+    (id: string) => {
+      updateReadingList(removeReadingItem(readingListRef.current, id));
+    },
+    [updateReadingList]
+  );
+
+  const handleMoveReadingListItem = React.useCallback(
+    (index: number, direction: 'up' | 'down') => {
+      updateReadingList(moveReadingItem(readingListRef.current, index, direction));
+    },
+    [updateReadingList]
+  );
 
   const handleContinuousPlayback = React.useCallback(() => {
     if (isContinuousReading) {
@@ -1387,12 +1541,6 @@ export default function ReaderWebViewScreen() {
     void pickPreferredVoice();
   }, [pickPreferredVoice]);
 
-  React.useEffect(() => {
-    if (pageKind !== 'post' && isReadingPost) {
-      stopSpeechPlayback();
-    }
-  }, [isReadingPost, pageKind, stopSpeechPlayback]);
-
   // 6) 메인으로 복귀
   const goToInitialScreen = React.useCallback(() => {
     navigation.reset({ index: 0, routes: [{ name: 'LoginDecision', params: { reason: 'manual' } }] });
@@ -1401,9 +1549,6 @@ export default function ReaderWebViewScreen() {
   const handleBack = React.useCallback(() => {
     if (isContinuousReading) {
       resetContinuousPlayback();
-    }
-    if (isReadingPost) {
-      stopSpeechPlayback();
     }
     if (isStartUrl(currentUrl) || isLoginDomain(currentUrl) || isHomeUrl(currentUrl)) {
       goToInitialScreen();
@@ -1425,9 +1570,7 @@ export default function ReaderWebViewScreen() {
     currentUrl,
     goToInitialScreen,
     isContinuousReading,
-    isReadingPost,
     resetContinuousPlayback,
-    stopSpeechPlayback,
   ]);
 
   React.useEffect(() => {
@@ -1539,27 +1682,18 @@ export default function ReaderWebViewScreen() {
               </Text>
             </Pressable>
           )}
-          {(canStartContinuousPlayback || isContinuousReading) && (
-            <Pressable
-              onPress={handleContinuousPlayback}
-              style={[
-                S.reqBtn,
-                {
-                  borderColor: isContinuousReading ? '#0284c7' : palette.buttonBorder,
-                  backgroundColor: isContinuousReading ? '#0ea5e9' : palette.buttonBackground,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  S.reqText,
-                  { color: isContinuousReading ? '#ffffff' : palette.textPrimary },
-                ]}
-              >
-                {isContinuousReading ? '연속중지' : '연속'}
-              </Text>
-            </Pressable>
-          )}
+          <Pressable
+            onPress={() => setShowReadingList(true)}
+            style={[
+              S.reqBtn,
+              {
+                borderColor: readingList.items.length > 0 ? '#0284c7' : palette.buttonBorder,
+                backgroundColor: palette.buttonBackground,
+              },
+            ]}
+          >
+            <Text style={[S.reqText, { color: palette.textPrimary }]}>목록 {readingList.items.length}</Text>
+          </Pressable>
           <HeaderFilterButton
             activeCount={activeCount}
             onPress={() => setShow(true)}
@@ -1681,6 +1815,73 @@ export default function ReaderWebViewScreen() {
         </Pressable>
       )}
 
+      <Modal
+        visible={showReadingList}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowReadingList(false)}
+      >
+        <View style={S.readingListBackdrop}>
+          <View style={[S.readingListSheet, { backgroundColor: palette.background }]}>
+            <View style={S.readingListHeader}>
+              <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록</Text>
+              <View style={S.readingListHeaderActions}>
+                {isPostPage && (
+                  <Pressable onPress={handleAddToReadingList} hitSlop={8}>
+                    <Text style={S.readingListAdd}>현재 글 추가</Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={() => setShowReadingList(false)} hitSlop={8}>
+                  <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
+                </Pressable>
+              </View>
+            </View>
+            {readingList.items.length === 0 ? (
+              <Text style={[S.readingListEmpty, { color: palette.textSecondary }]}>읽을 글을 추가해 주세요.</Text>
+            ) : (
+              <ScrollView contentContainerStyle={S.readingListItems}>
+                {readingList.items.map((item, index) => (
+                  <View key={item.id} style={[S.readingListItem, { borderColor: palette.headerBorder }]}>
+                    <Pressable style={S.readingListItemMain} onPress={() => handleReadListItem(index)}>
+                      <Text style={[S.readingListItemIndex, { color: palette.textSecondary }]}>{index + 1}</Text>
+                      <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                    </Pressable>
+                    <View style={S.readingListOrderActions}>
+                      <Pressable
+                        disabled={index === 0}
+                        onPress={() => handleMoveReadingListItem(index, 'up')}
+                        hitSlop={6}
+                      >
+                        <Text style={[S.readingListOrder, index === 0 && S.readingListOrderDisabled]}>↑</Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={index === readingList.items.length - 1}
+                        onPress={() => handleMoveReadingListItem(index, 'down')}
+                        hitSlop={6}
+                      >
+                        <Text
+                          style={[
+                            S.readingListOrder,
+                            index === readingList.items.length - 1 && S.readingListOrderDisabled,
+                          ]}
+                        >
+                          ↓
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <Pressable onPress={() => handleRemoveReadingListItem(item.id)} hitSlop={8}>
+                      <Text style={S.readingListRemove}>삭제</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       <FilterModal
         visible={show}
         onClose={() => setShow(false)}
@@ -1743,6 +1944,39 @@ const S = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  readingListBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  readingListSheet: {
+    maxHeight: '72%',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+  },
+  readingListHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  readingListHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  readingListTitle: { fontSize: 19, fontWeight: '700' },
+  readingListClose: { fontSize: 15, fontWeight: '600' },
+  readingListAdd: { color: '#2563eb', fontSize: 15, fontWeight: '700' },
+  readingListEmpty: { paddingVertical: 32, textAlign: 'center', fontSize: 15 },
+  readingListItems: { paddingTop: 14, gap: 2 },
+  readingListItem: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  readingListItemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 9 },
+  readingListItemIndex: { width: 30, fontSize: 14, fontWeight: '600' },
+  readingListItemTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500', paddingRight: 12 },
+  readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
+  readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
+  readingListOrder: { color: '#2563eb', fontSize: 17, fontWeight: '700', padding: 2 },
+  readingListOrderDisabled: { color: '#cbd5e1' },
   searchOverlayWrap: {
     position: 'absolute',
     top: 56,
