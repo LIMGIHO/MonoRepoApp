@@ -7,11 +7,13 @@ export type BodyProfile = {
   bodyFatPercent: number | null;
   restingHeartRate: number | null;
   trainingProfile: TrainingProfile;
+  aiCoachHistorySharingEnabled: boolean;
   updatedAt: number;
 };
 
-type StoredBodyProfile = Omit<BodyProfile, 'trainingProfile'> & {
+type StoredBodyProfile = Omit<BodyProfile, 'trainingProfile' | 'aiCoachHistorySharingEnabled'> & {
   trainingProfile?: TrainingProfile;
+  aiCoachHistorySharingEnabled?: boolean;
 };
 
 export const createEmptyProfile = (): BodyProfile => ({
@@ -21,10 +23,12 @@ export const createEmptyProfile = (): BodyProfile => ({
   bodyFatPercent: null,
   restingHeartRate: null,
   trainingProfile: createEmptyTrainingProfile(),
+  aiCoachHistorySharingEnabled: false,
   updatedAt: Date.now(),
 });
 
 export const hydrateBodyProfile = (profile: StoredBodyProfile): BodyProfile => ({
   ...profile,
   trainingProfile: profile.trainingProfile ?? createEmptyTrainingProfile(),
+  aiCoachHistorySharingEnabled: profile.aiCoachHistorySharingEnabled ?? false,
 });
