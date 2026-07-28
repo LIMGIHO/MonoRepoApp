@@ -3,12 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 interface ArticleActionBarProps {
   activeFilterCount: number;
+  isDarkMode: boolean;
   onAddToReadingList: () => void;
   onOpenFilter: () => void;
 }
 
 export default function ArticleActionBar({
   activeFilterCount,
+  isDarkMode,
   onAddToReadingList,
   onOpenFilter,
 }: ArticleActionBarProps) {
@@ -21,9 +23,12 @@ export default function ArticleActionBar({
           accessibilityRole="button"
           accessibilityLabel="읽기 목록에 담기"
           onPress={onAddToReadingList}
-          style={styles.secondaryButton}
+          style={[
+            styles.secondaryButton,
+            isDarkMode && { borderColor: '#475569', backgroundColor: '#1e293b' },
+          ]}
         >
-          <Text style={styles.secondaryText}>읽기 목록에 담기</Text>
+          <Text style={[styles.secondaryText, isDarkMode && { color: '#e2e8f0' }]}>읽기 목록에 담기</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={filterLabel} onPress={onOpenFilter} style={styles.primaryButton}>
           <Text style={styles.primaryText}>{filterLabel}</Text>

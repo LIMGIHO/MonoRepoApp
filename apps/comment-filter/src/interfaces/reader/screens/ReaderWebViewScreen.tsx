@@ -55,6 +55,7 @@ import {
   persistReadingList,
 } from '../../../application/reader/readingListService';
 import { buildSinglePlaybackItem } from '../../../application/reader/playbackItems';
+import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
   ADMOB_REWARDED_UNIT,
@@ -65,8 +66,9 @@ import {
 import DevRequestModal from '../../dev-request/DevRequestModal';
 import { confirmAsync } from '../../common/ConfirmBox';
 import type { RootStackParamList } from '../../navigation/types';
-import HeaderFilterButton from '../components/HeaderFilterButton';
+import ArticleActionBar from '../components/ArticleActionBar';
 import FilterModal from '../components/FilterModal';
+import ReaderFloatingControl from '../components/ReaderFloatingControl';
 
 type RouteParams = { initialUrl: string };
 type DeviceSpeechVoice = {
@@ -596,6 +598,7 @@ export default function ReaderWebViewScreen() {
   const [settings, setSettings] = React.useState<FilterSettings>(DEFAULT_FILTER_SETTINGS);
   const [show, setShow] = React.useState(false);
   const [showDev, setShowDev] = React.useState(false);
+  const [showMoreActions, setShowMoreActions] = React.useState(false);
   const [canGoBack, setCanGoBack] = React.useState(false);
   const [currentUrl, setCurrentUrl] = React.useState(initialUrl);
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
@@ -632,7 +635,10 @@ export default function ReaderWebViewScreen() {
   const ttsGatewayRef = React.useRef(createAndroidTtsGateway());
   const isPostPage = pageKind === 'post';
   const canUsePostListActions = isPostListUrl(currentUrl);
-  const canStartContinuousPlayback = canUsePostListActions;
+  const actionLayout = React.useMemo(
+    () => getReaderActionLayout({ pageKind, canUsePostListActions }),
+    [canUsePostListActions, pageKind]
+  );
   const postSearchQuery = postSearchInput.trim();
   const isPostSearchDeepScanActive =
     !!settings.enablePostSearchFilter && !!settings.postSearchKeyword && !!settings.enablePostSearchDeepScan;
@@ -1548,24 +1554,6 @@ export default function ReaderWebViewScreen() {
     [updateReadingList]
   );
 
-  const handleContinuousPlayback = React.useCallback(() => {
-    if (isContinuousReading) {
-      resetContinuousPlayback();
-      stopSpeechPlayback();
-      return;
-    }
-    if (!canStartContinuousPlayback) return;
-
-    continuousPlaylistRef.current = [];
-    continuousIndexRef.current = -1;
-    continuousPendingUrlRef.current = '';
-    lastAutoReadUrlRef.current = '';
-    continuousCompletedCountRef.current = 0;
-    continuousActiveRef.current = false;
-    stopSpeechPlayback();
-    webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
-  }, [canStartContinuousPlayback, isContinuousReading, resetContinuousPlayback, stopSpeechPlayback]);
-
   React.useEffect(() => {
     return () => {
       speechStoppingRef.current = true;
@@ -1691,7 +1679,7 @@ export default function ReaderWebViewScreen() {
         </Text>
 
         <View style={S.sideRight}>
-          {canUsePostListActions && (
+          {actionLayout.showHeaderSearch && (
             <Pressable
               onPress={showPostSearchOverlay ? closePostSearchOverlay : openPostSearchOverlay}
               style={[
@@ -1711,67 +1699,17 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.reqText, { color: '#0369a1' }]}>⌕</Text>
             </Pressable>
           )}
-          {canUsePostListActions && (
+          {actionLayout.showMoreMenu && (
             <Pressable
-              onPress={handleCaptureFromPostList}
-              style={[S.reqBtn, { borderColor: palette.buttonBorder, backgroundColor: palette.buttonBackground }]}
+              accessibilityRole="button"
+              accessibilityLabel="더보기"
+              onPress={() => setShowMoreActions(true)}
+              style={S.moreButton}
+              hitSlop={8}
             >
-              <Text style={[S.reqText, { color: palette.textPrimary }]}>담기</Text>
+              <Text style={[S.moreButtonText, { color: palette.textPrimary }]}>⋯</Text>
             </Pressable>
           )}
-          {isPostPage && !isContinuousReading && (
-            <Pressable
-              onPress={handleReadPost}
-              style={[
-                S.reqBtn,
-                {
-                  borderColor: palette.buttonBorder,
-                  backgroundColor: palette.buttonBackground,
-                },
-              ]}
-            >
-              <Text style={[S.reqText, { color: palette.textPrimary }]}>
-                {isReadingPost ? '중지' : '읽기'}
-              </Text>
-            </Pressable>
-          )}
-          {isPostPage && !isContinuousReading && (
-            <Pressable
-              onPress={handleAddToReadingList}
-              style={[S.reqBtn, { borderColor: palette.buttonBorder, backgroundColor: palette.buttonBackground }]}
-            >
-              <Text style={[S.reqText, { color: palette.textPrimary }]}>담기</Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => setShowReadingList(true)}
-            style={[
-              S.reqBtn,
-              {
-                borderColor: readingList.items.length > 0 ? '#0284c7' : palette.buttonBorder,
-                backgroundColor: palette.buttonBackground,
-              },
-            ]}
-          >
-            <Text style={[S.reqText, { color: palette.textPrimary }]}>목록 {readingList.items.length}</Text>
-          </Pressable>
-          <HeaderFilterButton
-            activeCount={activeCount}
-            onPress={() => setShow(true)}
-            tone={isDarkMode ? 'dark' : 'light'}
-          />
-          <Pressable
-            onPress={onRequest}
-            style={[
-              S.reqBtn,
-              {
-                borderColor: palette.buttonBorder,
-                backgroundColor: palette.buttonBackground,
-              },
-            ]}
-          >
-            <Text style={[S.reqText, { color: palette.textPrimary }]}>요청</Text>
-          </Pressable>
         </View>
       </View>
 
@@ -1865,6 +1803,27 @@ export default function ReaderWebViewScreen() {
         injectedJavaScriptForMainFrameOnly={false}
         style={[S.web, { backgroundColor: palette.background }]}
       />
+
+      {actionLayout.showArticleActions && (
+        <ArticleActionBar
+          activeFilterCount={activeCount}
+          isDarkMode={isDarkMode}
+          onAddToReadingList={handleAddToReadingList}
+          onOpenFilter={() => setShow(true)}
+        />
+      )}
+
+      {actionLayout.showFloatingReadingList && (
+        <ReaderFloatingControl
+          mode="reading-list"
+          itemCount={readingList.items.length}
+          onPress={() => setShowReadingList(true)}
+        />
+      )}
+
+      {actionLayout.showFloatingRead && (
+        <ReaderFloatingControl mode="read" isReading={isReadingPost} bottom={86} onPress={handleReadPost} />
+      )}
 
       {isReadingPost && (
         <Pressable
@@ -1971,6 +1930,27 @@ export default function ReaderWebViewScreen() {
         </View>
       </Modal>
 
+      <Modal
+        visible={showMoreActions}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowMoreActions(false)}
+      >
+        <Pressable style={S.moreBackdrop} onPress={() => setShowMoreActions(false)}>
+          <View style={[S.moreMenu, { backgroundColor: palette.headerBackground }]}>
+            <Pressable
+              onPress={() => {
+                setShowMoreActions(false);
+                void onRequest();
+              }}
+              style={S.moreMenuItem}
+            >
+              <Text style={[S.moreMenuText, { color: palette.textPrimary }]}>요청 및 문의</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+
       <FilterModal
         visible={show}
         onClose={() => setShow(false)}
@@ -1999,7 +1979,7 @@ const S = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   side: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingRight: 8, minWidth: 72 },
-  sideRight: { minWidth: 72, flexDirection: 'row', alignItems: 'center' },
+  sideRight: { minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   backIcon: { fontSize: 20, marginRight: 2 },
   backLabel: { fontSize: 15, fontWeight: '600' },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingHorizontal: 8 },
@@ -2015,10 +1995,23 @@ const S = StyleSheet.create({
   reqText: {
     fontWeight: '600',
   },
+  moreButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6,
+  },
+  moreButtonText: {
+    fontSize: 23,
+    lineHeight: 25,
+    fontWeight: '700',
+    marginTop: -8,
+  },
   speedFab: {
     position: 'absolute',
     right: 16,
-    bottom: 28,
+    bottom: 146,
     minWidth: 72,
     height: 44,
     borderRadius: 22,
@@ -2031,6 +2024,32 @@ const S = StyleSheet.create({
   speedFabText: {
     color: '#ffffff',
     fontSize: 13,
+    fontWeight: '700',
+  },
+  moreBackdrop: {
+    flex: 1,
+    alignItems: 'flex-end',
+    justifyContent: 'flex-start',
+    paddingTop: 58,
+    paddingRight: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.16)',
+  },
+  moreMenu: {
+    minWidth: 156,
+    borderRadius: 12,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  moreMenuItem: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  moreMenuText: {
+    fontSize: 14,
     fontWeight: '700',
   },
   readingListBackdrop: {
