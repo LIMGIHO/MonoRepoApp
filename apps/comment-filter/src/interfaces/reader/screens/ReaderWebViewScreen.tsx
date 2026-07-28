@@ -68,6 +68,7 @@ import { confirmAsync } from '../../common/ConfirmBox';
 import type { RootStackParamList } from '../../navigation/types';
 import ArticleActionBar from '../components/ArticleActionBar';
 import FilterModal from '../components/FilterModal';
+import HeaderFilterButton from '../components/HeaderFilterButton';
 import ReaderFloatingControl from '../components/ReaderFloatingControl';
 
 type RouteParams = { initialUrl: string };
@@ -1699,6 +1700,29 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.reqText, { color: '#0369a1' }]}>⌕</Text>
             </Pressable>
           )}
+          {actionLayout.showHeaderReadingList && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`목록 ${readingList.items.length}`}
+              onPress={() => setShowReadingList(true)}
+              style={[
+                S.reqBtn,
+                {
+                  borderColor: readingList.items.length > 0 ? '#0284c7' : palette.buttonBorder,
+                  backgroundColor: palette.buttonBackground,
+                },
+              ]}
+            >
+              <Text style={[S.reqText, { color: palette.textPrimary }]}>목록 {readingList.items.length}</Text>
+            </Pressable>
+          )}
+          {actionLayout.showHeaderFilter && (
+            <HeaderFilterButton
+              activeCount={activeCount}
+              onPress={() => setShow(true)}
+              tone={isDarkMode ? 'dark' : 'light'}
+            />
+          )}
           {actionLayout.showMoreMenu && (
             <Pressable
               accessibilityRole="button"
@@ -1806,18 +1830,8 @@ export default function ReaderWebViewScreen() {
 
       {actionLayout.showArticleActions && (
         <ArticleActionBar
-          activeFilterCount={activeCount}
           isDarkMode={isDarkMode}
           onAddToReadingList={handleAddToReadingList}
-          onOpenFilter={() => setShow(true)}
-        />
-      )}
-
-      {actionLayout.showFloatingReadingList && (
-        <ReaderFloatingControl
-          mode="reading-list"
-          itemCount={readingList.items.length}
-          onPress={() => setShowReadingList(true)}
         />
       )}
 

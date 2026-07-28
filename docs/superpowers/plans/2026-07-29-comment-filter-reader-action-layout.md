@@ -13,7 +13,7 @@
 - Android `targetSdkVersion` 36을 유지한다.
 - 글을 담아도 TTS는 시작하지 않는다.
 - 상세의 즉시 읽기는 읽기 목록을 수정하지 않는다.
-- 목록 헤더에는 `담기`, `필터`, `요청`을 표시하지 않는다.
+- 목록·상세 헤더에는 `목록 N`, `필터`를 표시하고 `담기`, `요청`은 표시하지 않는다.
 - 읽기 목록 저장 형식과 foreground TTS 서비스는 변경하지 않는다.
 
 ---
@@ -23,7 +23,7 @@
 - Create: `apps/comment-filter/src/application/reader/readerActionLayout.ts` — 페이지별 UI 행동 노출 규칙.
 - Create: `apps/comment-filter/src/application/reader/readerActionLayout.test.ts` — 규칙 단위 테스트.
 - Create: `apps/comment-filter/src/interfaces/reader/components/ReaderFloatingControl.tsx` — 문맥형 플로팅 버튼.
-- Create: `apps/comment-filter/src/interfaces/reader/components/ArticleActionBar.tsx` — 상세의 담기·필터 바.
+- Create: `apps/comment-filter/src/interfaces/reader/components/ArticleActionBar.tsx` — 상세의 담기 바.
 - Modify: `apps/comment-filter/src/interfaces/reader/screens/ReaderWebViewScreen.tsx` — 화면 조합과 더보기 요청 메뉴.
 
 ### Task 1: 행동 배치 규칙을 테스트 가능한 순수 모듈로 분리
@@ -116,7 +116,7 @@ git commit -m "test(comment-filter): define reader action layout"
 **Interfaces:**
 
 - `ReaderFloatingControl` consumes `mode`, `itemCount`, `isReading`, `onPress` and owns only presentation.
-- `ArticleActionBar` consumes `onAddToReadingList`, `onOpenFilter`, `activeFilterCount` and owns only presentation.
+- `ArticleActionBar` consumes `onAddToReadingList` and owns only presentation.
 
 - [ ] **Step 1: 플로팅 버튼 구현**
 
@@ -132,15 +132,14 @@ Define `styles.fab` with absolute position, `right: 20`, `bottom: 28`, 48px mini
 - [ ] **Step 2: 상세 행동 바 구현**
 
 ```tsx
-export default function ArticleActionBar({ onAddToReadingList, onOpenFilter, activeFilterCount }: Props) {
+export default function ArticleActionBar({ onAddToReadingList }: Props) {
   return <View style={styles.container}>
     <Pressable accessibilityLabel="읽기 목록에 담기" onPress={onAddToReadingList} style={styles.secondary}><Text style={styles.secondaryText}>읽기 목록에 담기</Text></Pressable>
-    <Pressable accessibilityLabel="필터" onPress={onOpenFilter} style={styles.primary}><Text style={styles.primaryText}>{activeFilterCount ? `필터 ${activeFilterCount}` : '필터'}</Text></Pressable>
   </View>;
 }
 ```
 
-Set equal widths, 44px minimum height, neutral bordered save button, blue filled filter button, and a bottom offset that stays above the WebView safe area.
+Set 44px minimum height, neutral bordered styling, and a bottom offset that stays above the WebView safe area.
 
 - [ ] **Step 3: 타입 검사**
 
@@ -181,7 +180,7 @@ Import new modules. Remove `handleContinuousPlayback` and its supporting `canSta
 
 - [ ] **Step 2: 헤더 단순화**
 
-Keep only the existing search control when `actionLayout.showHeaderSearch` is true. Replace all other current header actions with a `⋯` button. Remove header `담기`, `읽기`, `목록`, `HeaderFilterButton`, and `요청`.
+Keep the existing search control when `actionLayout.showHeaderSearch` is true. Keep `목록 N` and `HeaderFilterButton` in the header. Replace header `담기`, `읽기`, and `요청` with a `⋯` button.
 
 ```tsx
 <Pressable accessibilityRole="button" accessibilityLabel="더보기" onPress={() => setShowMoreActions(true)} style={S.moreButton}>
@@ -192,8 +191,7 @@ Keep only the existing search control when `actionLayout.showHeaderSearch` is tr
 - [ ] **Step 3: 상세 바와 플로팅 버튼 삽입**
 
 ```tsx
-{actionLayout.showArticleActions && <ArticleActionBar onAddToReadingList={handleAddToReadingList} onOpenFilter={() => setShow(true)} activeFilterCount={activeCount} />}
-{actionLayout.showFloatingReadingList && <ReaderFloatingControl mode="reading-list" itemCount={readingList.items.length} onPress={() => setShowReadingList(true)} />}
+{actionLayout.showArticleActions && <ArticleActionBar onAddToReadingList={handleAddToReadingList} />}
 {actionLayout.showFloatingRead && <ReaderFloatingControl mode="read" isReading={isReadingPost} onPress={handleReadPost} />}
 ```
 
@@ -238,11 +236,11 @@ Expected: `BUILD SUCCESSFUL`.
 
 - [ ] **Step 2: 목록 확인**
 
-Open a post list. Verify the header has back, title, search, and more only; the `목록 N` lower-right FAB opens the existing reading-list sheet.
+Open a post list. Verify the header has back, title, search, `목록 N`, `필터`, and more; `담기` and `요청` are absent.
 
 - [ ] **Step 3: 상세 확인**
 
-Open a post. Verify the lower-right `읽기` starts immediate TTS without changing `목록 N`; the lower `읽기 목록에 담기` button adds without playing; `필터` opens `FilterModal`; `더보기` opens `요청 및 문의`.
+Open a post. Verify the lower-right `읽기` starts immediate TTS without changing `목록 N`; the lower `읽기 목록에 담기` button adds without playing; header `필터` opens `FilterModal`; `더보기` opens `요청 및 문의`.
 
 - [ ] **Step 4: TTS 회귀 확인**
 
