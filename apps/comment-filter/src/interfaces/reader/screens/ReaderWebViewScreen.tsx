@@ -54,6 +54,7 @@ import {
   loadReadingList,
   persistReadingList,
 } from '../../../application/reader/readingListService';
+import { buildSinglePlaybackItem } from '../../../application/reader/playbackItems';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
   ADMOB_REWARDED_UNIT,
@@ -80,6 +81,10 @@ type PlaylistItem = {
   author: string;
 };
 type PendingContentAction = 'add-to-list' | 'read-from-list' | null;
+type PendingListCapture = {
+  item: PlaylistItem;
+  returnUrl: string;
+};
 type ReaderPageKind = 'list' | 'post' | 'comment';
 type PostSearchStats = {
   active: boolean;
@@ -598,6 +603,8 @@ export default function ReaderWebViewScreen() {
   const [isReadingPost, setIsReadingPost] = React.useState(false);
   const [readingList, setReadingList] = React.useState<ReadingListState>(createReadingListState);
   const [showReadingList, setShowReadingList] = React.useState(false);
+  const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
+  const [playlistPickerItems, setPlaylistPickerItems] = React.useState<PlaylistItem[]>([]);
   const [isContinuousReading, setIsContinuousReading] = React.useState(false);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
@@ -621,6 +628,7 @@ export default function ReaderWebViewScreen() {
   const continuousCompletedCountRef = React.useRef(0);
   const readingListRef = React.useRef<ReadingListState>(createReadingListState());
   const pendingContentActionRef = React.useRef<PendingContentAction>(null);
+  const pendingListCaptureRef = React.useRef<PendingListCapture | null>(null);
   const ttsGatewayRef = React.useRef(createAndroidTtsGateway());
   const isPostPage = pageKind === 'post';
   const canUsePostListActions = isPostListUrl(currentUrl);
@@ -774,14 +782,14 @@ export default function ReaderWebViewScreen() {
   }, []);
 
   const addCurrentPostToReadingList = React.useCallback(
-    (content: string, url: string) => {
+    (content: string, url: string, metadata?: Pick<ReadingListItem, 'title' | 'author'>) => {
       const normalizedUrl = normalizeComparableUrl(url || currentUrl);
       if (!normalizedUrl) return null;
       const item: ReadingListItem = {
         id: normalizedUrl,
         url: normalizedUrl,
-        title: headerTitle || '제목 없는 글',
-        author: '',
+        title: metadata?.title || headerTitle || '제목 없는 글',
+        author: metadata?.author || '',
         content,
         addedAt: Date.now(),
       };
@@ -814,6 +822,20 @@ export default function ReaderWebViewScreen() {
     },
     [updateReadingList]
   );
+
+  const startDirectReading = React.useCallback(async (content: string, url: string) => {
+    const item = buildSinglePlaybackItem({
+      id: normalizeComparableUrl(url || currentUrl),
+      title: headerTitle || '제목 없는 글',
+      content,
+    });
+    if (!item) {
+      Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+      return;
+    }
+    await ttsGatewayRef.current.start({ items: [item], startIndex: 0, rate: speechRateRef.current });
+    setIsReadingPost(true);
+  }, [currentUrl, headerTitle]);
 
   React.useEffect(() => {
     let active = true;
@@ -1318,6 +1340,10 @@ export default function ReaderWebViewScreen() {
 
           if (nextPageKind === 'post') {
             requestContinuousPostRead(href);
+            const pendingCapture = pendingListCaptureRef.current;
+            if (pendingCapture && normalizeComparableUrl(href) === normalizeComparableUrl(pendingCapture.item.url)) {
+              setTimeout(() => requestPostContentExtraction(), 350);
+            }
           }
         }
 
@@ -1340,19 +1366,12 @@ export default function ReaderWebViewScreen() {
             });
 
           if (!playlist.length) {
-            resetContinuousPlayback();
-            Alert.alert('알림', '현재 화면에서 연속 재생할 게시글을 찾지 못했어요.');
+            Alert.alert('알림', '현재 화면에서 읽기 목록에 담을 게시글을 찾지 못했어요.');
             return;
           }
 
-          continuousPlaylistRef.current = playlist;
-          continuousIndexRef.current = -1;
-          continuousPendingUrlRef.current = '';
-          lastAutoReadUrlRef.current = '';
-          continuousCompletedCountRef.current = 0;
-          continuousActiveRef.current = true;
-          setIsContinuousReading(true);
-          moveContinuousToIndex(0);
+          setPlaylistPickerItems(playlist);
+          setShowPlaylistPicker(true);
         }
 
         if (msg?.type === 'POST_CONTENT_TEXT') {
@@ -1360,6 +1379,7 @@ export default function ReaderWebViewScreen() {
           const messageUrl = normalizeComparableUrl(msg.href);
           const pendingAction = pendingContentActionRef.current;
           pendingContentActionRef.current = null;
+          const pendingCapture = pendingListCaptureRef.current;
           const isContinuousTurn =
             continuousActiveRef.current &&
             !!messageUrl &&
@@ -1367,11 +1387,25 @@ export default function ReaderWebViewScreen() {
 
           if (!content) {
             setIsReadingPost(false);
+            if (pendingCapture) {
+              pendingListCaptureRef.current = null;
+              navigateToUrl(pendingCapture.returnUrl);
+              Alert.alert('읽기 목록', '선택한 글의 본문을 찾지 못해 담지 못했어요.');
+              return;
+            }
             if (isContinuousTurn) {
               advanceContinuousPlayback(false);
               return;
             }
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+            return;
+          }
+
+          if (pendingCapture) {
+            pendingListCaptureRef.current = null;
+            addCurrentPostToReadingList(content, messageUrl, pendingCapture.item);
+            navigateToUrl(pendingCapture.returnUrl);
+            Alert.alert('읽기 목록', `'${pendingCapture.item.title}'을(를) 읽기 목록에 담았어요.`);
             return;
           }
 
@@ -1391,12 +1425,7 @@ export default function ReaderWebViewScreen() {
           }
 
           if (pendingAction === 'read-from-list') {
-            const startIndex = addCurrentPostToReadingList(content, messageUrl);
-            if (startIndex === null) {
-              Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
-              return;
-            }
-            void startNativeReading(readingListRef.current, startIndex).catch(() => {
+            void startDirectReading(content, messageUrl).catch(() => {
               setIsReadingPost(false);
               Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
             });
@@ -1428,8 +1457,11 @@ export default function ReaderWebViewScreen() {
       handleAuthorLongPress,
       currentUrl,
       moveContinuousToIndex,
+      navigateToUrl,
       requestContinuousPostRead,
+      requestPostContentExtraction,
       resetContinuousPlayback,
+      startDirectReading,
       startNativeReading,
       startSpeechQueue,
     ]
@@ -1477,6 +1509,19 @@ export default function ReaderWebViewScreen() {
     pendingContentActionRef.current = 'add-to-list';
     requestPostContentExtraction();
   }, [requestPostContentExtraction]);
+
+  const handleCaptureFromPostList = React.useCallback(() => {
+    webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
+  }, []);
+
+  const handleSelectPostForReadingList = React.useCallback(
+    (item: PlaylistItem) => {
+      pendingListCaptureRef.current = { item, returnUrl: currentUrl };
+      setShowPlaylistPicker(false);
+      navigateToUrl(item.url);
+    },
+    [currentUrl, navigateToUrl]
+  );
 
   const handleReadListItem = React.useCallback(
     (index: number) => {
@@ -1666,6 +1711,14 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.reqText, { color: '#0369a1' }]}>⌕</Text>
             </Pressable>
           )}
+          {canUsePostListActions && (
+            <Pressable
+              onPress={handleCaptureFromPostList}
+              style={[S.reqBtn, { borderColor: palette.buttonBorder, backgroundColor: palette.buttonBackground }]}
+            >
+              <Text style={[S.reqText, { color: palette.textPrimary }]}>담기</Text>
+            </Pressable>
+          )}
           {isPostPage && !isContinuousReading && (
             <Pressable
               onPress={handleReadPost}
@@ -1680,6 +1733,14 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.reqText, { color: palette.textPrimary }]}>
                 {isReadingPost ? '중지' : '읽기'}
               </Text>
+            </Pressable>
+          )}
+          {isPostPage && !isContinuousReading && (
+            <Pressable
+              onPress={handleAddToReadingList}
+              style={[S.reqBtn, { borderColor: palette.buttonBorder, backgroundColor: palette.buttonBackground }]}
+            >
+              <Text style={[S.reqText, { color: palette.textPrimary }]}>담기</Text>
             </Pressable>
           )}
           <Pressable
@@ -1816,6 +1877,39 @@ export default function ReaderWebViewScreen() {
       )}
 
       <Modal
+        visible={showPlaylistPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPlaylistPicker(false)}
+      >
+        <View style={S.readingListBackdrop}>
+          <View style={[S.readingListSheet, { backgroundColor: palette.background }]}>
+            <View style={S.readingListHeader}>
+              <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록에 담기</Text>
+              <Pressable onPress={() => setShowPlaylistPicker(false)} hitSlop={8}>
+                <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
+              </Pressable>
+            </View>
+            <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>담을 글을 고르면 본문을 저장한 뒤 목록으로 돌아옵니다.</Text>
+            <ScrollView contentContainerStyle={S.readingListItems}>
+              {playlistPickerItems.map((item) => (
+                <Pressable
+                  key={item.url}
+                  style={[S.readingListItemMain, S.playlistPickerItem, { borderColor: palette.headerBorder }]}
+                  onPress={() => handleSelectPostForReadingList(item)}
+                >
+                  <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <Text style={S.playlistPickerAdd}>담기</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={showReadingList}
         transparent
         animationType="slide"
@@ -1826,11 +1920,6 @@ export default function ReaderWebViewScreen() {
             <View style={S.readingListHeader}>
               <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록</Text>
               <View style={S.readingListHeaderActions}>
-                {isPostPage && (
-                  <Pressable onPress={handleAddToReadingList} hitSlop={8}>
-                    <Text style={S.readingListAdd}>현재 글 추가</Text>
-                  </Pressable>
-                )}
                 <Pressable onPress={() => setShowReadingList(false)} hitSlop={8}>
                   <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
                 </Pressable>
@@ -1977,6 +2066,9 @@ const S = StyleSheet.create({
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
   readingListOrder: { color: '#2563eb', fontSize: 17, fontWeight: '700', padding: 2 },
   readingListOrderDisabled: { color: '#cbd5e1' },
+  playlistPickerHint: { marginTop: 10, fontSize: 13, lineHeight: 19 },
+  playlistPickerItem: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
+  playlistPickerAdd: { color: '#2563eb', fontSize: 14, fontWeight: '700', padding: 6 },
   searchOverlayWrap: {
     position: 'absolute',
     top: 56,
