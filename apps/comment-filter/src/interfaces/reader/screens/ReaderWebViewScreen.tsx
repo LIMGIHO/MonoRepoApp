@@ -59,6 +59,7 @@ import {
   prepareReadingListPlayback,
   resolveReadingListTitle,
 } from '../../../application/reader/readingListPlayback';
+import { getReadingListItemProgress } from '../../../application/reader/readingListProgress';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
@@ -616,6 +617,10 @@ export default function ReaderWebViewScreen() {
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
   const [pageKind, setPageKind] = React.useState<ReaderPageKind>(() => getReaderPageKind(initialUrl));
   const [isReadingPost, setIsReadingPost] = React.useState(false);
+  const [playbackProgress, setPlaybackProgress] = React.useState({
+    currentUtteranceIndex: 0,
+    currentUtteranceCount: 0,
+  });
   const [readingList, setReadingList] = React.useState<ReadingListState>(createReadingListState);
   const [showReadingList, setShowReadingList] = React.useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
@@ -883,6 +888,10 @@ export default function ReaderWebViewScreen() {
     const unsubscribe = ttsGatewayRef.current.subscribe((event) => {
       if (!active) return;
       setIsReadingPost(event.state === 'playing');
+      setPlaybackProgress({
+        currentUtteranceIndex: event.currentUtteranceIndex,
+        currentUtteranceCount: event.currentUtteranceCount,
+      });
       if (event.state === 'playing' && event.currentIndex >= 0) {
         updateReadingList(setReadingListCurrentIndex(readingListRef.current, event.currentIndex));
       }
@@ -1983,42 +1992,73 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.readingListEmpty, { color: palette.textSecondary }]}>읽을 글을 추가해 주세요.</Text>
             ) : (
               <ScrollView contentContainerStyle={S.readingListItems}>
-                {readingList.items.map((item, index) => (
-                  <View key={item.id} style={[S.readingListItem, { borderColor: palette.headerBorder }]}>
-                    <Pressable style={S.readingListItemMain} onPress={() => handleReadListItem(index)}>
-                      <Text style={[S.readingListItemIndex, { color: palette.textSecondary }]}>{index + 1}</Text>
-                      <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                    </Pressable>
-                    <View style={S.readingListOrderActions}>
-                      <Pressable
-                        disabled={index === 0}
-                        onPress={() => handleMoveReadingListItem(index, 'up')}
-                        hitSlop={6}
-                      >
-                        <Text style={[S.readingListOrder, index === 0 && S.readingListOrderDisabled]}>↑</Text>
+                {readingList.items.map((item, index) => {
+                  const itemProgress = getReadingListItemProgress({
+                    isPlaying: isReadingPost,
+                    itemIndex: index,
+                    currentIndex: readingList.currentIndex,
+                    ...playbackProgress,
+                  });
+
+                  return (
+                    <View
+                      key={item.id}
+                      style={[
+                        S.readingListItem,
+                        itemProgress.isActive && S.readingListItemActive,
+                        { borderColor: palette.headerBorder },
+                      ]}
+                    >
+                      <Pressable style={S.readingListItemMain} onPress={() => handleReadListItem(index)}>
+                        <Text style={[S.readingListItemIndex, { color: palette.textSecondary }]}>{index + 1}</Text>
+                        <View style={S.readingListItemContent}>
+                          <View style={S.readingListItemTitleRow}>
+                            {itemProgress.isActive && <Text style={S.readingListPlayingIcon}>♬</Text>}
+                            <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
+                              {item.title}
+                            </Text>
+                          </View>
+                          {itemProgress.isActive && (
+                            <View style={S.readingListProgressTrack}>
+                              <View
+                                style={[
+                                  S.readingListProgressFill,
+                                  { width: `${Math.round(itemProgress.progress * 100)}%` },
+                                ]}
+                              />
+                            </View>
+                          )}
+                        </View>
                       </Pressable>
-                      <Pressable
-                        disabled={index === readingList.items.length - 1}
-                        onPress={() => handleMoveReadingListItem(index, 'down')}
-                        hitSlop={6}
-                      >
-                        <Text
-                          style={[
-                            S.readingListOrder,
-                            index === readingList.items.length - 1 && S.readingListOrderDisabled,
-                          ]}
+                      <View style={S.readingListOrderActions}>
+                        <Pressable
+                          disabled={index === 0}
+                          onPress={() => handleMoveReadingListItem(index, 'up')}
+                          hitSlop={6}
                         >
-                          ↓
-                        </Text>
+                          <Text style={[S.readingListOrder, index === 0 && S.readingListOrderDisabled]}>↑</Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={index === readingList.items.length - 1}
+                          onPress={() => handleMoveReadingListItem(index, 'down')}
+                          hitSlop={6}
+                        >
+                          <Text
+                            style={[
+                              S.readingListOrder,
+                              index === readingList.items.length - 1 && S.readingListOrderDisabled,
+                            ]}
+                          >
+                            ↓
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <Pressable onPress={() => handleRemoveReadingListItem(item.id)} hitSlop={8}>
+                        <Text style={S.readingListRemove}>삭제</Text>
                       </Pressable>
                     </View>
-                    <Pressable onPress={() => handleRemoveReadingListItem(item.id)} hitSlop={8}>
-                      <Text style={S.readingListRemove}>삭제</Text>
-                    </Pressable>
-                  </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             )}
           </View>
@@ -2173,9 +2213,31 @@ const S = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  readingListItemActive: {
+    backgroundColor: '#eff6ff',
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
   readingListItemMain: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 9 },
   readingListItemIndex: { width: 30, fontSize: 14, fontWeight: '600' },
-  readingListItemTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500', paddingRight: 12 },
+  readingListItemContent: { flex: 1, paddingRight: 12 },
+  readingListItemTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  readingListItemTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500' },
+  readingListPlayingIcon: { color: '#2563eb', fontSize: 16, fontWeight: '700', marginRight: 6 },
+  readingListProgressTrack: {
+    height: 4,
+    marginTop: 7,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: '#bfdbfe',
+  },
+  readingListProgressFill: {
+    height: '100%',
+    minWidth: 4,
+    borderRadius: 2,
+    backgroundColor: '#2563eb',
+  },
   readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
   readingListOrder: { color: '#2563eb', fontSize: 17, fontWeight: '700', padding: 2 },

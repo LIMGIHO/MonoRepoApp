@@ -9,6 +9,8 @@ export type TtsPlaybackItem = {
 export type TtsPlaybackEvent = {
   state: 'idle' | 'playing' | 'stopped' | 'error';
   currentIndex: number;
+  currentUtteranceIndex: number;
+  currentUtteranceCount: number;
   title?: string;
   error?: string;
 };
@@ -41,11 +43,19 @@ function parseEvent(value: unknown): TtsPlaybackEvent {
   const raw = value && typeof value === 'object' ? (value as Partial<TtsPlaybackEvent>) : {};
   const state = raw.state;
   if (state !== 'idle' && state !== 'playing' && state !== 'stopped' && state !== 'error') {
-    return { state: 'error', currentIndex: -1, error: '낭독 상태를 해석하지 못했습니다.' };
+    return {
+      state: 'error',
+      currentIndex: -1,
+      currentUtteranceIndex: 0,
+      currentUtteranceCount: 0,
+      error: '낭독 상태를 해석하지 못했습니다.',
+    };
   }
   return {
     state,
     currentIndex: typeof raw.currentIndex === 'number' ? raw.currentIndex : -1,
+    currentUtteranceIndex: typeof raw.currentUtteranceIndex === 'number' ? raw.currentUtteranceIndex : 0,
+    currentUtteranceCount: typeof raw.currentUtteranceCount === 'number' ? raw.currentUtteranceCount : 0,
     title: typeof raw.title === 'string' ? raw.title : undefined,
     error: typeof raw.error === 'string' ? raw.error : undefined,
   };

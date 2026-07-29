@@ -35,7 +35,15 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     createNotificationChannel()
     textToSpeech = TextToSpeech(this, this).also { tts ->
       tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-        override fun onStart(utteranceId: String) = Unit
+        override fun onStart(utteranceId: String) {
+          val itemIndex = utteranceId.substringBefore(':').toIntOrNull() ?: return
+          val utteranceIndex = utteranceId.substringAfter(':', "-1").toIntOrNull() ?: return
+          handler.post {
+            if (itemIndex == currentIndex) {
+              emitState(STATE_PLAYING, items.getOrNull(currentIndex)?.title, utteranceIndex, currentUtteranceCount)
+            }
+          }
+        }
 
         override fun onDone(utteranceId: String) {
           val itemIndex = utteranceId.substringBefore(':').toIntOrNull() ?: return
@@ -141,7 +149,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     textToSpeech?.stop()
     textToSpeech?.setSpeechRate(speechRate)
     updateNotification(item.title)
-    emitState(STATE_PLAYING, item.title)
+    emitState(STATE_PLAYING, item.title, 0, currentUtteranceCount)
     item.utterances.forEachIndexed { utteranceIndex, text ->
       textToSpeech?.speak(text, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$currentIndex:$utteranceIndex")
     }
@@ -226,11 +234,19 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     stopSelf()
   }
 
-  private fun emitState(state: String, title: String? = null, error: String? = null) {
+  private fun emitState(
+    state: String,
+    title: String? = null,
+    currentUtteranceIndex: Int = 0,
+    currentUtteranceCount: Int = 0,
+    error: String? = null,
+  ) {
     sendBroadcast(Intent(EVENT_ACTION).apply {
       setPackage(packageName)
       putExtra(EVENT_STATE, state)
       putExtra(EVENT_CURRENT_INDEX, currentIndex)
+      putExtra(EVENT_CURRENT_UTTERANCE_INDEX, currentUtteranceIndex)
+      putExtra(EVENT_CURRENT_UTTERANCE_COUNT, currentUtteranceCount)
       title?.let { putExtra(EVENT_TITLE, it) }
       error?.let { putExtra(EVENT_ERROR, it) }
     })
@@ -245,6 +261,8 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     const val EVENT_ACTION = "com.giholim.commentfilter.tts.STATE"
     const val EVENT_STATE = "state"
     const val EVENT_CURRENT_INDEX = "currentIndex"
+    const val EVENT_CURRENT_UTTERANCE_INDEX = "currentUtteranceIndex"
+    const val EVENT_CURRENT_UTTERANCE_COUNT = "currentUtteranceCount"
     const val EVENT_TITLE = "title"
     const val EVENT_ERROR = "error"
     const val EXTRA_ITEMS_JSON = "itemsJson"

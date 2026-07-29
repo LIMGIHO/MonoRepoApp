@@ -20,6 +20,8 @@ class TtsPlaybackModule(
       val event = Arguments.createMap().apply {
         putString("state", intent?.getStringExtra(TtsPlaybackService.EVENT_STATE) ?: "error")
         putInt("currentIndex", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_INDEX, -1) ?: -1)
+        putInt("currentUtteranceIndex", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_UTTERANCE_INDEX, 0) ?: 0)
+        putInt("currentUtteranceCount", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_UTTERANCE_COUNT, 0) ?: 0)
         intent?.getStringExtra(TtsPlaybackService.EVENT_TITLE)?.let { putString("title", it) }
         intent?.getStringExtra(TtsPlaybackService.EVENT_ERROR)?.let { putString("error", it) }
       }
