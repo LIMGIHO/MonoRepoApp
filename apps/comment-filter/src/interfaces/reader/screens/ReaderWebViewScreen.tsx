@@ -121,11 +121,15 @@ const TITLE_PROBE_IIFE = `(function(){
     }
 
     function getTitle(){
-      // 1) 메타 태그에서 제목 추출
+      // 1) 게시글 제목 요소를 우선 사용한다. 메타 제목은 블로그 이름일 수 있다.
+      var titleEl = document.querySelector('.se-title-text, h3.se_textarea, h2.se_textarea, .se_textarea, .post_title');
+      if (titleEl && titleEl.textContent) return titleEl.textContent.trim();
+
+      // 2) 메타 태그에서 제목 추출
       var el = document.querySelector('meta[property="og:title"]') || document.querySelector('meta[name="title"]');
       if (el && el.content) return el.content.trim();
-      
-      // 2) 댓글 페이지의 경우 URL 파라미터에서 제목 추출 시도
+
+      // 3) 댓글 페이지의 경우 URL 파라미터에서 제목 추출 시도
       if (/CommentList\\.naver/i.test(location.pathname)) {
         try {
           var url = new URL(location.href);
@@ -134,10 +138,6 @@ const TITLE_PROBE_IIFE = `(function(){
           if (title) return decodeURIComponent(title).trim();
         } catch(_) {}
       }
-      
-      // 3) DOM에서 제목 요소 찾기
-      var titleEl = document.querySelector('.se_textarea, .se-title-text, .pcol1, h3.se_textarea, h2.se_textarea, .blog_title, .post_title');
-      if (titleEl && titleEl.textContent) return titleEl.textContent.trim();
       
       __rf_log('title-fallback', { href: location.href });
       // 4) document.title 사용
@@ -179,10 +179,10 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
     function normalize(s){ return String(s || '').replace(/[ \\t\\f\\v]+/g,' ').trim(); }
     function stripUrls(s){ return String(s || '').replace(/https?:\\/\\/[^\\s]+/gi, '').trim(); }
     function getPostTitle(){
-      var meta = document.querySelector('meta[property="og:title"], meta[name="title"]');
-      if (meta && meta.content) return normalize(meta.content);
       var node = document.querySelector('.se-title-text, .se_textarea, .post_title, .blog_title, h1, h2, h3.se_textarea');
-      return normalize(node && node.textContent ? node.textContent : document.title);
+      if (node && node.textContent) return normalize(node.textContent);
+      var meta = document.querySelector('meta[property="og:title"], meta[name="title"]');
+      return normalize(meta && meta.content ? meta.content : document.title);
     }
     function isDateTimeMeta(s){
       var t = normalize(s);
@@ -1365,12 +1365,25 @@ export default function ReaderWebViewScreen() {
         if (msg?.type === 'PAGE_INFO') {
           const href = String(msg.href || '');
           const nextPageKind = getReaderPageKind(href);
+          setCurrentUrl(href);
           setPageKind(nextPageKind);
 
           if (nextPageKind === 'post' && msg.title) {
             const title = (msg.title || '').toString().trim();
             if (!title.startsWith('댓글 : ')) {
               setHeaderTitle(title);
+              const normalizedUrl = normalizeComparableUrl(href);
+              const existingIndex = readingListRef.current.items.findIndex(
+                (item) => item.url === normalizedUrl && item.title === '제목 없는 글'
+              );
+              if (existingIndex >= 0) {
+                updateReadingList({
+                  ...readingListRef.current,
+                  items: readingListRef.current.items.map((item, index) =>
+                    index === existingIndex ? { ...item, title } : item
+                  ),
+                });
+              }
             }
           } else {
             setHeaderTitle('');
@@ -1523,6 +1536,7 @@ export default function ReaderWebViewScreen() {
       isReadingPost,
       startNativeReading,
       startSpeechQueue,
+      updateReadingList,
     ]
   );
 
