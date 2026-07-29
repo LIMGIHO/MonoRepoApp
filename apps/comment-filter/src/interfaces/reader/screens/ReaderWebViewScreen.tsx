@@ -59,7 +59,10 @@ import {
   prepareReadingListPlayback,
   resolveReadingListTitle,
 } from '../../../application/reader/readingListPlayback';
-import { getReadingListItemProgress } from '../../../application/reader/readingListProgress';
+import {
+  getReadingListItemAction,
+  getReadingListItemProgress,
+} from '../../../application/reader/readingListProgress';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
@@ -1629,13 +1632,16 @@ export default function ReaderWebViewScreen() {
 
   const handleReadListItem = React.useCallback(
     (index: number) => {
+      if (isReadingPost && readingListRef.current.currentIndex === index) {
+        stopSpeechPlayback();
+        return;
+      }
       void startNativeReading(readingListRef.current, index).catch(() => {
         setIsReadingPost(false);
         Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
       });
-      setShowReadingList(false);
     },
-    [startNativeReading]
+    [isReadingPost, startNativeReading, stopSpeechPlayback]
   );
 
   const handleRemoveReadingListItem = React.useCallback(
@@ -1999,6 +2005,7 @@ export default function ReaderWebViewScreen() {
                     currentIndex: readingList.currentIndex,
                     ...playbackProgress,
                   });
+                  const itemAction = getReadingListItemAction(itemProgress.isActive);
 
                   return (
                     <View
@@ -2053,6 +2060,17 @@ export default function ReaderWebViewScreen() {
                           </Text>
                         </Pressable>
                       </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title} ${itemAction.label}`}
+                        onPress={() => handleReadListItem(index)}
+                        hitSlop={8}
+                        style={[S.readingListPlayButton, itemProgress.isActive && S.readingListStopButton]}
+                      >
+                        <Text style={[S.readingListPlayIcon, itemProgress.isActive && S.readingListStopIcon]}>
+                          {itemAction.icon}
+                        </Text>
+                      </Pressable>
                       <Pressable onPress={() => handleRemoveReadingListItem(item.id)} hitSlop={8}>
                         <Text style={S.readingListRemove}>삭제</Text>
                       </Pressable>
@@ -2238,6 +2256,18 @@ const S = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#2563eb',
   },
+  readingListPlayButton: {
+    width: 32,
+    height: 32,
+    marginLeft: 2,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dbeafe',
+  },
+  readingListStopButton: { backgroundColor: '#2563eb' },
+  readingListPlayIcon: { color: '#1d4ed8', fontSize: 13, fontWeight: '800', marginLeft: 2 },
+  readingListStopIcon: { color: '#ffffff', fontSize: 12, marginLeft: 0 },
   readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
   readingListOrder: { color: '#2563eb', fontSize: 17, fontWeight: '700', padding: 2 },

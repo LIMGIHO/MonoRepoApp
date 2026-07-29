@@ -13,3 +13,7 @@ export function getReadingListItemProgress(input: {
     progress: Math.min(1, Math.max(0, input.currentUtteranceIndex / input.currentUtteranceCount)),
   };
 }
+
+export function getReadingListItemAction(isActive: boolean): { icon: '▶' | '■'; label: string } {
+  return isActive ? { icon: '■', label: '낭독 중지' } : { icon: '▶', label: '이 글부터 재생' };
+}
