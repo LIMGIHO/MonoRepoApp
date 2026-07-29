@@ -60,6 +60,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_START -> startFromIntent(intent)
+      ACTION_APPEND -> appendFromIntent(intent)
       ACTION_STOP -> stopPlayback()
       ACTION_NEXT -> playNext()
       ACTION_PREVIOUS -> playPrevious()
@@ -103,6 +104,12 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     speechRate = intent.getDoubleExtra(EXTRA_RATE, DEFAULT_RATE.toDouble()).toFloat().coerceIn(0.5f, 2.0f)
     startAsForegroundService()
     if (isTtsReady) speakCurrent()
+  }
+
+  private fun appendFromIntent(intent: Intent) {
+    val appendedItems = parseItems(intent.getStringExtra(EXTRA_ITEMS_JSON))
+    if (appendedItems.isEmpty() || items.isEmpty()) return
+    items = (items + appendedItems).distinctBy { it.id }
   }
 
   private fun parseItems(rawItems: String?): List<PlaybackItem> = try {
@@ -231,6 +238,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
 
   companion object {
     const val ACTION_START = "com.giholim.commentfilter.tts.START"
+    const val ACTION_APPEND = "com.giholim.commentfilter.tts.APPEND"
     const val ACTION_STOP = "com.giholim.commentfilter.tts.STOP"
     const val ACTION_NEXT = "com.giholim.commentfilter.tts.NEXT"
     const val ACTION_PREVIOUS = "com.giholim.commentfilter.tts.PREVIOUS"

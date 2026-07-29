@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nativeStart = vi.fn();
+const nativeAppend = vi.fn();
 const nativeStop = vi.fn();
 const nativeNext = vi.fn();
 const nativePrevious = vi.fn();
@@ -14,6 +15,7 @@ vi.mock('react-native', () => ({
   NativeModules: {
     CommentFilterTtsPlayback: {
       start: nativeStart,
+      append: nativeAppend,
       stop: nativeStop,
       next: nativeNext,
       previous: nativePrevious,
@@ -46,6 +48,13 @@ describe('androidTtsGateway', () => {
       rate: 0.95,
     });
     expect(nativeStart).toHaveBeenCalledWith('[{"id":"post-1","title":"첫 글","utterances":["본문"]}]', 0, 0.95);
+  });
+
+  it('재생 중인 큐 끝에 새 글을 추가한다', async () => {
+    const { createAndroidTtsGateway } = await import('./androidTtsGateway');
+    await createAndroidTtsGateway().append({ id: 'post-2', title: '둘째 글', utterances: ['다음 본문'] });
+
+    expect(nativeAppend).toHaveBeenCalledWith('[{"id":"post-2","title":"둘째 글","utterances":["다음 본문"]}]');
   });
 
   it('구독 해제 시 네이티브 이벤트 리스너를 해제한다', async () => {

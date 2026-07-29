@@ -649,6 +649,10 @@ export default function ReaderWebViewScreen() {
     () => getReaderActionLayout({ pageKind, canUsePostListActions }),
     [canUsePostListActions, pageKind]
   );
+  const isCurrentPostReading = React.useMemo(() => {
+    const currentItem = readingList.items[readingList.currentIndex];
+    return isReadingPost && currentItem?.url === normalizeComparableUrl(currentUrl);
+  }, [currentUrl, isReadingPost, readingList.currentIndex, readingList.items]);
   const postSearchQuery = postSearchInput.trim();
   const isPostSearchDeepScanActive =
     !!settings.enablePostSearchFilter && !!settings.postSearchKeyword && !!settings.enablePostSearchDeepScan;
@@ -858,6 +862,15 @@ export default function ReaderWebViewScreen() {
     [updateReadingList]
   );
 
+  const appendNativeReading = React.useCallback(async (item: ReadingListItem) => {
+    const utterances = buildSpeechQueueFromContent(item.content).map((part) => part.text);
+    if (!utterances.length) {
+      Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
+      return;
+    }
+    await ttsGatewayRef.current.append({ id: item.id, title: item.title, utterances });
+  }, []);
+
   React.useEffect(() => {
     let active = true;
     void loadReadingList().then((saved) => {
@@ -868,6 +881,9 @@ export default function ReaderWebViewScreen() {
     const unsubscribe = ttsGatewayRef.current.subscribe((event) => {
       if (!active) return;
       setIsReadingPost(event.state === 'playing');
+      if (event.state === 'playing' && event.currentIndex >= 0) {
+        updateReadingList(setReadingListCurrentIndex(readingListRef.current, event.currentIndex));
+      }
       if (event.state === 'error' && event.error) Alert.alert('낭독 오류', event.error);
     });
     return () => {
@@ -1453,6 +1469,18 @@ export default function ReaderWebViewScreen() {
               Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
               return;
             }
+            if (isReadingPost) {
+              if (playback.added) {
+                void appendNativeReading(playback.state.items[playback.index])
+                  .then(() => {
+                    Alert.alert('읽기 목록', '글을 추가했어요. 현재 글이 끝난 뒤 이어 읽습니다.');
+                  })
+                  .catch(() => {
+                    Alert.alert('읽기 목록', '글은 저장했지만 재생 큐에 추가하지 못했어요.');
+                  });
+              }
+              return;
+            }
             void startNativeReading(playback.state, playback.index).catch(() => {
               setIsReadingPost(false);
               Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
@@ -1482,6 +1510,7 @@ export default function ReaderWebViewScreen() {
       advanceContinuousPlayback,
       applyRulesToWeb,
       addCurrentPostToReadingList,
+      appendNativeReading,
       handleAuthorLongPress,
       currentUrl,
       moveContinuousToIndex,
@@ -1490,6 +1519,7 @@ export default function ReaderWebViewScreen() {
       requestPostContentExtraction,
       resetContinuousPlayback,
       prepareCurrentPostPlayback,
+      isReadingPost,
       startNativeReading,
       startSpeechQueue,
     ]
@@ -1525,7 +1555,7 @@ export default function ReaderWebViewScreen() {
   );
 
   const handleReadPost = React.useCallback(() => {
-    if (isReadingPost) {
+    if (isCurrentPostReading) {
       stopSpeechPlayback();
       return;
     }
@@ -1537,6 +1567,10 @@ export default function ReaderWebViewScreen() {
       existingIndex >= 0 &&
       readingListRef.current.items[existingIndex].title !== '제목 없는 글'
     ) {
+      if (isReadingPost) {
+        Alert.alert('읽기 목록', '이미 읽기 목록에 있는 글입니다.');
+        return;
+      }
       void startNativeReading(readingListRef.current, existingIndex).catch(() => {
         setIsReadingPost(false);
         Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
@@ -1546,7 +1580,14 @@ export default function ReaderWebViewScreen() {
 
     pendingContentActionRef.current = 'read-from-list';
     requestPostContentExtraction();
-  }, [currentUrl, isReadingPost, requestPostContentExtraction, startNativeReading, stopSpeechPlayback]);
+  }, [
+    currentUrl,
+    isCurrentPostReading,
+    isReadingPost,
+    requestPostContentExtraction,
+    startNativeReading,
+    stopSpeechPlayback,
+  ]);
 
   const handleCaptureFromPostList = React.useCallback(() => {
     webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
@@ -1860,7 +1901,7 @@ export default function ReaderWebViewScreen() {
       />
 
       {actionLayout.showFloatingRead && (
-        <ReaderFloatingControl mode="read" isReading={isReadingPost} onPress={handleReadPost} />
+        <ReaderFloatingControl mode="read" isReading={isCurrentPostReading} onPress={handleReadPost} />
       )}
 
       {isReadingPost && (

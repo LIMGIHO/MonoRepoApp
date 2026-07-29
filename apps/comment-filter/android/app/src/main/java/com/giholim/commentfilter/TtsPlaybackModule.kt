@@ -56,6 +56,20 @@ class TtsPlaybackModule(
   }
 
   @ReactMethod
+  fun append(itemsJson: String, promise: Promise) {
+    val intent = Intent(reactContext, TtsPlaybackService::class.java).apply {
+      action = TtsPlaybackService.ACTION_APPEND
+      putExtra(TtsPlaybackService.EXTRA_ITEMS_JSON, itemsJson)
+    }
+    try {
+      reactContext.startService(intent)
+      promise.resolve(null)
+    } catch (error: Exception) {
+      promise.reject("TTS_APPEND_FAILED", "읽기 목록에 글을 추가하지 못했습니다.", error)
+    }
+  }
+
+  @ReactMethod
   fun stop(promise: Promise) = dispatch(TtsPlaybackService.ACTION_STOP, promise)
 
   @ReactMethod

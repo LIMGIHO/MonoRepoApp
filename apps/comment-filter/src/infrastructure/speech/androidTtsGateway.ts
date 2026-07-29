@@ -15,6 +15,7 @@ export type TtsPlaybackEvent = {
 
 type NativeTtsModule = {
   start(itemsJson: string, startIndex: number, rate: number): Promise<void>;
+  append(itemsJson: string): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -22,6 +23,7 @@ type NativeTtsModule = {
 
 export type AndroidTtsGateway = {
   start(input: { items: TtsPlaybackItem[]; startIndex: number; rate: number }): Promise<void>;
+  append(item: TtsPlaybackItem): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -53,6 +55,9 @@ export function createAndroidTtsGateway(): AndroidTtsGateway {
   return {
     async start({ items, startIndex, rate }) {
       await getNativeModule().start(JSON.stringify(items), startIndex, rate);
+    },
+    async append(item) {
+      await getNativeModule().append(JSON.stringify([item]));
     },
     async stop() {
       await getNativeModule().stop();
