@@ -39,16 +39,24 @@ describe('prepareReadingListPlayback', () => {
       content: untitled.content,
     });
   });
+
+  it('같은 URL의 블로그 기본 제목은 실제 제목으로 보정한다', () => {
+    const genericTitle = { ...item, title: '블로그' };
+    const state = addReadingItem(createReadingListState(), genericTitle);
+    const result = prepareReadingListPlayback(state, { ...item, title: '실제 게시글 제목' });
+
+    expect(result.state.items[0].title).toBe('실제 게시글 제목');
+  });
 });
 
 describe('resolveReadingListTitle', () => {
-  it('본문 추출 제목을 헤더 제목보다 우선한다', () => {
+  it('헤더의 게시글 제목을 본문 추출 제목보다 우선한다', () => {
     expect(
       resolveReadingListTitle({
         extractedTitle: '실제 게시글 제목',
-        headerTitle: '이전 헤더 제목',
+        headerTitle: '헤더의 실제 게시글 제목',
       })
-    ).toBe('실제 게시글 제목');
+    ).toBe('헤더의 실제 게시글 제목');
   });
 
   it('추출 제목이 없으면 헤더 제목과 기본값을 차례로 사용한다', () => {

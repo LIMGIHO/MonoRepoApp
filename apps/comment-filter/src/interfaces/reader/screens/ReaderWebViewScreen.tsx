@@ -55,6 +55,7 @@ import {
   persistReadingList,
 } from '../../../application/reader/readingListService';
 import {
+  isFallbackReadingListTitle,
   prepareReadingListPlayback,
   resolveReadingListTitle,
 } from '../../../application/reader/readingListPlayback';
@@ -179,7 +180,7 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
     function normalize(s){ return String(s || '').replace(/[ \\t\\f\\v]+/g,' ').trim(); }
     function stripUrls(s){ return String(s || '').replace(/https?:\\/\\/[^\\s]+/gi, '').trim(); }
     function getPostTitle(){
-      var node = document.querySelector('.se-title-text, .se_textarea, .post_title, .blog_title, h1, h2, h3.se_textarea');
+      var node = document.querySelector('.se-title-text, h3.se_textarea, h2.se_textarea, .se_textarea, .post_title');
       if (node && node.textContent) return normalize(node.textContent);
       var meta = document.querySelector('meta[property="og:title"], meta[name="title"]');
       return normalize(meta && meta.content ? meta.content : document.title);
@@ -1374,7 +1375,7 @@ export default function ReaderWebViewScreen() {
               setHeaderTitle(title);
               const normalizedUrl = normalizeComparableUrl(href);
               const existingIndex = readingListRef.current.items.findIndex(
-                (item) => item.url === normalizedUrl && item.title === '제목 없는 글'
+                (item) => item.url === normalizedUrl && isFallbackReadingListTitle(item.title)
               );
               if (existingIndex >= 0) {
                 updateReadingList({
@@ -1580,7 +1581,7 @@ export default function ReaderWebViewScreen() {
     );
     if (
       existingIndex >= 0 &&
-      readingListRef.current.items[existingIndex].title !== '제목 없는 글'
+      !isFallbackReadingListTitle(readingListRef.current.items[existingIndex].title)
     ) {
       if (isReadingPost) {
         Alert.alert('읽기 목록', '이미 읽기 목록에 있는 글입니다.');

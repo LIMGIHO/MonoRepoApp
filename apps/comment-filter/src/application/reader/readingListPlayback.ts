@@ -5,14 +5,18 @@ import {
 } from '../../domain/reader/readingList';
 
 export function resolveReadingListTitle(input: { extractedTitle?: string; headerTitle?: string }): string {
-  return input.extractedTitle?.trim() || input.headerTitle?.trim() || '제목 없는 글';
+  return input.headerTitle?.trim() || input.extractedTitle?.trim() || '제목 없는 글';
+}
+
+export function isFallbackReadingListTitle(title: string): boolean {
+  return title === '제목 없는 글' || title === '블로그';
 }
 
 export function prepareReadingListPlayback(state: ReadingListState, item: ReadingListItem) {
   const existingIndex = state.items.findIndex((entry) => entry.url === item.url);
   if (existingIndex >= 0) {
     const existing = state.items[existingIndex];
-    const titleCanBeImproved = existing.title === '제목 없는 글' && item.title !== '제목 없는 글';
+    const titleCanBeImproved = isFallbackReadingListTitle(existing.title) && !isFallbackReadingListTitle(item.title);
     if (!titleCanBeImproved) return { state, index: existingIndex, added: false };
 
     return {
