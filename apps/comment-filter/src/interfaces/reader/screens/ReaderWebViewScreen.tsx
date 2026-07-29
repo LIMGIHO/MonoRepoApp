@@ -1533,7 +1533,10 @@ export default function ReaderWebViewScreen() {
     const existingIndex = readingListRef.current.items.findIndex(
       (item) => item.url === normalizeComparableUrl(currentUrl)
     );
-    if (existingIndex >= 0) {
+    if (
+      existingIndex >= 0 &&
+      readingListRef.current.items[existingIndex].title !== '제목 없는 글'
+    ) {
       void startNativeReading(readingListRef.current, existingIndex).catch(() => {
         setIsReadingPost(false);
         Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');

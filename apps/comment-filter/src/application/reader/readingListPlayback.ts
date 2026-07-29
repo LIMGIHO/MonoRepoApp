@@ -11,7 +11,20 @@ export function resolveReadingListTitle(input: { extractedTitle?: string; header
 export function prepareReadingListPlayback(state: ReadingListState, item: ReadingListItem) {
   const existingIndex = state.items.findIndex((entry) => entry.url === item.url);
   if (existingIndex >= 0) {
-    return { state, index: existingIndex, added: false };
+    const existing = state.items[existingIndex];
+    const titleCanBeImproved = existing.title === '제목 없는 글' && item.title !== '제목 없는 글';
+    if (!titleCanBeImproved) return { state, index: existingIndex, added: false };
+
+    return {
+      state: {
+        ...state,
+        items: state.items.map((entry, index) =>
+          index === existingIndex ? { ...entry, title: item.title } : entry
+        ),
+      },
+      index: existingIndex,
+      added: false,
+    };
   }
 
   const next = addReadingItem(state, item);

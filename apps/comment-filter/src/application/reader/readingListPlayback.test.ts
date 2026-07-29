@@ -27,6 +27,18 @@ describe('prepareReadingListPlayback', () => {
     expect(result).toMatchObject({ index: 0, added: false });
     expect(result.state.items[0].content).toBe(item.content);
   });
+
+  it('같은 URL의 기본 제목은 추출한 실제 제목으로 보정한다', () => {
+    const untitled = { ...item, title: '제목 없는 글' };
+    const state = addReadingItem(createReadingListState(), untitled);
+    const result = prepareReadingListPlayback(state, { ...item, title: '실제 게시글 제목' });
+
+    expect(result).toMatchObject({ index: 0, added: false });
+    expect(result.state.items[0]).toMatchObject({
+      title: '실제 게시글 제목',
+      content: untitled.content,
+    });
+  });
 });
 
 describe('resolveReadingListTitle', () => {
