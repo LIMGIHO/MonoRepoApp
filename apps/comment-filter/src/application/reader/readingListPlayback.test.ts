@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addReadingItem, createReadingListState } from '../../domain/reader/readingList';
-import { prepareReadingListPlayback } from './readingListPlayback';
+import { prepareReadingListPlayback, resolveReadingListTitle } from './readingListPlayback';
 
 const item = {
   id: 'post-1',
@@ -26,5 +26,21 @@ describe('prepareReadingListPlayback', () => {
 
     expect(result).toMatchObject({ index: 0, added: false });
     expect(result.state.items[0].content).toBe(item.content);
+  });
+});
+
+describe('resolveReadingListTitle', () => {
+  it('본문 추출 제목을 헤더 제목보다 우선한다', () => {
+    expect(
+      resolveReadingListTitle({
+        extractedTitle: '실제 게시글 제목',
+        headerTitle: '이전 헤더 제목',
+      })
+    ).toBe('실제 게시글 제목');
+  });
+
+  it('추출 제목이 없으면 헤더 제목과 기본값을 차례로 사용한다', () => {
+    expect(resolveReadingListTitle({ headerTitle: '헤더 제목' })).toBe('헤더 제목');
+    expect(resolveReadingListTitle({})).toBe('제목 없는 글');
   });
 });
