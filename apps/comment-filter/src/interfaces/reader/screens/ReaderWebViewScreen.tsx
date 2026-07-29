@@ -148,7 +148,8 @@ const TITLE_PROBE_IIFE = `(function(){
     
     function isPostOrComment(){ 
       try { 
-        return /postview\\.naver|CommentList\\.naver/i.test(location.pathname); 
+        return /postview\\.naver|CommentList\\.naver/i.test(location.pathname)
+          || /^\\/[^/]+\\/\\d+\\/?$/.test(location.pathname);
       } catch(_){ return false; } 
     }
     
