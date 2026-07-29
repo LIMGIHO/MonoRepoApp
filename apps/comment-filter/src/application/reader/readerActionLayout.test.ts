@@ -10,17 +10,15 @@ describe('getReaderActionLayout', () => {
       showHeaderFilter: true,
       showFloatingReadingList: false,
       showFloatingRead: false,
-      showArticleActions: false,
     });
   });
 
-  it('게시글 상세에서는 읽기 목록·필터를 헤더에, 읽기와 담기를 본문에 표시한다', () => {
+  it('게시글 상세에서는 읽기 목록·필터를 헤더에, 읽기를 플로팅 버튼으로 표시한다', () => {
     expect(getReaderActionLayout({ pageKind: 'post', canUsePostListActions: false })).toMatchObject({
       showHeaderSearch: false,
       showHeaderReadingList: true,
       showHeaderFilter: true,
       showFloatingRead: true,
-      showArticleActions: true,
     });
   });
 });

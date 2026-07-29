@@ -54,7 +54,7 @@ import {
   loadReadingList,
   persistReadingList,
 } from '../../../application/reader/readingListService';
-import { buildSinglePlaybackItem } from '../../../application/reader/playbackItems';
+import { prepareReadingListPlayback } from '../../../application/reader/readingListPlayback';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
@@ -66,7 +66,6 @@ import {
 import DevRequestModal from '../../dev-request/DevRequestModal';
 import { confirmAsync } from '../../common/ConfirmBox';
 import type { RootStackParamList } from '../../navigation/types';
-import ArticleActionBar from '../components/ArticleActionBar';
 import FilterModal from '../components/FilterModal';
 import HeaderFilterButton from '../components/HeaderFilterButton';
 import ReaderFloatingControl from '../components/ReaderFloatingControl';
@@ -807,6 +806,25 @@ export default function ReaderWebViewScreen() {
     [currentUrl, headerTitle, updateReadingList]
   );
 
+  const prepareCurrentPostPlayback = React.useCallback(
+    (content: string, url: string) => {
+      const normalizedUrl = normalizeComparableUrl(url || currentUrl);
+      if (!normalizedUrl) return null;
+
+      const result = prepareReadingListPlayback(readingListRef.current, {
+        id: normalizedUrl,
+        url: normalizedUrl,
+        title: headerTitle || '제목 없는 글',
+        author: '',
+        content,
+        addedAt: Date.now(),
+      });
+      updateReadingList(result.state);
+      return result;
+    },
+    [currentUrl, headerTitle, updateReadingList]
+  );
+
   const startNativeReading = React.useCallback(
     async (state: ReadingListState, startIndex: number) => {
       const items = state.items
@@ -829,20 +847,6 @@ export default function ReaderWebViewScreen() {
     },
     [updateReadingList]
   );
-
-  const startDirectReading = React.useCallback(async (content: string, url: string) => {
-    const item = buildSinglePlaybackItem({
-      id: normalizeComparableUrl(url || currentUrl),
-      title: headerTitle || '제목 없는 글',
-      content,
-    });
-    if (!item) {
-      Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
-      return;
-    }
-    await ttsGatewayRef.current.start({ items: [item], startIndex: 0, rate: speechRateRef.current });
-    setIsReadingPost(true);
-  }, [currentUrl, headerTitle]);
 
   React.useEffect(() => {
     let active = true;
@@ -1432,7 +1436,13 @@ export default function ReaderWebViewScreen() {
           }
 
           if (pendingAction === 'read-from-list') {
-            void startDirectReading(content, messageUrl).catch(() => {
+            const playback = prepareCurrentPostPlayback(content, messageUrl);
+            if (!playback) {
+              setIsReadingPost(false);
+              Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
+              return;
+            }
+            void startNativeReading(playback.state, playback.index).catch(() => {
               setIsReadingPost(false);
               Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
             });
@@ -1468,7 +1478,7 @@ export default function ReaderWebViewScreen() {
       requestContinuousPostRead,
       requestPostContentExtraction,
       resetContinuousPlayback,
-      startDirectReading,
+      prepareCurrentPostPlayback,
       startNativeReading,
       startSpeechQueue,
     ]
@@ -1508,14 +1518,21 @@ export default function ReaderWebViewScreen() {
       stopSpeechPlayback();
       return;
     }
+
+    const existingIndex = readingListRef.current.items.findIndex(
+      (item) => item.url === normalizeComparableUrl(currentUrl)
+    );
+    if (existingIndex >= 0) {
+      void startNativeReading(readingListRef.current, existingIndex).catch(() => {
+        setIsReadingPost(false);
+        Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
+      });
+      return;
+    }
+
     pendingContentActionRef.current = 'read-from-list';
     requestPostContentExtraction();
-  }, [isReadingPost, requestPostContentExtraction, stopSpeechPlayback]);
-
-  const handleAddToReadingList = React.useCallback(() => {
-    pendingContentActionRef.current = 'add-to-list';
-    requestPostContentExtraction();
-  }, [requestPostContentExtraction]);
+  }, [currentUrl, isReadingPost, requestPostContentExtraction, startNativeReading, stopSpeechPlayback]);
 
   const handleCaptureFromPostList = React.useCallback(() => {
     webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
@@ -1828,15 +1845,8 @@ export default function ReaderWebViewScreen() {
         style={[S.web, { backgroundColor: palette.background }]}
       />
 
-      {actionLayout.showArticleActions && (
-        <ArticleActionBar
-          isDarkMode={isDarkMode}
-          onAddToReadingList={handleAddToReadingList}
-        />
-      )}
-
       {actionLayout.showFloatingRead && (
-        <ReaderFloatingControl mode="read" isReading={isReadingPost} bottom={86} onPress={handleReadPost} />
+        <ReaderFloatingControl mode="read" isReading={isReadingPost} onPress={handleReadPost} />
       )}
 
       {isReadingPost && (

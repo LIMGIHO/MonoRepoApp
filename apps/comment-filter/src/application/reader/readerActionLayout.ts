@@ -6,7 +6,6 @@ export interface ReaderActionLayout {
   showHeaderFilter: boolean;
   showFloatingReadingList: boolean;
   showFloatingRead: boolean;
-  showArticleActions: boolean;
   showMoreMenu: boolean;
 }
 
@@ -22,7 +21,6 @@ export function getReaderActionLayout(input: {
     showHeaderFilter: true,
     showFloatingReadingList: false,
     showFloatingRead: isPost,
-    showArticleActions: isPost,
     showMoreMenu: true,
   };
 }
