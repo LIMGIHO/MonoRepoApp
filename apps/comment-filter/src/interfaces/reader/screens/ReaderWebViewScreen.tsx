@@ -54,7 +54,10 @@ import {
   loadReadingList,
   persistReadingList,
 } from '../../../application/reader/readingListService';
-import { prepareReadingListPlayback } from '../../../application/reader/readingListPlayback';
+import {
+  prepareReadingListPlayback,
+  resolveReadingListTitle,
+} from '../../../application/reader/readingListPlayback';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
@@ -174,6 +177,12 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
   try{
     function normalize(s){ return String(s || '').replace(/[ \\t\\f\\v]+/g,' ').trim(); }
     function stripUrls(s){ return String(s || '').replace(/https?:\\/\\/[^\\s]+/gi, '').trim(); }
+    function getPostTitle(){
+      var meta = document.querySelector('meta[property="og:title"], meta[name="title"]');
+      if (meta && meta.content) return normalize(meta.content);
+      var node = document.querySelector('.se-title-text, .se_textarea, .post_title, .blog_title, h1, h2, h3.se_textarea');
+      return normalize(node && node.textContent ? node.textContent : document.title);
+    }
     function isDateTimeMeta(s){
       var t = normalize(s);
       if (!t) return false;
@@ -334,7 +343,8 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
       type: 'POST_CONTENT_TEXT',
       text: text,
-      href: location.href
+      href: location.href,
+      title: getPostTitle()
     }));
   }catch(e){
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -807,14 +817,14 @@ export default function ReaderWebViewScreen() {
   );
 
   const prepareCurrentPostPlayback = React.useCallback(
-    (content: string, url: string) => {
+    (content: string, url: string, extractedTitle: string) => {
       const normalizedUrl = normalizeComparableUrl(url || currentUrl);
       if (!normalizedUrl) return null;
 
       const result = prepareReadingListPlayback(readingListRef.current, {
         id: normalizedUrl,
         url: normalizedUrl,
-        title: headerTitle || '제목 없는 글',
+        title: resolveReadingListTitle({ extractedTitle, headerTitle }),
         author: '',
         content,
         addedAt: Date.now(),
@@ -1388,6 +1398,7 @@ export default function ReaderWebViewScreen() {
         if (msg?.type === 'POST_CONTENT_TEXT') {
           const content = String(msg.text || '').trim();
           const messageUrl = normalizeComparableUrl(msg.href);
+          const messageTitle = String(msg.title || '');
           const pendingAction = pendingContentActionRef.current;
           pendingContentActionRef.current = null;
           const pendingCapture = pendingListCaptureRef.current;
@@ -1436,7 +1447,7 @@ export default function ReaderWebViewScreen() {
           }
 
           if (pendingAction === 'read-from-list') {
-            const playback = prepareCurrentPostPlayback(content, messageUrl);
+            const playback = prepareCurrentPostPlayback(content, messageUrl, messageTitle);
             if (!playback) {
               setIsReadingPost(false);
               Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
