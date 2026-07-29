@@ -11,7 +11,7 @@ import type {
   WearableMetrics,
   PerceivedIntensity,
 } from '../../domain/entities/workoutLog';
-import { PRESET_IMAGE_KEYS } from '../../domain/exerciseImageKeys';
+import { resolveExerciseImageKey } from '../../domain/exerciseImageKeys';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 import { supabase } from '../../infrastructure/supabase/supabase';
@@ -67,21 +67,10 @@ const normalizeIntIncrement = (value?: number | null): number =>
   Number.isFinite(value) && (value as number) > 0 ? Math.max(0, Math.round(value as number)) : 0;
 
 const normalizeImageKey = (params: { key?: string | null; presetId?: string | null }): string => {
-  const { key, presetId } = params;
-  const cleaned = (key ?? '').replace(/_/g, '-').trim();
-  if (!cleaned && presetId) {
-    const mapped = PRESET_IMAGE_KEYS[presetId];
-    if (mapped) {
-      return mapped;
-    }
-  }
-  if (!cleaned) {
-    return 'default';
-  }
-  if (PRESET_IMAGE_KEYS[cleaned]) {
-    return PRESET_IMAGE_KEYS[cleaned];
-  }
-  return cleaned;
+  return resolveExerciseImageKey({
+    imageKey: params.key ?? undefined,
+    presetId: params.presetId ?? undefined,
+  });
 };
 
 const resolveSetTargets = (exercise: ProgramExercise): number[] => {

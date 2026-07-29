@@ -66,4 +66,25 @@ describe('AI 프로그램 초안 생성', () => {
       setWeights: [0, 0, 0],
     });
   });
+
+  it('5/3/1의 모든 운동에 표시 가능한 운동 이미지를 연결한다', () => {
+    const draft = buildCoachProgramDraft('five-three-one-strength-v1', 100);
+
+    expect(
+      draft.days.flatMap((day) => day.exercises).map((exercise) => [exercise.presetId, exercise.imageKey])
+    ).toEqual([
+      ['squat', 'squat'],
+      ['romanian-deadlift', 'deadlift'],
+      ['plank', 'plank'],
+      ['bench-press', 'bench-press'],
+      ['dumbbell-bench', 'dumbbell-bench-press'],
+      ['barbell-row', 'barbell-row'],
+      ['deadlift', 'deadlift'],
+      ['front-squat', 'squat'],
+      ['leg-raise', 'hanging-leg-raise'],
+      ['overhead-press', 'overhead-press'],
+      ['pull-up', 'pull-up'],
+      ['shoulder-lateral-raise', 'side-lateral-raise'],
+    ]);
+  });
 });

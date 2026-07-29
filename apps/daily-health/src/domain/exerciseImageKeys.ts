@@ -1,9 +1,9 @@
 export const PRESET_IMAGE_KEYS: Record<string, string> = {
   running: 'running',
   squat: 'squat',
-  'front-squat': 'legs',
+  'front-squat': 'squat',
   deadlift: 'deadlift',
-  'romanian-deadlift': 'legs',
+  'romanian-deadlift': 'deadlift',
   'leg-press': 'legs',
   lunge: 'legs',
   'hip-thrust': 'legs',
@@ -16,7 +16,7 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   'side-lateral-raise': 'side-lateral-raise',
   'tricep-pushdown': 'push',
   plank: 'plank',
-  'leg-raise': 'custom',
+  'leg-raise': 'hanging-leg-raise',
   'pull-up': 'pull-up',
   'barbell-row': 'barbell-row',
   'lat-pulldown': 'lat-pull-down',
@@ -25,6 +25,8 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   'hanging-leg-raise': 'hanging-leg-raise',
   'hanging-wiper': 'hanging-wiper',
 };
+
+const LEGACY_FALLBACK_IMAGE_KEYS = new Set(['default', 'custom', 'push', 'pull', 'legs']);
 
 export const resolveImageKeyFromPreset = (presetId?: string | null): string => {
   if (!presetId) {
@@ -39,8 +41,22 @@ export const resolveExerciseImageKey = (params: {
   customId?: string;
   name?: string;
 }): string => {
-  if (params.imageKey && params.imageKey !== 'default' && params.imageKey !== 'custom') {
-    return params.imageKey;
+  const storedImageKey = params.imageKey?.replace(/_/g, '-').trim();
+  const presetImageKey = params.presetId ? resolveImageKeyFromPreset(params.presetId) : null;
+
+  // 이전 프로그램의 단색 카테고리 이미지는 현재 운동별 이미지로 보정한다.
+  if (
+    storedImageKey &&
+    params.presetId &&
+    LEGACY_FALLBACK_IMAGE_KEYS.has(storedImageKey) &&
+    presetImageKey !== null &&
+    presetImageKey !== 'default'
+  ) {
+    return presetImageKey;
+  }
+
+  if (storedImageKey && storedImageKey !== 'default' && storedImageKey !== 'custom') {
+    return storedImageKey;
   }
 
   // 이름 기반 매핑 (커스텀 운동 등 키가 명확하지 않을 때)
