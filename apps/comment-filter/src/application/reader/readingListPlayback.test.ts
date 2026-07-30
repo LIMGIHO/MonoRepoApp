@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { addReadingItem, createReadingListState } from '../../domain/reader/readingList';
-import { prepareReadingListPlayback, resolveReadingListTitle } from './readingListPlayback';
+import {
+  prepareReadingListPlayback,
+  resolveReadingListTitle,
+  syncPlaybackPosition,
+} from './readingListPlayback';
 
 const item = {
   id: 'post-1',
@@ -46,6 +50,38 @@ describe('prepareReadingListPlayback', () => {
     const result = prepareReadingListPlayback(state, { ...item, title: '실제 게시글 제목' });
 
     expect(result.state.items[0].title).toBe('실제 게시글 제목');
+  });
+});
+
+describe('syncPlaybackPosition', () => {
+  const second = { ...item, id: 'post-2', url: 'https://m.blog.naver.com/sample/2', title: '둘째 글' };
+
+  it('재생 중인 글의 id로 현재 위치를 맞춘다', () => {
+    const state = { items: [second, item], currentIndex: 1 };
+
+    expect(syncPlaybackPosition(state, { currentId: 'post-2' })).toEqual({
+      items: [second, item],
+      currentIndex: 0,
+    });
+  });
+
+  it('순서를 바꿔도 재생 중인 글을 계속 가리킨다', () => {
+    const reordered = { items: [second, item], currentIndex: 1 };
+
+    expect(syncPlaybackPosition(reordered, { currentId: 'post-1' }).currentIndex).toBe(1);
+  });
+
+  it('목록에 없는 id는 현재 위치를 비운다', () => {
+    const state = { items: [item], currentIndex: 0 };
+
+    expect(syncPlaybackPosition(state, { currentId: 'post-9' }).currentIndex).toBe(-1);
+  });
+
+  it('id가 없는 이벤트는 현재 위치를 건드리지 않는다', () => {
+    const state = { items: [item, second], currentIndex: 1 };
+
+    expect(syncPlaybackPosition(state, { currentId: '' })).toBe(state);
+    expect(syncPlaybackPosition(state, {})).toBe(state);
   });
 });
 

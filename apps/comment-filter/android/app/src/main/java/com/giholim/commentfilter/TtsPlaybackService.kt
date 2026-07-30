@@ -29,6 +29,13 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   private var currentIndex = 0
   private var speechRate = DEFAULT_RATE
   private var currentUtteranceCount = 0
+  private var currentUtteranceIndex = 0
+
+  /**
+   * Utterance ids are tagged with this instead of the queue position: the reading list can be
+   * reordered mid-article, and ids already handed to the engine must stay recognizable.
+   */
+  private var utteranceSession = 0
 
   override fun onCreate() {
     super.onCreate()
@@ -36,30 +43,33 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     textToSpeech = TextToSpeech(this, this).also { tts ->
       tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
         override fun onStart(utteranceId: String) {
-          val itemIndex = utteranceId.substringBefore(':').toIntOrNull() ?: return
-          val utteranceIndex = utteranceId.substringAfter(':', "-1").toIntOrNull() ?: return
+          val session = utteranceSessionOf(utteranceId) ?: return
+          val utteranceIndex = utteranceIndexOf(utteranceId) ?: return
           handler.post {
-            if (itemIndex == currentIndex) {
-              emitState(STATE_PLAYING, items.getOrNull(currentIndex)?.title, utteranceIndex, currentUtteranceCount)
+            if (session == utteranceSession) {
+              currentUtteranceIndex = utteranceIndex
+              emitState(STATE_PLAYING)
             }
           }
         }
 
         override fun onDone(utteranceId: String) {
-          val itemIndex = utteranceId.substringBefore(':').toIntOrNull() ?: return
-          val utteranceIndex = utteranceId.substringAfter(':', "-1").toIntOrNull() ?: return
-          if (itemIndex == currentIndex && utteranceIndex == currentUtteranceCount - 1) {
-            handler.post { playNextAfterCompletion() }
+          val session = utteranceSessionOf(utteranceId) ?: return
+          val utteranceIndex = utteranceIndexOf(utteranceId) ?: return
+          handler.post {
+            if (session == utteranceSession && utteranceIndex == currentUtteranceCount - 1) {
+              playNextAfterCompletion()
+            }
           }
         }
 
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String) {
-          handler.post { stopPlayback("텍스트를 음성으로 변환하지 못했습니다.") }
+          reportUtteranceError(utteranceId)
         }
 
         override fun onError(utteranceId: String, errorCode: Int) {
-          handler.post { stopPlayback("텍스트를 음성으로 변환하지 못했습니다.") }
+          reportUtteranceError(utteranceId)
         }
       })
     }
@@ -69,6 +79,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     when (intent?.action) {
       ACTION_START -> startFromIntent(intent)
       ACTION_APPEND -> appendFromIntent(intent)
+      ACTION_REORDER -> reorderFromIntent(intent)
       ACTION_STOP -> stopPlayback()
       ACTION_NEXT -> playNext()
       ACTION_PREVIOUS -> playPrevious()
@@ -115,10 +126,48 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   }
 
   private fun appendFromIntent(intent: Intent) {
+    if (items.isEmpty()) {
+      // Nothing is playing, so this command woke a fresh service that has no queue to extend.
+      stopSelf()
+      return
+    }
     val appendedItems = parseItems(intent.getStringExtra(EXTRA_ITEMS_JSON))
-    if (appendedItems.isEmpty() || items.isEmpty()) return
+    if (appendedItems.isEmpty()) return
     items = (items + appendedItems).distinctBy { it.id }
   }
+
+  /**
+   * The list was reordered or trimmed in the app while reading. Keep the current article playing and
+   * only re-point the queue, so the user's new order applies from the next article onward.
+   */
+  private fun reorderFromIntent(intent: Intent) {
+    if (items.isEmpty()) {
+      stopSelf()
+      return
+    }
+    val reordered = parseItems(intent.getStringExtra(EXTRA_ITEMS_JSON))
+    val playingId = items.getOrNull(currentIndex)?.id
+    when (val result = resolveQueueReorder(playingId, reordered.map { it.id })) {
+      is QueueReorderResult.Reordered -> {
+        items = reordered
+        currentIndex = result.index
+        updateNotification(items[currentIndex].title)
+        emitState(STATE_PLAYING)
+      }
+      QueueReorderResult.CurrentRemoved -> stopPlayback()
+    }
+  }
+
+  private fun reportUtteranceError(utteranceId: String) {
+    val session = utteranceSessionOf(utteranceId)
+    handler.post {
+      if (session == utteranceSession) stopPlayback("텍스트를 음성으로 변환하지 못했습니다.")
+    }
+  }
+
+  private fun utteranceSessionOf(utteranceId: String): Int? = utteranceId.substringBefore(':').toIntOrNull()
+
+  private fun utteranceIndexOf(utteranceId: String): Int? = utteranceId.substringAfter(':', "-1").toIntOrNull()
 
   private fun parseItems(rawItems: String?): List<PlaybackItem> = try {
     val array = JSONArray(rawItems ?: "[]")
@@ -146,12 +195,15 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
       return
     }
     currentUtteranceCount = item.utterances.size
+    currentUtteranceIndex = 0
+    utteranceSession += 1
+    val session = utteranceSession
     textToSpeech?.stop()
     textToSpeech?.setSpeechRate(speechRate)
     updateNotification(item.title)
-    emitState(STATE_PLAYING, item.title, 0, currentUtteranceCount)
+    emitState(STATE_PLAYING)
     item.utterances.forEachIndexed { utteranceIndex, text ->
-      textToSpeech?.speak(text, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$currentIndex:$utteranceIndex")
+      textToSpeech?.speak(text, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$session:$utteranceIndex")
     }
   }
 
@@ -227,27 +279,25 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
 
   private fun stopPlayback(error: String? = null) {
     textToSpeech?.stop()
+    utteranceSession += 1
     items = emptyList()
     currentUtteranceCount = 0
+    currentUtteranceIndex = 0
     emitState(if (error == null) STATE_STOPPED else STATE_ERROR, error = error)
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
 
-  private fun emitState(
-    state: String,
-    title: String? = null,
-    currentUtteranceIndex: Int = 0,
-    currentUtteranceCount: Int = 0,
-    error: String? = null,
-  ) {
+  private fun emitState(state: String, error: String? = null) {
+    val current = items.getOrNull(currentIndex)
     sendBroadcast(Intent(EVENT_ACTION).apply {
       setPackage(packageName)
       putExtra(EVENT_STATE, state)
       putExtra(EVENT_CURRENT_INDEX, currentIndex)
+      putExtra(EVENT_CURRENT_ID, current?.id ?: "")
       putExtra(EVENT_CURRENT_UTTERANCE_INDEX, currentUtteranceIndex)
       putExtra(EVENT_CURRENT_UTTERANCE_COUNT, currentUtteranceCount)
-      title?.let { putExtra(EVENT_TITLE, it) }
+      current?.title?.let { putExtra(EVENT_TITLE, it) }
       error?.let { putExtra(EVENT_ERROR, it) }
     })
   }
@@ -255,12 +305,14 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   companion object {
     const val ACTION_START = "com.giholim.commentfilter.tts.START"
     const val ACTION_APPEND = "com.giholim.commentfilter.tts.APPEND"
+    const val ACTION_REORDER = "com.giholim.commentfilter.tts.REORDER"
     const val ACTION_STOP = "com.giholim.commentfilter.tts.STOP"
     const val ACTION_NEXT = "com.giholim.commentfilter.tts.NEXT"
     const val ACTION_PREVIOUS = "com.giholim.commentfilter.tts.PREVIOUS"
     const val EVENT_ACTION = "com.giholim.commentfilter.tts.STATE"
     const val EVENT_STATE = "state"
     const val EVENT_CURRENT_INDEX = "currentIndex"
+    const val EVENT_CURRENT_ID = "currentId"
     const val EVENT_CURRENT_UTTERANCE_INDEX = "currentUtteranceIndex"
     const val EVENT_CURRENT_UTTERANCE_COUNT = "currentUtteranceCount"
     const val EVENT_TITLE = "title"

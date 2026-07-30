@@ -1,5 +1,13 @@
+import type { ReadingListState } from '../../domain/reader/readingList';
 import { buildSpeechQueueFromContent } from '../../domain/reader/speechRules';
 import type { TtsPlaybackItem } from '../../infrastructure/speech/androidTtsGateway';
+
+/** 낭독할 본문이 없는 항목은 서비스 큐에서 제외한다. */
+export function buildNativePlaybackItems(state: ReadingListState): TtsPlaybackItem[] {
+  return state.items
+    .map((item) => buildSinglePlaybackItem({ id: item.id, title: item.title, content: item.content }))
+    .filter((item): item is TtsPlaybackItem => item !== null);
+}
 
 export function buildSinglePlaybackItem(input: {
   id: string;

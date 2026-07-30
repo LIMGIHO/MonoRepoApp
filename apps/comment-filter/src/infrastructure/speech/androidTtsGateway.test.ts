@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nativeStart = vi.fn();
 const nativeAppend = vi.fn();
+const nativeReorder = vi.fn();
 const nativeStop = vi.fn();
 const nativeNext = vi.fn();
 const nativePrevious = vi.fn();
@@ -16,6 +17,7 @@ vi.mock('react-native', () => ({
     CommentFilterTtsPlayback: {
       start: nativeStart,
       append: nativeAppend,
+      reorder: nativeReorder,
       stop: nativeStop,
       next: nativeNext,
       previous: nativePrevious,
@@ -55,6 +57,18 @@ describe('androidTtsGateway', () => {
     await createAndroidTtsGateway().append({ id: 'post-2', title: '둘째 글', utterances: ['다음 본문'] });
 
     expect(nativeAppend).toHaveBeenCalledWith('[{"id":"post-2","title":"둘째 글","utterances":["다음 본문"]}]');
+  });
+
+  it('바뀐 목록 순서를 네이티브 큐에 그대로 전달한다', async () => {
+    const { createAndroidTtsGateway } = await import('./androidTtsGateway');
+    await createAndroidTtsGateway().reorder([
+      { id: 'post-2', title: '둘째 글', utterances: ['다음 본문'] },
+      { id: 'post-1', title: '첫 글', utterances: ['본문'] },
+    ]);
+
+    expect(nativeReorder).toHaveBeenCalledWith(
+      '[{"id":"post-2","title":"둘째 글","utterances":["다음 본문"]},{"id":"post-1","title":"첫 글","utterances":["본문"]}]'
+    );
   });
 
   it('구독 해제 시 네이티브 이벤트 리스너를 해제한다', async () => {

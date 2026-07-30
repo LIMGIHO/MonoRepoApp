@@ -20,6 +20,7 @@ class TtsPlaybackModule(
       val event = Arguments.createMap().apply {
         putString("state", intent?.getStringExtra(TtsPlaybackService.EVENT_STATE) ?: "error")
         putInt("currentIndex", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_INDEX, -1) ?: -1)
+        putString("currentId", intent?.getStringExtra(TtsPlaybackService.EVENT_CURRENT_ID) ?: "")
         putInt("currentUtteranceIndex", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_UTTERANCE_INDEX, 0) ?: 0)
         putInt("currentUtteranceCount", intent?.getIntExtra(TtsPlaybackService.EVENT_CURRENT_UTTERANCE_COUNT, 0) ?: 0)
         intent?.getStringExtra(TtsPlaybackService.EVENT_TITLE)?.let { putString("title", it) }
@@ -68,6 +69,20 @@ class TtsPlaybackModule(
       promise.resolve(null)
     } catch (error: Exception) {
       promise.reject("TTS_APPEND_FAILED", "읽기 목록에 글을 추가하지 못했습니다.", error)
+    }
+  }
+
+  @ReactMethod
+  fun reorder(itemsJson: String, promise: Promise) {
+    val intent = Intent(reactContext, TtsPlaybackService::class.java).apply {
+      action = TtsPlaybackService.ACTION_REORDER
+      putExtra(TtsPlaybackService.EXTRA_ITEMS_JSON, itemsJson)
+    }
+    try {
+      reactContext.startService(intent)
+      promise.resolve(null)
+    } catch (error: Exception) {
+      promise.reject("TTS_REORDER_FAILED", "재생 순서를 갱신하지 못했습니다.", error)
     }
   }
 

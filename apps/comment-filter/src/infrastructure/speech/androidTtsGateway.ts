@@ -9,6 +9,8 @@ export type TtsPlaybackItem = {
 export type TtsPlaybackEvent = {
   state: 'idle' | 'playing' | 'stopped' | 'error';
   currentIndex: number;
+  /** 재생 중인 글의 id. 목록 순서가 바뀔 수 있어 위치보다 이 값이 우선이다. */
+  currentId: string;
   currentUtteranceIndex: number;
   currentUtteranceCount: number;
   title?: string;
@@ -18,6 +20,7 @@ export type TtsPlaybackEvent = {
 type NativeTtsModule = {
   start(itemsJson: string, startIndex: number, rate: number): Promise<void>;
   append(itemsJson: string): Promise<void>;
+  reorder(itemsJson: string): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -26,6 +29,7 @@ type NativeTtsModule = {
 export type AndroidTtsGateway = {
   start(input: { items: TtsPlaybackItem[]; startIndex: number; rate: number }): Promise<void>;
   append(item: TtsPlaybackItem): Promise<void>;
+  reorder(items: TtsPlaybackItem[]): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -46,6 +50,7 @@ function parseEvent(value: unknown): TtsPlaybackEvent {
     return {
       state: 'error',
       currentIndex: -1,
+      currentId: '',
       currentUtteranceIndex: 0,
       currentUtteranceCount: 0,
       error: '낭독 상태를 해석하지 못했습니다.',
@@ -54,6 +59,7 @@ function parseEvent(value: unknown): TtsPlaybackEvent {
   return {
     state,
     currentIndex: typeof raw.currentIndex === 'number' ? raw.currentIndex : -1,
+    currentId: typeof raw.currentId === 'string' ? raw.currentId : '',
     currentUtteranceIndex: typeof raw.currentUtteranceIndex === 'number' ? raw.currentUtteranceIndex : 0,
     currentUtteranceCount: typeof raw.currentUtteranceCount === 'number' ? raw.currentUtteranceCount : 0,
     title: typeof raw.title === 'string' ? raw.title : undefined,
@@ -68,6 +74,9 @@ export function createAndroidTtsGateway(): AndroidTtsGateway {
     },
     async append(item) {
       await getNativeModule().append(JSON.stringify([item]));
+    },
+    async reorder(items) {
+      await getNativeModule().reorder(JSON.stringify(items));
     },
     async stop() {
       await getNativeModule().stop();

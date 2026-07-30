@@ -1,8 +1,9 @@
 import * as React from 'react';
-import * as Speech from 'expo-speech';
 import {
   View,
   StyleSheet,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -37,10 +38,7 @@ import {
   loadFilterSettings,
   persistFilterSettings,
 } from '../../../application/reader/filterSettingsService';
-import {
-  buildSpeechQueueFromContent,
-  type SpeechPauseType,
-} from '../../../domain/reader/speechRules';
+import { buildSpeechQueueFromContent } from '../../../domain/reader/speechRules';
 import {
   addReadingItem,
   createReadingListState,
@@ -58,12 +56,14 @@ import {
   isFallbackReadingListTitle,
   prepareReadingListPlayback,
   resolveReadingListTitle,
+  syncPlaybackPosition,
 } from '../../../application/reader/readingListPlayback';
 import {
   getReadingListItemAction,
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
+import { buildNativePlaybackItems } from '../../../application/reader/playbackItems';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
 import {
   ADMOB_REWARDED_UNIT,
@@ -79,18 +79,12 @@ import HeaderFilterButton from '../components/HeaderFilterButton';
 import ReaderFloatingControl from '../components/ReaderFloatingControl';
 
 type RouteParams = { initialUrl: string };
-type DeviceSpeechVoice = {
-  identifier?: string;
-  name?: string;
-  language?: string;
-  quality?: string;
-};
 type PlaylistItem = {
   url: string;
   title: string;
   author: string;
 };
-type PendingContentAction = 'add-to-list' | 'read-from-list' | null;
+type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
   item: PlaylistItem;
   returnUrl: string;
@@ -628,27 +622,14 @@ export default function ReaderWebViewScreen() {
   const [showReadingList, setShowReadingList] = React.useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
   const [playlistPickerItems, setPlaylistPickerItems] = React.useState<PlaylistItem[]>([]);
-  const [isContinuousReading, setIsContinuousReading] = React.useState(false);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
   const [postSearchStats, setPostSearchStats] = React.useState<PostSearchStats | null>(null);
   const [speechSpeedLevel, setSpeechSpeedLevel] = React.useState<1 | 2 | 3>(2);
-  const [speechVoiceId, setSpeechVoiceId] = React.useState<string | undefined>(undefined);
   const speechRateRef = React.useRef(0.95);
-  const speechSpeedLevelRef = React.useRef<1 | 2 | 3>(2);
-  const speechVoiceIdRef = React.useRef<string | undefined>(undefined);
-  const availableVoicesRef = React.useRef<DeviceSpeechVoice[]>([]);
   const postSearchInputRef = React.useRef<TextInput>(null);
-  const speechQueueRef = React.useRef<Array<{ text: string; pauseType: SpeechPauseType }>>([]);
-  const speechPauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechStoppingRef = React.useRef(false);
-  const speechModeRef = React.useRef<'manual' | 'continuous' | null>(null);
-  const continuousActiveRef = React.useRef(false);
-  const continuousPlaylistRef = React.useRef<PlaylistItem[]>([]);
-  const continuousIndexRef = React.useRef(-1);
-  const continuousPendingUrlRef = React.useRef('');
-  const lastAutoReadUrlRef = React.useRef('');
-  const continuousCompletedCountRef = React.useRef(0);
+  const notificationPermissionAskedRef = React.useRef(false);
+  const isReadingPostRef = React.useRef(false);
   const readingListRef = React.useRef<ReadingListState>(createReadingListState());
   const pendingContentActionRef = React.useRef<PendingContentAction>(null);
   const pendingListCaptureRef = React.useRef<PendingListCapture | null>(null);
@@ -692,14 +673,8 @@ export default function ReaderWebViewScreen() {
     speechRateRef.current = speechRate;
   }, [speechRate]);
   React.useEffect(() => {
-    speechSpeedLevelRef.current = speechSpeedLevel;
-  }, [speechSpeedLevel]);
-  React.useEffect(() => {
-    speechVoiceIdRef.current = speechVoiceId;
-  }, [speechVoiceId]);
-  React.useEffect(() => {
-    continuousActiveRef.current = isContinuousReading;
-  }, [isContinuousReading]);
+    isReadingPostRef.current = isReadingPost;
+  }, [isReadingPost]);
   React.useEffect(() => {
     setPostSearchInput(settings.postSearchKeyword);
   }, [settings.postSearchKeyword]);
@@ -719,70 +694,31 @@ export default function ReaderWebViewScreen() {
   const cycleSpeechSpeed = React.useCallback(() => {
     setSpeechSpeedLevel((prev) => {
       const next = prev === 3 ? 1 : ((prev + 1) as 2 | 3);
-      speechSpeedLevelRef.current = next;
       speechRateRef.current = next === 1 ? 0.85 : next === 3 ? 1.08 : 0.95;
       return next;
     });
   }, []);
 
-  const getPauseMs = React.useCallback((pauseType: SpeechPauseType) => {
-    const level = speechSpeedLevelRef.current;
-    if (pauseType === 'numbered') {
-      if (level === 1) return 120;
-      if (level === 3) return 60;
-      return 90;
-    }
-    if (pauseType === 'paragraph') {
-      if (level === 1) return 560;
-      if (level === 3) return 300;
-      return 420;
-    }
-    if (level === 1) return 300;
-    if (level === 3) return 150;
-    return 220;
-  }, []);
-
-  const pickPreferredVoice = React.useCallback(async () => {
+  /**
+   * 낭독은 포그라운드 서비스로 돌아가므로 Android 13+에서 알림 권한이 없으면
+   * 재생은 되지만 알림의 이전·중지·다음을 쓸 수 없다. 시작 직전에 한 번만 묻는다.
+   */
+  const ensureNotificationPermission = React.useCallback(async () => {
+    if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+    if (notificationPermissionAskedRef.current) return;
+    notificationPermissionAskedRef.current = true;
     try {
-      const voices = await Speech.getAvailableVoicesAsync();
-      if (!voices || voices.length === 0) return;
-      availableVoicesRef.current = voices;
-
-      const koVoices = voices.filter((v) =>
-        String(v.language || '')
-          .toLowerCase()
-          .startsWith('ko')
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
       );
-      const pool = koVoices.length > 0 ? koVoices : voices;
-      const maleHints = ['male', 'man', '남', '남성', 'masculine'];
-      const femaleHints = ['female', 'woman', '여', '여성'];
-
-      const score = (v: { identifier?: string; name?: string; language?: string; quality?: string }) => {
-        const hay = `${v.name || ''} ${v.identifier || ''}`.toLowerCase();
-        let s = 0;
-        if (String(v.language || '').toLowerCase().startsWith('ko')) s += 20;
-        if (/enhanced|premium|high|neural/.test(String(v.quality || '').toLowerCase())) s += 10;
-        maleHints.forEach((k) => {
-          if (hay.includes(k)) s += 30;
-        });
-        femaleHints.forEach((k) => {
-          if (hay.includes(k)) s -= 20;
-        });
-        if (String(v.quality || '').toLowerCase().includes('enhanced')) s += 5;
-        return s;
-      };
-
-      const selected = speechVoiceIdRef.current;
-      const hasSelected =
-        !!selected && voices.some((voice) => String(voice.identifier || '') === String(selected));
-      if (hasSelected) return;
-
-      const best = [...pool].sort((a, b) => score(b) - score(a))[0];
-      if (best?.identifier && best.identifier !== selected) {
-        setSpeechVoiceId(best.identifier);
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        Alert.alert(
+          '알림 권한 없음',
+          '낭독은 계속 재생되지만, 알림에서 이전·중지·다음을 조작할 수 없어요.'
+        );
       }
     } catch {
-      // keep platform default
+      // 권한 요청이 실패해도 낭독 자체는 시작한다
     }
   }, []);
 
@@ -795,6 +731,10 @@ export default function ReaderWebViewScreen() {
       textSecondary: isDarkMode ? '#cbd5f5' : '#6b7280',
       buttonBorder: isDarkMode ? 'rgba(148,163,184,0.35)' : '#d1d5db',
       buttonBackground: isDarkMode ? 'rgba(148,163,184,0.12)' : '#ffffff',
+      // 재생 중 항목 강조 — 다크모드에서 제목색(거의 흰색)이 묻히지 않게 배경도 함께 뒤집는다
+      readingListActiveBackground: isDarkMode ? 'rgba(59,130,246,0.24)' : '#eff6ff',
+      readingListAccent: isDarkMode ? '#93c5fd' : '#2563eb',
+      readingListProgressTrack: isDarkMode ? 'rgba(147,197,253,0.3)' : '#bfdbfe',
     }),
     [isDarkMode]
   );
@@ -851,13 +791,7 @@ export default function ReaderWebViewScreen() {
 
   const startNativeReading = React.useCallback(
     async (state: ReadingListState, startIndex: number) => {
-      const items = state.items
-        .map((item) => ({
-          id: item.id,
-          title: item.title,
-          utterances: buildSpeechQueueFromContent(item.content).map((part) => part.text),
-        }))
-        .filter((item) => item.utterances.length > 0);
+      const items = buildNativePlaybackItems(state);
       const selectedId = state.items[startIndex]?.id;
       const nativeIndex = items.findIndex((item) => item.id === selectedId);
       if (nativeIndex < 0) {
@@ -866,10 +800,11 @@ export default function ReaderWebViewScreen() {
       }
       const next = setReadingListCurrentIndex(state, startIndex);
       updateReadingList(next);
+      await ensureNotificationPermission();
       await ttsGatewayRef.current.start({ items, startIndex: nativeIndex, rate: speechRateRef.current });
       setIsReadingPost(true);
     },
-    [updateReadingList]
+    [ensureNotificationPermission, updateReadingList]
   );
 
   const appendNativeReading = React.useCallback(async (item: ReadingListItem) => {
@@ -879,6 +814,17 @@ export default function ReaderWebViewScreen() {
       return;
     }
     await ttsGatewayRef.current.append({ id: item.id, title: item.title, utterances });
+  }, []);
+
+  /**
+   * 서비스는 start 시점의 순서를 들고 있으므로, 재생 중에 목록을 바꾸면 새 순서를 알려 줘야
+   * 다음 글부터 사용자가 정한 순서로 읽는다.
+   */
+  const syncNativeQueueOrder = React.useCallback((state: ReadingListState) => {
+    if (!isReadingPostRef.current) return;
+    void ttsGatewayRef.current.reorder(buildNativePlaybackItems(state)).catch(() => {
+      // 서비스가 이미 멈춘 경우이므로 목록 편집 자체는 그대로 둔다
+    });
   }, []);
 
   React.useEffect(() => {
@@ -895,8 +841,8 @@ export default function ReaderWebViewScreen() {
         currentUtteranceIndex: event.currentUtteranceIndex,
         currentUtteranceCount: event.currentUtteranceCount,
       });
-      if (event.state === 'playing' && event.currentIndex >= 0) {
-        updateReadingList(setReadingListCurrentIndex(readingListRef.current, event.currentIndex));
+      if (event.state === 'playing') {
+        updateReadingList(syncPlaybackPosition(readingListRef.current, event));
       }
       if (event.state === 'error' && event.error) Alert.alert('낭독 오류', event.error);
     });
@@ -1138,180 +1084,14 @@ export default function ReaderWebViewScreen() {
     webRef.current?.injectJavaScript(`location.href=${JSON.stringify(nextUrl)}; true;`);
   }, []);
 
-  const clearSpeechPauseTimer = React.useCallback(() => {
-    if (speechPauseTimerRef.current) {
-      clearTimeout(speechPauseTimerRef.current);
-      speechPauseTimerRef.current = null;
-    }
-  }, []);
-
-  const resetContinuousPlayback = React.useCallback(() => {
-    continuousActiveRef.current = false;
-    continuousPlaylistRef.current = [];
-    continuousIndexRef.current = -1;
-    continuousPendingUrlRef.current = '';
-    lastAutoReadUrlRef.current = '';
-    continuousCompletedCountRef.current = 0;
-    setIsContinuousReading(false);
-  }, []);
-
   const stopSpeechPlayback = React.useCallback(() => {
-    speechStoppingRef.current = true;
-    speechQueueRef.current = [];
-    clearSpeechPauseTimer();
-    speechModeRef.current = null;
-    Speech.stop();
     void ttsGatewayRef.current.stop();
     setIsReadingPost(false);
-  }, [clearSpeechPauseTimer]);
-
-  const moveContinuousToIndex = React.useCallback(
-    (nextIndex: number) => {
-      const playlist = continuousPlaylistRef.current;
-      if (nextIndex < 0 || nextIndex >= playlist.length) return false;
-      const nextItem = playlist[nextIndex];
-      continuousIndexRef.current = nextIndex;
-      continuousPendingUrlRef.current = normalizeComparableUrl(nextItem.url);
-      lastAutoReadUrlRef.current = '';
-      navigateToUrl(nextItem.url);
-      return true;
-    },
-    [navigateToUrl]
-  );
-
-  const advanceContinuousPlayback = React.useCallback(
-    (completedCurrent: boolean) => {
-      if (!continuousActiveRef.current) return;
-      if (completedCurrent) {
-        continuousCompletedCountRef.current += 1;
-      }
-
-      const nextIndex = continuousIndexRef.current + 1;
-      if (nextIndex >= continuousPlaylistRef.current.length) {
-        const completedCount = continuousCompletedCountRef.current;
-        resetContinuousPlayback();
-        if (completedCount > 0) {
-          Alert.alert('연속 재생 완료', `${completedCount}개 게시글을 모두 읽었어요.`);
-        } else {
-          Alert.alert('알림', '연속 재생할 게시글을 찾지 못했어요.');
-        }
-        return;
-      }
-
-      moveContinuousToIndex(nextIndex);
-    },
-    [moveContinuousToIndex, resetContinuousPlayback]
-  );
+  }, []);
 
   const requestPostContentExtraction = React.useCallback(() => {
     webRef.current?.injectJavaScript(POST_CONTENT_EXTRACT_IIFE);
   }, []);
-
-  const requestContinuousPostRead = React.useCallback(
-    (rawUrl?: string) => {
-      if (!continuousActiveRef.current) return;
-      const current = normalizeComparableUrl(rawUrl || currentUrl);
-      if (!current || !isPostDetailUrl(current)) return;
-
-      const pending = continuousPendingUrlRef.current;
-      if (pending && pending !== current) return;
-      if (lastAutoReadUrlRef.current === current) return;
-
-      lastAutoReadUrlRef.current = current;
-      setTimeout(() => {
-        if (!continuousActiveRef.current) return;
-        if (continuousPendingUrlRef.current && continuousPendingUrlRef.current !== current) return;
-        requestPostContentExtraction();
-      }, 350);
-    },
-    [currentUrl, requestPostContentExtraction]
-  );
-
-  const startSpeechQueue = React.useCallback(
-    (
-      queue: Array<{ text: string; pauseType: SpeechPauseType }>,
-      mode: 'manual' | 'continuous'
-    ) => {
-      speechStoppingRef.current = false;
-      speechQueueRef.current = queue;
-      clearSpeechPauseTimer();
-      Speech.stop();
-      speechModeRef.current = mode;
-      setIsReadingPost(true);
-
-      const speakFromQueue = () => {
-        if (speechStoppingRef.current) {
-          setIsReadingPost(false);
-          return;
-        }
-
-        const current = speechQueueRef.current.shift();
-        if (!current) {
-          setIsReadingPost(false);
-          const finishedMode = speechModeRef.current;
-          speechModeRef.current = null;
-          if (finishedMode === 'continuous' && continuousActiveRef.current) {
-            advanceContinuousPlayback(true);
-          }
-          return;
-        }
-
-        const selectedVoice = speechVoiceIdRef.current;
-        const hasSelectedVoice =
-          !!selectedVoice &&
-          availableVoicesRef.current.some(
-            (voice) => String(voice.identifier || '') === String(selectedVoice)
-          );
-        const voiceToUse = hasSelectedVoice ? selectedVoice : undefined;
-
-        Speech.speak(current.text, {
-          language: 'ko-KR',
-          rate: speechRateRef.current,
-          pitch: 0.9,
-          voice: voiceToUse,
-          onDone: () => {
-            if (speechStoppingRef.current) {
-              setIsReadingPost(false);
-              return;
-            }
-            clearSpeechPauseTimer();
-            speechPauseTimerRef.current = setTimeout(() => {
-              speechPauseTimerRef.current = null;
-              speakFromQueue();
-            }, getPauseMs(current.pauseType));
-          },
-          onStopped: () => {
-            if (speechStoppingRef.current) {
-              setIsReadingPost(false);
-              speechModeRef.current = null;
-            }
-          },
-          onError: () => {
-            if (voiceToUse) {
-              setSpeechVoiceId(undefined);
-              speechQueueRef.current.unshift(current);
-              clearSpeechPauseTimer();
-              speechPauseTimerRef.current = setTimeout(() => {
-                speechPauseTimerRef.current = null;
-                speakFromQueue();
-              }, 0);
-              return;
-            }
-
-            setIsReadingPost(false);
-            const failedMode = speechModeRef.current;
-            speechModeRef.current = null;
-            if (failedMode === 'continuous' && continuousActiveRef.current) {
-              advanceContinuousPlayback(false);
-            }
-          },
-        });
-      };
-
-      speakFromQueue();
-    },
-    [advanceContinuousPlayback, clearSpeechPauseTimer, getPauseMs]
-  );
 
   // 4) 브리지 메시지 처리
   const onMessage = React.useCallback(
@@ -1403,7 +1183,6 @@ export default function ReaderWebViewScreen() {
           }
 
           if (nextPageKind === 'post') {
-            requestContinuousPostRead(href);
             const pendingCapture = pendingListCaptureRef.current;
             if (pendingCapture && normalizeComparableUrl(href) === normalizeComparableUrl(pendingCapture.item.url)) {
               setTimeout(() => requestPostContentExtraction(), 350);
@@ -1445,21 +1224,13 @@ export default function ReaderWebViewScreen() {
           const pendingAction = pendingContentActionRef.current;
           pendingContentActionRef.current = null;
           const pendingCapture = pendingListCaptureRef.current;
-          const isContinuousTurn =
-            continuousActiveRef.current &&
-            !!messageUrl &&
-            messageUrl === continuousPendingUrlRef.current;
 
           if (!content) {
-            setIsReadingPost(false);
+            if (pendingAction === 'read-from-list') setIsReadingPost(false);
             if (pendingCapture) {
               pendingListCaptureRef.current = null;
               navigateToUrl(pendingCapture.returnUrl);
               Alert.alert('읽기 목록', '선택한 글의 본문을 찾지 못해 담지 못했어요.');
-              return;
-            }
-            if (isContinuousTurn) {
-              advanceContinuousPlayback(false);
               return;
             }
             Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
@@ -1471,21 +1242,6 @@ export default function ReaderWebViewScreen() {
             addCurrentPostToReadingList(content, messageUrl, pendingCapture.item);
             navigateToUrl(pendingCapture.returnUrl);
             Alert.alert('읽기 목록', `'${pendingCapture.item.title}'을(를) 읽기 목록에 담았어요.`);
-            return;
-          }
-
-          if (pendingAction === 'add-to-list') {
-            const wasAlreadyAdded = readingListRef.current.items.some(
-              (item) => item.url === normalizeComparableUrl(messageUrl || currentUrl)
-            );
-            const addedIndex = addCurrentPostToReadingList(content, messageUrl);
-            if (addedIndex === null) {
-              Alert.alert('알림', '이 글의 주소를 확인하지 못했어요.');
-            } else if (wasAlreadyAdded) {
-              Alert.alert('읽기 목록', '이미 읽기 목록에 있는 글입니다.');
-            } else {
-              Alert.alert('읽기 목록', '글을 읽기 목록에 추가했어요.');
-            }
             return;
           }
 
@@ -1512,43 +1268,22 @@ export default function ReaderWebViewScreen() {
               setIsReadingPost(false);
               Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
             });
-            return;
           }
-
-          const queue = buildSpeechQueueFromContent(content);
-
-          if (!queue.length) {
-            setIsReadingPost(false);
-            if (isContinuousTurn) {
-              advanceContinuousPlayback(false);
-              return;
-            }
-            Alert.alert('알림', '읽을 본문 텍스트를 찾지 못했어요.');
-            return;
-          }
-
-          startSpeechQueue(queue, isContinuousTurn ? 'continuous' : 'manual');
         }
       } catch (err) {
         console.error('Error handling WebView message:', err);
       }
     },
     [
-      advanceContinuousPlayback,
       applyRulesToWeb,
       addCurrentPostToReadingList,
       appendNativeReading,
       handleAuthorLongPress,
-      currentUrl,
-      moveContinuousToIndex,
       navigateToUrl,
-      requestContinuousPostRead,
       requestPostContentExtraction,
-      resetContinuousPlayback,
       prepareCurrentPostPlayback,
       isReadingPost,
       startNativeReading,
-      startSpeechQueue,
       updateReadingList,
     ]
   );
@@ -1565,12 +1300,6 @@ export default function ReaderWebViewScreen() {
           if (nextPageKind !== 'post') {
             setHeaderTitle('');
           }
-          if (nextPageKind === 'post') {
-            requestContinuousPostRead(s.url);
-          }
-          if (nextPageKind === 'comment' && continuousActiveRef.current) {
-            resetContinuousPlayback();
-          }
           setTimeout(() => {
             applyRulesToWeb(settingsRef.current);
           }, 120);
@@ -1579,7 +1308,7 @@ export default function ReaderWebViewScreen() {
         // ignore parse errors
       }
     },
-    [applyRulesToWeb, requestContinuousPostRead, resetContinuousPlayback]
+    [applyRulesToWeb]
   );
 
   const handleReadPost = React.useCallback(() => {
@@ -1646,37 +1375,21 @@ export default function ReaderWebViewScreen() {
 
   const handleRemoveReadingListItem = React.useCallback(
     (id: string) => {
-      updateReadingList(removeReadingItem(readingListRef.current, id));
+      const next = removeReadingItem(readingListRef.current, id);
+      updateReadingList(next);
+      syncNativeQueueOrder(next);
     },
-    [updateReadingList]
+    [syncNativeQueueOrder, updateReadingList]
   );
 
   const handleMoveReadingListItem = React.useCallback(
     (index: number, direction: 'up' | 'down') => {
-      updateReadingList(moveReadingItem(readingListRef.current, index, direction));
+      const next = moveReadingItem(readingListRef.current, index, direction);
+      updateReadingList(next);
+      syncNativeQueueOrder(next);
     },
-    [updateReadingList]
+    [syncNativeQueueOrder, updateReadingList]
   );
-
-  React.useEffect(() => {
-    return () => {
-      speechStoppingRef.current = true;
-      speechQueueRef.current = [];
-      clearSpeechPauseTimer();
-      speechModeRef.current = null;
-      Speech.stop();
-      continuousActiveRef.current = false;
-      continuousPlaylistRef.current = [];
-      continuousIndexRef.current = -1;
-      continuousPendingUrlRef.current = '';
-      lastAutoReadUrlRef.current = '';
-      continuousCompletedCountRef.current = 0;
-    };
-  }, [clearSpeechPauseTimer]);
-
-  React.useEffect(() => {
-    void pickPreferredVoice();
-  }, [pickPreferredVoice]);
 
   // 6) 메인으로 복귀
   const goToInitialScreen = React.useCallback(() => {
@@ -1684,9 +1397,6 @@ export default function ReaderWebViewScreen() {
   }, [navigation]);
 
   const handleBack = React.useCallback(() => {
-    if (isContinuousReading) {
-      resetContinuousPlayback();
-    }
     if (isStartUrl(currentUrl) || isLoginDomain(currentUrl) || isHomeUrl(currentUrl)) {
       goToInitialScreen();
       return;
@@ -1701,14 +1411,7 @@ export default function ReaderWebViewScreen() {
     }
     const js = `location.href='${HOME_URL.replace(/'/g, "\\'")}'; true;`;
     webRef.current?.injectJavaScript(js);
-  }, [
-    HOME_URL,
-    canGoBack,
-    currentUrl,
-    goToInitialScreen,
-    isContinuousReading,
-    resetContinuousPlayback,
-  ]);
+  }, [HOME_URL, canGoBack, currentUrl, goToInitialScreen]);
 
   React.useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -2012,7 +1715,10 @@ export default function ReaderWebViewScreen() {
                       key={item.id}
                       style={[
                         S.readingListItem,
-                        itemProgress.isActive && S.readingListItemActive,
+                        itemProgress.isActive && [
+                          S.readingListItemActive,
+                          { backgroundColor: palette.readingListActiveBackground },
+                        ],
                         { borderColor: palette.headerBorder },
                       ]}
                     >
@@ -2020,17 +1726,27 @@ export default function ReaderWebViewScreen() {
                         <Text style={[S.readingListItemIndex, { color: palette.textSecondary }]}>{index + 1}</Text>
                         <View style={S.readingListItemContent}>
                           <View style={S.readingListItemTitleRow}>
-                            {itemProgress.isActive && <Text style={S.readingListPlayingIcon}>♬</Text>}
+                            {itemProgress.isActive && (
+                              <Text style={[S.readingListPlayingIcon, { color: palette.readingListAccent }]}>♬</Text>
+                            )}
                             <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
                               {item.title}
                             </Text>
                           </View>
                           {itemProgress.isActive && (
-                            <View style={S.readingListProgressTrack}>
+                            <View
+                              style={[
+                                S.readingListProgressTrack,
+                                { backgroundColor: palette.readingListProgressTrack },
+                              ]}
+                            >
                               <View
                                 style={[
                                   S.readingListProgressFill,
-                                  { width: `${Math.round(itemProgress.progress * 100)}%` },
+                                  {
+                                    width: `${Math.round(itemProgress.progress * 100)}%`,
+                                    backgroundColor: palette.readingListAccent,
+                                  },
                                 ]}
                               />
                             </View>
@@ -2043,7 +1759,15 @@ export default function ReaderWebViewScreen() {
                           onPress={() => handleMoveReadingListItem(index, 'up')}
                           hitSlop={6}
                         >
-                          <Text style={[S.readingListOrder, index === 0 && S.readingListOrderDisabled]}>↑</Text>
+                          <Text
+                            style={[
+                              S.readingListOrder,
+                              { color: palette.readingListAccent },
+                              index === 0 && S.readingListOrderDisabled,
+                            ]}
+                          >
+                            ↑
+                          </Text>
                         </Pressable>
                         <Pressable
                           disabled={index === readingList.items.length - 1}
@@ -2053,6 +1777,7 @@ export default function ReaderWebViewScreen() {
                           <Text
                             style={[
                               S.readingListOrder,
+                              { color: palette.readingListAccent },
                               index === readingList.items.length - 1 && S.readingListOrderDisabled,
                             ]}
                           >
@@ -2270,8 +1995,8 @@ const S = StyleSheet.create({
   readingListStopIcon: { color: '#ffffff', fontSize: 12, marginLeft: 0 },
   readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
-  readingListOrder: { color: '#2563eb', fontSize: 17, fontWeight: '700', padding: 2 },
-  readingListOrderDisabled: { color: '#cbd5e1' },
+  readingListOrder: { fontSize: 17, fontWeight: '700', padding: 2 },
+  readingListOrderDisabled: { color: 'rgba(148,163,184,0.55)' },
   playlistPickerHint: { marginTop: 10, fontSize: 13, lineHeight: 19 },
   playlistPickerItem: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
   playlistPickerAdd: { color: '#2563eb', fontSize: 14, fontWeight: '700', padding: 6 },
