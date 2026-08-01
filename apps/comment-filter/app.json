@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "댓글 필터",
+    "slug": "comment-filter",
+    "version": "1.2.5",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.giholim.commentfilter"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0b57d0"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.giholim.commentfilter",
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-9645594756662674~5372643304",
+          "iosAppId": "ca-app-pub-9645594756662674~5173332754"
+        }
+      ]
+    ],
+    "extra": {
+      "updatePolicyUrl": "https://limgiho.github.io/privacy-pages/comment-filter/version.json",
+      "webVersionUrl": "https://merbl-filter.vercel.app",
+      "buildAuthor": "Giho",
+      "buildDate": "2026-06-05",
+      "eas": {
+        "projectId": "9478fddb-3f4b-4a23-b365-4109b4882f8e"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9478fddb-3f4b-4a23-b365-4109b4882f8e"
+    }
+  }
+}
