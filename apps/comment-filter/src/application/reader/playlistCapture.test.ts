@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  appendPlaylistBatch,
   filterNeighborPlaylistItems,
   markCapturedPlaylistItem,
   mergePlaylistItemsNewestFirst,
+  shouldExcludeNonNeighborBlogPlaylist,
   sortPlaylistItemsNewestFirst,
 } from './playlistCapture';
 
@@ -75,5 +77,35 @@ describe('mergePlaylistItemsNewestFirst', () => {
       'previous',
       'older',
     ]);
+  });
+});
+
+describe('appendPlaylistBatch', () => {
+  it('스크롤로 늦게 불러온 글을 기존 담기 목록에 이어 붙인다', () => {
+    const firstBatch = [
+      { url: 'first', publishedAt: 3_000 },
+      { url: 'second', publishedAt: 2_000 },
+    ];
+    const nextBatch = [
+      { url: 'second', publishedAt: 2_000 },
+      { url: 'third', publishedAt: 1_000 },
+    ];
+
+    expect(appendPlaylistBatch(firstBatch, nextBatch).map((item) => item.url)).toEqual([
+      'first',
+      'second',
+      'third',
+    ]);
+  });
+});
+
+describe('shouldExcludeNonNeighborBlogPlaylist', () => {
+  it('이웃이 아닌 블로그 홈의 글 목록 전체를 제외한다', () => {
+    expect(
+      shouldExcludeNonNeighborBlogPlaylist({ isDirectBlogHome: true, isNeighborPage: false })
+    ).toBe(true);
+    expect(
+      shouldExcludeNonNeighborBlogPlaylist({ isDirectBlogHome: false, isNeighborPage: false })
+    ).toBe(false);
   });
 });

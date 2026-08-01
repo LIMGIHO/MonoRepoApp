@@ -65,9 +65,10 @@ import {
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import {
+  appendPlaylistBatch,
   filterNeighborPlaylistItems,
   markCapturedPlaylistItem,
-  mergePlaylistItemsNewestFirst,
+  shouldExcludeNonNeighborBlogPlaylist,
 } from '../../../application/reader/playlistCapture';
 import { shouldRetryReadingListContentExtraction } from '../../../application/reader/readingListCapture';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
@@ -551,7 +552,19 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
       }catch(_){}
       return false;
     }
+    function isDirectBlogHome(){
+      try{
+        var host = (location.hostname || '').toLowerCase();
+        var path = location.pathname || '';
+        var segments = path.split('/').filter(Boolean);
+        if (!/(^|\\.)blog\\.naver\\.com$/.test(host)) return false;
+        if (/FeedList\\.naver|PostList\\.naver|MyLogPostList\\.naver/i.test(path)) return false;
+        return /BlogHome\\.naver/i.test(path) || segments.length === 1;
+      }catch(_){}
+      return false;
+    }
 
+    function collectPlaylistItems(){
     var seen = Object.create(null);
     var items = [];
     var anchors = Array.from(document.querySelectorAll('a[href]')).filter(function(anchor){
@@ -595,17 +608,108 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
         });
       }catch(_){}
     });
+    return items;
+    }
+
+    var playlistPageContext = {
+      isDirectBlogHome: isDirectBlogHome(),
+      isNeighborPage: !hasNeighborAddCta(document)
+    };
+    window.__rfCollectPlaylistItems = collectPlaylistItems;
+    window.__rfPlaylistPageContext = playlistPageContext;
+    var items = collectPlaylistItems();
 
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
       type: 'POST_PLAYLIST',
       items: items,
-      href: location.href
+      href: location.href,
+      pageContext: playlistPageContext
     }));
   }catch(e){
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
       type: 'POST_PLAYLIST',
       items: [],
       error: String(e),
+      href: location.href
+    }));
+  }
+})();true;`;
+
+const POST_PLAYLIST_STREAM_IIFE = `(function(){
+  try{
+    var collect = window.__rfCollectPlaylistItems;
+    if (typeof collect !== 'function') return true;
+
+    var streamId = String(Date.now()) + ':' + String(Math.random());
+    var initialHref = location.href;
+    var initialScrollY = window.scrollY || window.pageYOffset || 0;
+    var pageContext = window.__rfPlaylistPageContext || {};
+    window.__rfPlaylistStreamId = streamId;
+
+    function isActive(){
+      return window.__rfPlaylistStreamId === streamId && location.href === initialHref;
+    }
+    function postStatus(status){
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'POST_PLAYLIST_STREAM_STATUS',
+        status: status,
+        href: initialHref
+      }));
+    }
+    function postBatch(){
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'POST_PLAYLIST',
+        items: collect(),
+        href: initialHref,
+        pageContext: pageContext
+      }));
+    }
+    function documentHeight(){
+      var body = document.body || {};
+      var root = document.documentElement || {};
+      return Math.max(
+        Number(body.scrollHeight) || 0,
+        Number(root.scrollHeight) || 0,
+        Number(body.offsetHeight) || 0,
+        Number(root.offsetHeight) || 0
+      );
+    }
+    function stopAndRestore(){
+      if (window.__rfPlaylistStreamId !== streamId) return;
+      window.__rfPlaylistStreamId = '';
+      if (location.href === initialHref) window.scrollTo(0, initialScrollY);
+      postStatus('complete');
+    }
+    window.__rfStopPlaylistStream = stopAndRestore;
+    if (pageContext.isDirectBlogHome && pageContext.isNeighborPage === false) {
+      postStatus('complete');
+      return true;
+    }
+    postStatus('loading');
+
+    (async function(){
+      var stalledCount = 0;
+      for (var step = 0; step < 50 && isActive(); step += 1) {
+        var heightBefore = documentHeight();
+        var topBefore = window.scrollY || window.pageYOffset || 0;
+        window.scrollTo(0, topBefore + Math.max(360, Math.round(window.innerHeight * 0.85)));
+        await new Promise(function(resolve){ setTimeout(resolve, 450); });
+        if (!isActive()) return;
+
+        postBatch();
+        var heightAfter = documentHeight();
+        var topAfter = window.scrollY || window.pageYOffset || 0;
+        var reachedBottom = topAfter + window.innerHeight >= heightAfter - 8;
+        if (reachedBottom && heightAfter <= heightBefore) stalledCount += 1;
+        else stalledCount = 0;
+        if (stalledCount >= 2) break;
+      }
+      stopAndRestore();
+    })();
+  }catch(_){
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'POST_PLAYLIST_STREAM_STATUS',
+      status: 'complete',
       href: location.href
     }));
   }
@@ -707,6 +811,7 @@ export default function ReaderWebViewScreen() {
   const [showReadingList, setShowReadingList] = React.useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
   const [playlistPickerItems, setPlaylistPickerItems] = React.useState<PlaylistItem[]>([]);
+  const [isPlaylistCollecting, setIsPlaylistCollecting] = React.useState(false);
   const [capturedPlaylistItemUrls, setCapturedPlaylistItemUrls] = React.useState<string[]>([]);
   const [capturingPlaylistItemUrl, setCapturingPlaylistItemUrl] = React.useState<string | null>(null);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
@@ -1279,6 +1384,18 @@ export default function ReaderWebViewScreen() {
         }
 
         if (msg?.type === 'POST_PLAYLIST') {
+          const pageContext = msg?.pageContext || {};
+          if (
+            shouldExcludeNonNeighborBlogPlaylist({
+              isDirectBlogHome: pageContext.isDirectBlogHome === true,
+              isNeighborPage: pageContext.isNeighborPage,
+            })
+          ) {
+            setIsPlaylistCollecting(false);
+            Alert.alert('읽기 목록', '이웃 블로그의 글만 담을 수 있어요.');
+            return;
+          }
+
           const items: Array<any> = Array.isArray(msg.items) ? msg.items : [];
           const seen = new Set<string>();
           const extractedPlaylist = filterNeighborPlaylistItems(
@@ -1303,7 +1420,7 @@ export default function ReaderWebViewScreen() {
           const sourceUrl = normalizeComparableUrl(msg.href || currentUrl);
           const cachedItems =
             playlistCacheRef.current?.sourceUrl === sourceUrl ? playlistCacheRef.current.items : [];
-          const playlist = mergePlaylistItemsNewestFirst(cachedItems, extractedPlaylist);
+          const playlist = appendPlaylistBatch(cachedItems, extractedPlaylist);
 
           if (!playlist.length) {
             Alert.alert('알림', '현재 화면에서 읽기 목록에 담을 게시글을 찾지 못했어요.');
@@ -1314,6 +1431,13 @@ export default function ReaderWebViewScreen() {
           setPlaylistPickerItems(playlist);
           setCapturedPlaylistItemUrls(readingListRef.current.items.map((item) => item.url));
           setShowPlaylistPicker(true);
+        }
+
+        if (msg?.type === 'POST_PLAYLIST_STREAM_STATUS') {
+          const sourceUrl = normalizeComparableUrl(msg.href || currentUrl);
+          if (sourceUrl === normalizeComparableUrl(currentUrl)) {
+            setIsPlaylistCollecting(msg.status === 'loading');
+          }
         }
 
         if (msg?.type === 'POST_CONTENT_TEXT') {
@@ -1459,6 +1583,16 @@ export default function ReaderWebViewScreen() {
     stopSpeechPlayback,
   ]);
 
+  const stopPlaylistCollection = React.useCallback(() => {
+    setIsPlaylistCollecting(false);
+    webRef.current?.injectJavaScript('window.__rfStopPlaylistStream && window.__rfStopPlaylistStream(); true;');
+  }, []);
+
+  const closePlaylistPicker = React.useCallback(() => {
+    stopPlaylistCollection();
+    setShowPlaylistPicker(false);
+  }, [stopPlaylistCollection]);
+
   const handleCaptureFromPostList = React.useCallback(() => {
     setShowReadingList(false);
     const currentListUrl = normalizeComparableUrl(currentUrl);
@@ -1467,17 +1601,19 @@ export default function ReaderWebViewScreen() {
       setCapturedPlaylistItemUrls(readingListRef.current.items.map((item) => item.url));
       setShowPlaylistPicker(true);
     }
-    webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
+    setIsPlaylistCollecting(true);
+    webRef.current?.injectJavaScript(`${POST_PLAYLIST_EXTRACT_IIFE}\n${POST_PLAYLIST_STREAM_IIFE}`);
   }, [currentUrl]);
 
   const handleSelectPostForReadingList = React.useCallback(
     (item: PlaylistItem) => {
       if (pendingListCaptureRef.current) return;
+      stopPlaylistCollection();
       pendingListCaptureRef.current = { item, returnUrl: currentUrl, contentRetryCount: 0 };
       setCapturingPlaylistItemUrl(item.url);
       navigateToUrl(item.url);
     },
-    [currentUrl, navigateToUrl]
+    [currentUrl, navigateToUrl, stopPlaylistCollection]
   );
 
   const handleReadListItem = React.useCallback(
@@ -1786,17 +1922,21 @@ export default function ReaderWebViewScreen() {
         visible={showPlaylistPicker}
         transparent
         animationType="slide"
-        onRequestClose={() => setShowPlaylistPicker(false)}
+        onRequestClose={closePlaylistPicker}
       >
         <View style={S.readingListBackdrop}>
           <View style={[S.readingListSheet, { backgroundColor: palette.background }]}>
             <View style={S.readingListHeader}>
               <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록에 담기</Text>
-              <Pressable onPress={() => setShowPlaylistPicker(false)} hitSlop={8}>
+              <Pressable onPress={closePlaylistPicker} hitSlop={8}>
                 <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
               </Pressable>
             </View>
-            <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>글을 고르면 저장한 뒤 이 창에서 다음 글도 계속 담을 수 있어요.</Text>
+            <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>
+              {isPlaylistCollecting
+                ? '최신 글을 계속 불러오는 중이에요. 바로 담거나 잠시 후 더 많은 글을 골라 보세요.'
+                : '글을 고르면 저장한 뒤 이 창에서 다음 글도 계속 담을 수 있어요.'}
+            </Text>
             <ScrollView contentContainerStyle={S.readingListItems}>
               {playlistPickerItems.map((item) => {
                 const isCaptured = capturedPlaylistItemUrls.includes(item.url);

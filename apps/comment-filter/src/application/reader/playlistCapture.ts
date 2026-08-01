@@ -7,6 +7,13 @@ export function filterNeighborPlaylistItems<T extends { isNeighbor?: boolean }>(
   return items.filter((item) => item.isNeighbor !== false);
 }
 
+export function shouldExcludeNonNeighborBlogPlaylist(input: {
+  isDirectBlogHome: boolean;
+  isNeighborPage?: boolean;
+}): boolean {
+  return input.isDirectBlogHome && input.isNeighborPage === false;
+}
+
 /**
  * 네이버 목록은 최신 글을 위에서 아래로 배치한다.
  * 링크 DOM 순서가 카드 내부 구조에 따라 섞일 수 있으므로, 카드의 화면상 위치를 기준으로 정렬한다.
@@ -46,6 +53,13 @@ export function mergePlaylistItemsNewestFirst<T extends CapturedPlaylistItem & {
     return true;
   });
   return sortPlaylistItemsNewestFirst(uniqueItems);
+}
+
+export function appendPlaylistBatch<T extends CapturedPlaylistItem & { url: string }>(
+  collectedItems: T[],
+  nextBatch: T[]
+): T[] {
+  return mergePlaylistItemsNewestFirst(collectedItems, nextBatch);
 }
 
 export function markCapturedPlaylistItem(capturedUrls: string[], url: string): string[] {
