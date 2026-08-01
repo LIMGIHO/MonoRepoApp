@@ -1,5 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { getMiniPlayerBottomOffset } from '../../../application/reader/readerMiniPlayerLayout';
 
 type Props = {
   title: string;
@@ -20,8 +23,10 @@ export default function ReaderMiniPlayer({
   onTogglePlayback,
   onOpenPlaylist,
 }: Props) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { bottom: getMiniPlayerBottomOffset(insets.bottom) }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`읽기 목록 ${index + 1}번, 전체 ${total}개`}
@@ -52,7 +57,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 18,
     height: 66,
     flexDirection: 'row',
     alignItems: 'center',
