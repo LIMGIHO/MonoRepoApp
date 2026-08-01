@@ -7,9 +7,14 @@ export function filterNeighborPlaylistItems<T extends {
   isNeighbor?: boolean;
   isRecommended?: boolean;
   isNeighborReaction?: boolean;
+  isSubscribed?: boolean;
 }>(items: T[]): T[] {
   return items.filter(
-    (item) => item.isNeighbor !== false && item.isRecommended !== true && item.isNeighborReaction !== true
+    (item) =>
+      item.isSubscribed === true &&
+      item.isNeighbor !== false &&
+      item.isRecommended !== true &&
+      item.isNeighborReaction !== true
   );
 }
 

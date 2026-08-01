@@ -48,16 +48,17 @@ describe('markCapturedPlaylistItem', () => {
 });
 
 describe('filterNeighborPlaylistItems', () => {
-  it('이웃이 아닌 것으로 표시된 추천 글은 제외한다', () => {
+  it('네이버가 이웃 글로 확인한 게시글만 남긴다', () => {
     expect(
       filterNeighborPlaylistItems([
-        { url: 'neighbor', isNeighbor: true },
-        { url: 'recommended', isNeighbor: false },
-        { url: 'recommended-without-cta', isNeighbor: true, isRecommended: true },
-        { url: 'neighbor-reacted', isNeighbor: true, isNeighborReaction: true },
+        { url: 'neighbor', isNeighbor: true, isSubscribed: true },
+        { url: 'recommended', isNeighbor: false, isSubscribed: false },
+        { url: 'recommended-without-cta', isNeighbor: true, isRecommended: true, isSubscribed: false },
+        { url: 'neighbor-reacted', isNeighbor: true, isNeighborReaction: true, isSubscribed: false },
+        { url: 'unverified', isNeighbor: true },
         { url: 'legacy' },
       ]).map((item) => item.url)
-    ).toEqual(['neighbor', 'legacy']);
+    ).toEqual(['neighbor']);
   });
 });
 

@@ -64,6 +64,7 @@ import {
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import { getReadingListMiniPlayer } from '../../../application/reader/readingListMiniPlayer';
+import { getReadingListItemActionLabels } from '../../../application/reader/readingListItemActions';
 import {
   appendPlaylistBatch,
   filterNeighborPlaylistItems,
@@ -98,6 +99,7 @@ type PlaylistItem = {
   isNeighbor?: boolean;
   isRecommended?: boolean;
   isNeighborReaction?: boolean;
+  isSubscribed?: boolean;
 };
 type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
@@ -371,6 +373,69 @@ const POST_CONTENT_EXTRACT_IIFE = `(function(){
   }
 })();true;`;
 
+const FEED_SUBSCRIPTION_CAPTURE_IIFE = `(function(){
+  try{
+    if (window.__rfFeedSubscriptionCaptureReady) return true;
+    window.__rfFeedSubscriptionCaptureReady = true;
+    window.__rfFeedSubscriptionCardTypes = Object.create(null);
+    function addCard(cardType, card){
+      try{
+        var type = String(cardType || '').toLowerCase();
+        var blogId = String(card && (card.blogIdOrDomainId || card.domainIdOrBlogId || card.blogId) || '').toLowerCase();
+        var logNo = String(card && (card.logNo || card.rssNo) || '');
+        if (!blogId || !logNo) return;
+        var key = blogId + '/' + logNo;
+        window.__rfFeedSubscriptionCardTypes[key] = /^buddy_(post|market_post|rss_post)$/.test(type);
+      }catch(_){}
+    }
+    function capture(value, depth){
+      if (!value || depth > 12) return;
+      if (Array.isArray(value)) {
+        for (var i = 0; i < value.length; i += 1) capture(value[i], depth + 1);
+        return;
+      }
+      if (typeof value !== 'object') return;
+      if (typeof value.cardType === 'string' && value.card) addCard(value.cardType, value.card);
+      var keys = Object.keys(value);
+      for (var j = 0; j < keys.length; j += 1) {
+        var key = keys[j];
+        if (key === 'parentNode' || key === 'ownerDocument' || key === 'window') continue;
+        capture(value[key], depth + 1);
+      }
+    }
+    window.__rfCaptureFeedPayload = function(value){ capture(value, 0); };
+    function captureText(text){
+      try { window.__rfCaptureFeedPayload(JSON.parse(text)); } catch(_) {}
+    }
+    var originalFetch = window.fetch;
+    if (typeof originalFetch === 'function') {
+      window.fetch = function(){
+        var response = originalFetch.apply(this, arguments);
+        try{
+          response.then(function(result){
+            try { result.clone().text().then(captureText).catch(function(){}); } catch(_) {}
+          }).catch(function(){});
+        }catch(_){}
+        return response;
+      };
+    }
+    var originalSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function(){
+      try{
+        this.addEventListener('load', function(){ captureText(this.responseText); });
+      }catch(_){}
+      return originalSend.apply(this, arguments);
+    };
+    var tries = 0;
+    var initialStateTimer = setInterval(function(){
+      try { window.__rfCaptureFeedPayload(window.__INITIAL_STATE__); } catch(_) {}
+      tries += 1;
+      if (tries >= 12) clearInterval(initialStateTimer);
+    }, 500);
+  }catch(_){}
+  return true;
+})();true;`;
+
 const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
   try{
     function cleanText(s){ return String(s || '').replace(/\\s+/g, ' ').trim(); }
@@ -406,6 +471,25 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
         if (u.searchParams.get('logNo')) return true;
         if (/^m\\.blog\\.naver\\.com$/.test(host)) return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
         if (/^blog\\.naver\\.com$/.test(host)) return seg.length >= 2 && /^\\d{6,}$/.test(seg[seg.length - 1]);
+      }catch(_){}
+      return false;
+    }
+    function getPostKey(raw){
+      try{
+        var u = new URL(String(raw || ''), location.href);
+        var segments = (u.pathname || '').split('/').filter(Boolean);
+        var logNo = u.searchParams.get('logNo') || segments[segments.length - 1] || '';
+        var blogId = u.searchParams.get('blogId') || segments[segments.length - 2] || '';
+        if (!/^\\d{6,}$/.test(String(logNo)) || !blogId) return '';
+        return String(blogId).toLowerCase() + '/' + String(logNo);
+      }catch(_){}
+      return '';
+    }
+    function isSubscribedPost(raw){
+      try{
+        if (typeof window.__rfCaptureFeedPayload === 'function') window.__rfCaptureFeedPayload(window.__INITIAL_STATE__);
+        var key = getPostKey(raw);
+        return !!(key && window.__rfFeedSubscriptionCardTypes && window.__rfFeedSubscriptionCardTypes[key] === true);
       }catch(_){}
       return false;
     }
@@ -540,34 +624,42 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
     }
     function hasNeighborAddCta(card){
       try{
-        var controls = card.querySelectorAll
-          ? Array.from(card.querySelectorAll('button, a, [role="button"], [aria-label], [title]'))
-          : [];
-        for (var i = 0; i < controls.length; i++) {
-          var control = controls[i];
-          var label = cleanText(
-            (control.textContent || '') ||
-            (control.getAttribute && (control.getAttribute('aria-label') || control.getAttribute('title'))) ||
-            ''
-          );
-          if (/^(서로)?이웃\s*추가$/.test(label)) return true;
+        var scope = card;
+        for (var depth = 0; depth < 4 && scope; depth += 1, scope = scope.parentElement) {
+          if (depth > 0 && !isSafeContainer(scope)) continue;
+          var controls = scope.querySelectorAll
+            ? Array.from(scope.querySelectorAll('button, a, [role="button"], [aria-label], [title]'))
+            : [];
+          for (var i = 0; i < controls.length; i++) {
+            var control = controls[i];
+            var label = cleanText(
+              (control.textContent || '') ||
+              (control.getAttribute && (control.getAttribute('aria-label') || control.getAttribute('title'))) ||
+              ''
+            );
+            if (/^(서로)?이웃\s*추가$/.test(label)) return true;
+          }
         }
       }catch(_){}
       return false;
     }
     function isRecommendedCard(card){
       try{
-        var hint = ((card.id || '') + ' ' + (typeof card.className === 'string' ? card.className : '')).toLowerCase();
-        if (/recommend|recommendation/.test(hint)) return true;
-        var markers = card.querySelectorAll
-          ? Array.from(card.querySelectorAll('[data-testid], [data-click-area]'))
-          : [];
-        for (var i = 0; i < markers.length; i++) {
-          var marker = markers[i];
-          var testId = String(marker.getAttribute && marker.getAttribute('data-testid') || '');
-          var clickArea = String(marker.getAttribute && marker.getAttribute('data-click-area') || '');
-          if (testId === 'feed-card-profile-buddy-button') return true;
-          if (/^recbp|^recblg|^recblgflw/.test(clickArea)) return true;
+        var scope = card;
+        for (var depth = 0; depth < 4 && scope; depth += 1, scope = scope.parentElement) {
+          if (depth > 0 && !isSafeContainer(scope)) continue;
+          var hint = ((scope.id || '') + ' ' + (typeof scope.className === 'string' ? scope.className : '')).toLowerCase();
+          if (/recommend|recommendation/.test(hint)) return true;
+          var markers = scope.querySelectorAll
+            ? Array.from(scope.querySelectorAll('[data-testid], [data-click-area]'))
+            : [];
+          for (var i = 0; i < markers.length; i++) {
+            var marker = markers[i];
+            var testId = String(marker.getAttribute && marker.getAttribute('data-testid') || '');
+            var clickArea = String(marker.getAttribute && marker.getAttribute('data-click-area') || '');
+            if (testId === 'feed-card-profile-buddy-button') return true;
+            if (/^recbp|^recblg|^recblgflw/.test(clickArea)) return true;
+          }
         }
       }catch(_){}
       return false;
@@ -575,7 +667,11 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
     function isNeighborReactionCard(card){
       try{
         var text = cleanText(card.textContent || '');
-        return /내\s*이웃이\s*반응한\s*글|이웃이\s*반응한\s*글/.test(text);
+        if (/내\s*이웃이\s*반응한\s*글|이웃이\s*반응한\s*글/.test(text)) return true;
+        var sibling = card.previousElementSibling;
+        for (var index = 0; index < 4 && sibling; index += 1, sibling = sibling.previousElementSibling) {
+          if (/내\s*이웃이\s*반응한\s*글|이웃이\s*반응한\s*글/.test(cleanText(sibling.textContent || ''))) return true;
+        }
       }catch(_){}
       return false;
     }
@@ -629,6 +725,7 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
           isNeighbor: !hasNeighborAddCta(card),
           isRecommended: isRecommendedCard(card),
           isNeighborReaction: isNeighborReactionCard(card),
+          isSubscribed: isSubscribedPost(url),
           publishedAt: getPublishedAt(card),
           visualTop: (function(){
             var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
@@ -1450,6 +1547,7 @@ export default function ReaderWebViewScreen() {
                   isNeighbor: item?.isNeighbor !== false,
                   isRecommended: item?.isRecommended === true,
                   isNeighborReaction: item?.isNeighborReaction === true,
+                  isSubscribed: item?.isSubscribed === true,
                 };
               })
               .filter((item: PlaylistItem): item is PlaylistItem => {
@@ -1623,6 +1721,14 @@ export default function ReaderWebViewScreen() {
     startNativeReading,
     stopSpeechPlayback,
   ]);
+
+  const handleOpenReadingListItem = React.useCallback(
+    (url: string) => {
+      setShowReadingList(false);
+      navigateToUrl(url);
+    },
+    [navigateToUrl]
+  );
 
   const stopPlaylistCollection = React.useCallback(() => {
     setIsPlaylistCollecting(false);
@@ -1955,7 +2061,7 @@ export default function ReaderWebViewScreen() {
         onMessage={onMessage}
         onNavigationStateChange={onNavChange}
         onShouldStartLoadWithRequest={() => true}
-        injectedJavaScriptBeforeContentLoaded={`${DOM_FILTER_IIFE_FILTERS}\n${TITLE_PROBE_IIFE}\ntrue;`}
+        injectedJavaScriptBeforeContentLoaded={`${FEED_SUBSCRIPTION_CAPTURE_IIFE}\n${DOM_FILTER_IIFE_FILTERS}\n${TITLE_PROBE_IIFE}\ntrue;`}
         injectedJavaScriptForMainFrameOnly={false}
         style={[S.web, { backgroundColor: palette.background }]}
       />
@@ -2082,6 +2188,7 @@ export default function ReaderWebViewScreen() {
             ) : (
               <ScrollView contentContainerStyle={S.readingListItems}>
                 {readingList.items.map((item, index) => {
+                  const itemActionLabels = getReadingListItemActionLabels(item.title);
                   const itemProgress = getReadingListItemProgress({
                     isPlaying: isReadingPost,
                     itemIndex: index,
@@ -2100,7 +2207,12 @@ export default function ReaderWebViewScreen() {
                         { borderColor: palette.headerBorder },
                       ]}
                     >
-                      <Pressable style={S.readingListItemMain} onPress={() => handleReadListItem(index)}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={itemActionLabels.play}
+                        style={S.readingListItemMain}
+                        onPress={() => handleReadListItem(index)}
+                      >
                         <Text style={[S.readingListItemIndex, { color: palette.textSecondary }]}>{index + 1}</Text>
                         <View style={S.readingListItemContent}>
                           <View style={S.readingListItemTitleRow}>
@@ -2132,6 +2244,14 @@ export default function ReaderWebViewScreen() {
                         </View>
                       </Pressable>
                       <View style={S.readingListOrderActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={itemActionLabels.open}
+                          onPress={() => handleOpenReadingListItem(item.url)}
+                          hitSlop={8}
+                        >
+                          <Text style={[S.readingListOpen, { color: palette.readingListAccent }]}>↗</Text>
+                        </Pressable>
                         <Pressable
                           disabled={index === 0}
                           onPress={() => handleMoveReadingListItem(index, 'up')}
@@ -2352,6 +2472,7 @@ const S = StyleSheet.create({
   },
   readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
+  readingListOpen: { fontSize: 19, fontWeight: '700', padding: 2 },
   readingListOrder: { fontSize: 17, fontWeight: '700', padding: 2 },
   readingListOrderDisabled: { color: 'rgba(148,163,184,0.55)' },
   playlistPickerHint: { marginTop: 10, fontSize: 13, lineHeight: 19 },
