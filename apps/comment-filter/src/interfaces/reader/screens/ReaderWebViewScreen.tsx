@@ -12,6 +12,7 @@ import {
   Modal,
   ScrollView,
   StatusBar,
+  ToastAndroid,
   useColorScheme,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
@@ -1312,7 +1313,9 @@ export default function ReaderWebViewScreen() {
             pendingListCaptureRef.current = null;
             addCurrentPostToReadingList(content, messageUrl, pendingCapture.item);
             navigateToUrl(pendingCapture.returnUrl);
-            Alert.alert('읽기 목록', `'${pendingCapture.item.title}'을(를) 읽기 목록에 담았어요.`);
+            const savedMessage = `'${pendingCapture.item.title}'을(를) 읽기 목록에 담았어요.`;
+            if (Platform.OS === 'android') ToastAndroid.show(savedMessage, ToastAndroid.SHORT);
+            else Alert.alert('읽기 목록', savedMessage);
             return;
           }
 
