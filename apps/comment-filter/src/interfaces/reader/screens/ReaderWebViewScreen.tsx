@@ -63,7 +63,10 @@ import {
   getReadingListItemAction,
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
-import { sortPlaylistItemsNewestFirst } from '../../../application/reader/playlistCapture';
+import {
+  removeCapturedPlaylistItem,
+  sortPlaylistItemsNewestFirst,
+} from '../../../application/reader/playlistCapture';
 import { shouldRetryReadingListContentExtraction } from '../../../application/reader/readingListCapture';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { buildNativePlaybackItems } from '../../../application/reader/playbackItems';
@@ -682,6 +685,7 @@ export default function ReaderWebViewScreen() {
   const [showReadingList, setShowReadingList] = React.useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
   const [playlistPickerItems, setPlaylistPickerItems] = React.useState<PlaylistItem[]>([]);
+  const [capturingPlaylistItemUrl, setCapturingPlaylistItemUrl] = React.useState<string | null>(null);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
   const [postSearchStats, setPostSearchStats] = React.useState<PostSearchStats | null>(null);
@@ -1301,6 +1305,7 @@ export default function ReaderWebViewScreen() {
             }
             if (pendingCapture) {
               pendingListCaptureRef.current = null;
+              setCapturingPlaylistItemUrl(null);
               navigateToUrl(pendingCapture.returnUrl);
               Alert.alert('읽기 목록', '선택한 글의 본문을 찾지 못해 담지 못했어요.');
               return;
@@ -1311,6 +1316,8 @@ export default function ReaderWebViewScreen() {
 
           if (pendingCapture) {
             pendingListCaptureRef.current = null;
+            setPlaylistPickerItems((items) => removeCapturedPlaylistItem(items, pendingCapture.item.url));
+            setCapturingPlaylistItemUrl(null);
             addCurrentPostToReadingList(content, messageUrl, pendingCapture.item);
             navigateToUrl(pendingCapture.returnUrl);
             const savedMessage = `'${pendingCapture.item.title}'을(를) 읽기 목록에 담았어요.`;
@@ -1427,8 +1434,9 @@ export default function ReaderWebViewScreen() {
 
   const handleSelectPostForReadingList = React.useCallback(
     (item: PlaylistItem) => {
+      if (pendingListCaptureRef.current) return;
       pendingListCaptureRef.current = { item, returnUrl: currentUrl, contentRetryCount: 0 };
-      setShowPlaylistPicker(false);
+      setCapturingPlaylistItemUrl(item.url);
       navigateToUrl(item.url);
     },
     [currentUrl, navigateToUrl]
@@ -1737,18 +1745,26 @@ export default function ReaderWebViewScreen() {
                 <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
               </Pressable>
             </View>
-            <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>담을 글을 고르면 본문을 저장한 뒤 목록으로 돌아옵니다.</Text>
+            <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>글을 고르면 저장한 뒤 이 창에서 다음 글도 계속 담을 수 있어요.</Text>
             <ScrollView contentContainerStyle={S.readingListItems}>
               {playlistPickerItems.map((item) => (
                 <Pressable
                   key={item.url}
-                  style={[S.readingListItemMain, S.playlistPickerItem, { borderColor: palette.headerBorder }]}
+                  disabled={!!capturingPlaylistItemUrl}
+                  style={[
+                    S.readingListItemMain,
+                    S.playlistPickerItem,
+                    { borderColor: palette.headerBorder },
+                    capturingPlaylistItemUrl && S.playlistPickerItemDisabled,
+                  ]}
                   onPress={() => handleSelectPostForReadingList(item)}
                 >
                   <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text style={S.playlistPickerAdd}>담기</Text>
+                  <Text style={S.playlistPickerAdd}>
+                    {capturingPlaylistItemUrl === item.url ? '담는 중...' : '담기'}
+                  </Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -2084,6 +2100,7 @@ const S = StyleSheet.create({
   readingListOrderDisabled: { color: 'rgba(148,163,184,0.55)' },
   playlistPickerHint: { marginTop: 10, fontSize: 13, lineHeight: 19 },
   playlistPickerItem: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
+  playlistPickerItemDisabled: { opacity: 0.55 },
   playlistPickerAdd: { color: '#2563eb', fontSize: 14, fontWeight: '700', padding: 6 },
   searchOverlayWrap: {
     position: 'absolute',
