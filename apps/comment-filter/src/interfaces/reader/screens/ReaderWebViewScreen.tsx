@@ -63,6 +63,7 @@ import {
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import { sortPlaylistItemsNewestFirst } from '../../../application/reader/playlistCapture';
+import { shouldRetryReadingListContentExtraction } from '../../../application/reader/readingListCapture';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { buildNativePlaybackItems } from '../../../application/reader/playbackItems';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
@@ -90,6 +91,7 @@ type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
   item: PlaylistItem;
   returnUrl: string;
+  contentRetryCount: number;
 };
 type ReaderPageKind = 'list' | 'post' | 'comment';
 type PostSearchStats = {
@@ -1288,6 +1290,14 @@ export default function ReaderWebViewScreen() {
 
           if (!content) {
             if (pendingAction === 'read-from-list') setIsReadingPost(false);
+            if (pendingCapture && shouldRetryReadingListContentExtraction(pendingCapture.contentRetryCount)) {
+              pendingListCaptureRef.current = {
+                ...pendingCapture,
+                contentRetryCount: pendingCapture.contentRetryCount + 1,
+              };
+              setTimeout(() => requestPostContentExtraction(), 500);
+              return;
+            }
             if (pendingCapture) {
               pendingListCaptureRef.current = null;
               navigateToUrl(pendingCapture.returnUrl);
@@ -1414,7 +1424,7 @@ export default function ReaderWebViewScreen() {
 
   const handleSelectPostForReadingList = React.useCallback(
     (item: PlaylistItem) => {
-      pendingListCaptureRef.current = { item, returnUrl: currentUrl };
+      pendingListCaptureRef.current = { item, returnUrl: currentUrl, contentRetryCount: 0 };
       setShowPlaylistPicker(false);
       navigateToUrl(item.url);
     },
