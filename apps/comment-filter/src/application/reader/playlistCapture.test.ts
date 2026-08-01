@@ -54,6 +54,7 @@ describe('filterNeighborPlaylistItems', () => {
         { url: 'neighbor', isNeighbor: true },
         { url: 'recommended', isNeighbor: false },
         { url: 'recommended-without-cta', isNeighbor: true, isRecommended: true },
+        { url: 'neighbor-reacted', isNeighbor: true, isNeighborReaction: true },
         { url: 'legacy' },
       ]).map((item) => item.url)
     ).toEqual(['neighbor', 'legacy']);

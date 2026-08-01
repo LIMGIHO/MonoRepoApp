@@ -97,6 +97,7 @@ type PlaylistItem = {
   visualTop?: number;
   isNeighbor?: boolean;
   isRecommended?: boolean;
+  isNeighborReaction?: boolean;
 };
 type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
@@ -571,6 +572,13 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
       }catch(_){}
       return false;
     }
+    function isNeighborReactionCard(card){
+      try{
+        var text = cleanText(card.textContent || '');
+        return /내\s*이웃이\s*반응한\s*글|이웃이\s*반응한\s*글/.test(text);
+      }catch(_){}
+      return false;
+    }
     function isDirectBlogHome(){
       try{
         var host = (location.hostname || '').toLowerCase();
@@ -620,6 +628,7 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
           author: author || '',
           isNeighbor: !hasNeighborAddCta(card),
           isRecommended: isRecommendedCard(card),
+          isNeighborReaction: isNeighborReactionCard(card),
           publishedAt: getPublishedAt(card),
           visualTop: (function(){
             var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
@@ -1440,6 +1449,7 @@ export default function ReaderWebViewScreen() {
                   visualTop: typeof item?.visualTop === 'number' ? item.visualTop : undefined,
                   isNeighbor: item?.isNeighbor !== false,
                   isRecommended: item?.isRecommended === true,
+                  isNeighborReaction: item?.isNeighborReaction === true,
                 };
               })
               .filter((item: PlaylistItem): item is PlaylistItem => {
@@ -1831,11 +1841,11 @@ export default function ReaderWebViewScreen() {
           {actionLayout.showHeaderPlaylistCapture && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="현재 화면 글 담기"
+              accessibilityLabel="현재 화면 글을 듣기 목록에 담기"
               onPress={handleCaptureFromPostList}
               style={[S.reqBtn, { borderColor: '#0284c7', backgroundColor: '#eff6ff' }]}
             >
-              <Text style={[S.reqText, { color: '#0369a1' }]}>글 담기</Text>
+              <Text style={[S.reqText, { color: '#0369a1' }]}>듣기 담기</Text>
             </Pressable>
           )}
           {actionLayout.showHeaderFilter && (
@@ -1990,7 +2000,7 @@ export default function ReaderWebViewScreen() {
         <View style={S.readingListBackdrop}>
           <View style={[S.readingListSheet, { backgroundColor: palette.background }]}>
             <View style={S.readingListHeader}>
-              <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록에 담기</Text>
+              <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>듣기 목록에 담기</Text>
               <Pressable onPress={closePlaylistPicker} hitSlop={8}>
                 <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
               </Pressable>
@@ -1998,7 +2008,7 @@ export default function ReaderWebViewScreen() {
             <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>
               {isPlaylistCollecting
                 ? '최신 글을 계속 불러오는 중이에요. 바로 담거나 잠시 후 더 많은 글을 골라 보세요.'
-                : '글을 고르면 저장한 뒤 이 창에서 다음 글도 계속 담을 수 있어요.'}
+                : '들을 글을 고르면 하단 플레이어에서 바로 재생할 수 있어요.'}
             </Text>
             <ScrollView contentContainerStyle={S.readingListItems}>
               {playlistPickerItems.map((item) => {
@@ -2045,11 +2055,11 @@ export default function ReaderWebViewScreen() {
                 {actionLayout.showReadingListCapture && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="현재 화면 글 담기"
+                    accessibilityLabel="현재 화면 글을 듣기 목록에 담기"
                     onPress={handleCaptureFromPostList}
                     hitSlop={8}
                   >
-                    <Text style={S.readingListAdd}>글 담기</Text>
+                    <Text style={S.readingListAdd}>듣기 담기</Text>
                   </Pressable>
                 )}
                 {readingList.items.length > 0 && (
