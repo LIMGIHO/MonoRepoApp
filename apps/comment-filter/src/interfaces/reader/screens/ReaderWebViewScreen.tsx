@@ -65,6 +65,7 @@ import {
 } from '../../../application/reader/readingListProgress';
 import { getReadingListMiniPlayer } from '../../../application/reader/readingListMiniPlayer';
 import { getReadingListItemActionLabels } from '../../../application/reader/readingListItemActions';
+import { getPlaylistItemAuthorText } from '../../../application/reader/playlistItemPresentation';
 import {
   appendPlaylistBatch,
   filterNeighborPlaylistItems,
@@ -2136,6 +2137,7 @@ export default function ReaderWebViewScreen() {
               {playlistPickerItems.map((item) => {
                 const isCaptured = capturedPlaylistItemUrls.includes(item.url);
                 const isCapturing = capturingPlaylistItemUrl === item.url;
+                const authorText = getPlaylistItemAuthorText(item.author);
 
                 return (
                   <Pressable
@@ -2149,9 +2151,16 @@ export default function ReaderWebViewScreen() {
                     ]}
                     onPress={() => handleSelectPostForReadingList(item)}
                   >
-                    <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
-                      {item.title}
-                    </Text>
+                    <View style={S.playlistPickerContent}>
+                      <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      {authorText && (
+                        <Text style={[S.playlistPickerAuthor, { color: palette.textSecondary }]} numberOfLines={1}>
+                          {authorText}
+                        </Text>
+                      )}
+                    </View>
                     <Text style={[S.playlistPickerAdd, isCaptured && S.playlistPickerAdded]}>
                       {isCapturing ? '담는 중...' : isCaptured ? '✓ 담김' : '담기'}
                     </Text>
@@ -2493,6 +2502,8 @@ const S = StyleSheet.create({
   readingListOrderDisabled: { color: 'rgba(148,163,184,0.55)' },
   playlistPickerHint: { marginTop: 10, fontSize: 13, lineHeight: 19 },
   playlistPickerItem: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
+  playlistPickerContent: { flex: 1, minWidth: 0, paddingRight: 12 },
+  playlistPickerAuthor: { marginTop: 3, fontSize: 12, fontWeight: '500' },
   playlistPickerItemDisabled: { opacity: 0.55 },
   playlistPickerAdd: { color: '#2563eb', fontSize: 14, fontWeight: '700', padding: 6 },
   playlistPickerAdded: { color: '#16a34a' },
