@@ -2214,6 +2214,7 @@ export default function ReaderWebViewScreen() {
               <ScrollView contentContainerStyle={S.readingListItems}>
                 {readingList.items.map((item, index) => {
                   const itemActionLabels = getReadingListItemActionLabels(item.title);
+                  const authorText = getPlaylistItemAuthorText(item.author);
                   const itemProgress = getReadingListItemProgress({
                     isPlaying: isReadingPost,
                     itemIndex: index,
@@ -2248,6 +2249,11 @@ export default function ReaderWebViewScreen() {
                               {item.title}
                             </Text>
                           </View>
+                          {authorText && (
+                            <Text style={[S.readingListItemAuthor, { color: palette.textSecondary }]} numberOfLines={1}>
+                              {authorText}
+                            </Text>
+                          )}
                           {itemProgress.isActive && (
                             <View
                               style={[
@@ -2481,6 +2487,7 @@ const S = StyleSheet.create({
   readingListItemContent: { flex: 1, paddingRight: 12 },
   readingListItemTitleRow: { flexDirection: 'row', alignItems: 'center' },
   readingListItemTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '500' },
+  readingListItemAuthor: { marginTop: 3, fontSize: 12, fontWeight: '500' },
   readingListPlayingIcon: { color: '#2563eb', fontSize: 16, fontWeight: '700', marginRight: 6 },
   readingListProgressTrack: {
     height: 4,
