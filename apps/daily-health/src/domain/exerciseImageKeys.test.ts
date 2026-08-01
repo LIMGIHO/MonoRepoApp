@@ -7,4 +7,10 @@ describe('운동 이미지 키 해석', () => {
     expect(resolveExerciseImageKey({ imageKey: 'legs', presetId: 'romanian-deadlift' })).toBe('deadlift');
     expect(resolveExerciseImageKey({ imageKey: 'legs', presetId: 'front-squat' })).toBe('squat');
   });
+
+  it('런지는 범용 하체 이미지 대신 전용 이미지를 쓴다', () => {
+    // 이미 배포된 프로그램에 'legs'가 저장돼 있어도 전용 이미지로 승격돼야 한다.
+    expect(resolveExerciseImageKey({ imageKey: 'legs', presetId: 'lunge' })).toBe('lunge');
+    expect(resolveExerciseImageKey({ presetId: 'lunge' })).toBe('lunge');
+  });
 });

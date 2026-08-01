@@ -25,6 +25,7 @@ const sources: Record<string, ImageSourcePropType> = {
   'barbell-curl': require('../../../assets/exercises/barbell_curl.png'),
   'pull-up': require('../../../assets/exercises/pull_up.png'),
   plank: require('../../../assets/exercises/plank.png'),
+  lunge: require('../../../assets/exercises/lunge.png'),
   'hanging-leg-raise': require('../../../assets/exercises/hanging_leg_raise.png'),
   'hanging-wiper': require('../../../assets/exercises/hanging_wiper.png'),
 };

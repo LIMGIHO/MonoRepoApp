@@ -5,7 +5,7 @@ export const PRESET_IMAGE_KEYS: Record<string, string> = {
   deadlift: 'deadlift',
   'romanian-deadlift': 'deadlift',
   'leg-press': 'legs',
-  lunge: 'legs',
+  lunge: 'lunge',
   'hip-thrust': 'legs',
   'farmer-walk': 'legs',
   'bench-press': 'bench-press',
