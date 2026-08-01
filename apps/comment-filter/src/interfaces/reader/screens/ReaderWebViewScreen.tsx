@@ -388,6 +388,14 @@ const FEED_SUBSCRIPTION_CAPTURE_IIFE = `(function(){
         window.__rfFeedSubscriptionCardTypes[key] = /^buddy_(post|market_post|rss_post)$/.test(type);
       }catch(_){}
     }
+    function captureCardList(cards){
+      try{
+        for (var i = 0; i < cards.length; i += 1) {
+          var item = cards[i];
+          if (item && typeof item.cardType === 'string' && item.card) addCard(item.cardType, item.card);
+        }
+      }catch(_){}
+    }
     function capture(value, depth){
       if (!value || depth > 12) return;
       if (Array.isArray(value)) {
@@ -395,7 +403,15 @@ const FEED_SUBSCRIPTION_CAPTURE_IIFE = `(function(){
         return;
       }
       if (typeof value !== 'object') return;
-      if (typeof value.cardType === 'string' && value.card) addCard(value.cardType, value.card);
+      if (Array.isArray(value.cardList)) {
+        captureCardList(value.cardList);
+        return;
+      }
+      if (Array.isArray(value.items) && value.meta && Object.prototype.hasOwnProperty.call(value.meta, 'buddyRelationMap')) {
+        captureCardList(value.items);
+        return;
+      }
+      if (typeof value.cardType === 'string' && value.card) return;
       var keys = Object.keys(value);
       for (var j = 0; j < keys.length; j += 1) {
         var key = keys[j];
