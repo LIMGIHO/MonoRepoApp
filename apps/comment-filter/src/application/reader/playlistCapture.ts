@@ -27,6 +27,6 @@ export function sortPlaylistItemsNewestFirst<T>(items: Array<T & CapturedPlaylis
     .map(({ item }) => item);
 }
 
-export function removeCapturedPlaylistItem<T extends { url: string }>(items: T[], url: string): T[] {
-  return items.filter((item) => item.url !== url);
+export function markCapturedPlaylistItem(capturedUrls: string[], url: string): string[] {
+  return capturedUrls.includes(url) ? capturedUrls : [...capturedUrls, url];
 }

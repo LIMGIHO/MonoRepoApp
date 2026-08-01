@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { removeCapturedPlaylistItem, sortPlaylistItemsNewestFirst } from './playlistCapture';
+import { markCapturedPlaylistItem, sortPlaylistItemsNewestFirst } from './playlistCapture';
 
 describe('sortPlaylistItemsNewestFirst', () => {
   it('발행 시각이 있는 글은 최신 발행일 순으로 정렬한다', () => {
@@ -33,13 +33,9 @@ describe('sortPlaylistItemsNewestFirst', () => {
   });
 });
 
-describe('removeCapturedPlaylistItem', () => {
-  it('저장한 글만 선택 목록에서 제거해 다음 글을 이어 담을 수 있다', () => {
-    const items = removeCapturedPlaylistItem(
-      [{ url: 'first' }, { url: 'second' }, { url: 'third' }],
-      'second'
-    );
-
-    expect(items.map((item) => item.url)).toEqual(['first', 'third']);
+describe('markCapturedPlaylistItem', () => {
+  it('저장한 글의 URL을 중복 없이 표시 목록에 남긴다', () => {
+    expect(markCapturedPlaylistItem(['first'], 'second')).toEqual(['first', 'second']);
+    expect(markCapturedPlaylistItem(['first'], 'first')).toEqual(['first']);
   });
 });

@@ -64,7 +64,7 @@ import {
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import {
-  removeCapturedPlaylistItem,
+  markCapturedPlaylistItem,
   sortPlaylistItemsNewestFirst,
 } from '../../../application/reader/playlistCapture';
 import { shouldRetryReadingListContentExtraction } from '../../../application/reader/readingListCapture';
@@ -685,6 +685,7 @@ export default function ReaderWebViewScreen() {
   const [showReadingList, setShowReadingList] = React.useState(false);
   const [showPlaylistPicker, setShowPlaylistPicker] = React.useState(false);
   const [playlistPickerItems, setPlaylistPickerItems] = React.useState<PlaylistItem[]>([]);
+  const [capturedPlaylistItemUrls, setCapturedPlaylistItemUrls] = React.useState<string[]>([]);
   const [capturingPlaylistItemUrl, setCapturingPlaylistItemUrl] = React.useState<string | null>(null);
   const [showPostSearchOverlay, setShowPostSearchOverlay] = React.useState(false);
   const [postSearchInput, setPostSearchInput] = React.useState('');
@@ -1282,6 +1283,7 @@ export default function ReaderWebViewScreen() {
           }
 
           setPlaylistPickerItems(playlist);
+          setCapturedPlaylistItemUrls([]);
           setShowPlaylistPicker(true);
         }
 
@@ -1316,7 +1318,7 @@ export default function ReaderWebViewScreen() {
 
           if (pendingCapture) {
             pendingListCaptureRef.current = null;
-            setPlaylistPickerItems((items) => removeCapturedPlaylistItem(items, pendingCapture.item.url));
+            setCapturedPlaylistItemUrls((urls) => markCapturedPlaylistItem(urls, pendingCapture.item.url));
             setCapturingPlaylistItemUrl(null);
             addCurrentPostToReadingList(content, messageUrl, pendingCapture.item);
             navigateToUrl(pendingCapture.returnUrl);
@@ -1747,26 +1749,31 @@ export default function ReaderWebViewScreen() {
             </View>
             <Text style={[S.playlistPickerHint, { color: palette.textSecondary }]}>글을 고르면 저장한 뒤 이 창에서 다음 글도 계속 담을 수 있어요.</Text>
             <ScrollView contentContainerStyle={S.readingListItems}>
-              {playlistPickerItems.map((item) => (
-                <Pressable
-                  key={item.url}
-                  disabled={!!capturingPlaylistItemUrl}
-                  style={[
-                    S.readingListItemMain,
-                    S.playlistPickerItem,
-                    { borderColor: palette.headerBorder },
-                    capturingPlaylistItemUrl && S.playlistPickerItemDisabled,
-                  ]}
-                  onPress={() => handleSelectPostForReadingList(item)}
-                >
-                  <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={S.playlistPickerAdd}>
-                    {capturingPlaylistItemUrl === item.url ? '담는 중...' : '담기'}
-                  </Text>
-                </Pressable>
-              ))}
+              {playlistPickerItems.map((item) => {
+                const isCaptured = capturedPlaylistItemUrls.includes(item.url);
+                const isCapturing = capturingPlaylistItemUrl === item.url;
+
+                return (
+                  <Pressable
+                    key={item.url}
+                    disabled={!!capturingPlaylistItemUrl || isCaptured}
+                    style={[
+                      S.readingListItemMain,
+                      S.playlistPickerItem,
+                      { borderColor: palette.headerBorder },
+                      (capturingPlaylistItemUrl || isCaptured) && S.playlistPickerItemDisabled,
+                    ]}
+                    onPress={() => handleSelectPostForReadingList(item)}
+                  >
+                    <Text style={[S.readingListItemTitle, { color: palette.textPrimary }]} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={[S.playlistPickerAdd, isCaptured && S.playlistPickerAdded]}>
+                      {isCapturing ? '담는 중...' : isCaptured ? '✓ 담김' : '담기'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </ScrollView>
           </View>
         </View>
@@ -2102,6 +2109,7 @@ const S = StyleSheet.create({
   playlistPickerItem: { minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 2 },
   playlistPickerItemDisabled: { opacity: 0.55 },
   playlistPickerAdd: { color: '#2563eb', fontSize: 14, fontWeight: '700', padding: 6 },
+  playlistPickerAdded: { color: '#16a34a' },
   searchOverlayWrap: {
     position: 'absolute',
     top: 56,
