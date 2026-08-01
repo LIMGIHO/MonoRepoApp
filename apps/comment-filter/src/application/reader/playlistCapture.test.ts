@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { markCapturedPlaylistItem, sortPlaylistItemsNewestFirst } from './playlistCapture';
+import {
+  filterNeighborPlaylistItems,
+  markCapturedPlaylistItem,
+  mergePlaylistItemsNewestFirst,
+  sortPlaylistItemsNewestFirst,
+} from './playlistCapture';
 
 describe('sortPlaylistItemsNewestFirst', () => {
   it('발행 시각이 있는 글은 최신 발행일 순으로 정렬한다', () => {
@@ -37,5 +42,38 @@ describe('markCapturedPlaylistItem', () => {
   it('저장한 글의 URL을 중복 없이 표시 목록에 남긴다', () => {
     expect(markCapturedPlaylistItem(['first'], 'second')).toEqual(['first', 'second']);
     expect(markCapturedPlaylistItem(['first'], 'first')).toEqual(['first']);
+  });
+});
+
+describe('filterNeighborPlaylistItems', () => {
+  it('이웃이 아닌 것으로 표시된 추천 글은 제외한다', () => {
+    expect(
+      filterNeighborPlaylistItems([
+        { url: 'neighbor', isNeighbor: true },
+        { url: 'recommended', isNeighbor: false },
+        { url: 'legacy' },
+      ]).map((item) => item.url)
+    ).toEqual(['neighbor', 'legacy']);
+  });
+});
+
+describe('mergePlaylistItemsNewestFirst', () => {
+  it('다시 추출한 목록이 적어도 앞서 가져온 글을 유지한다', () => {
+    const cached = [
+      { url: 'latest', publishedAt: 3_000 },
+      { url: 'previous', publishedAt: 2_000 },
+      { url: 'older', publishedAt: 1_000 },
+    ];
+    const refreshed = [
+      { url: 'latest', publishedAt: 3_000 },
+      { url: 'new', publishedAt: 4_000 },
+    ];
+
+    expect(mergePlaylistItemsNewestFirst(cached, refreshed).map((item) => item.url)).toEqual([
+      'new',
+      'latest',
+      'previous',
+      'older',
+    ]);
   });
 });

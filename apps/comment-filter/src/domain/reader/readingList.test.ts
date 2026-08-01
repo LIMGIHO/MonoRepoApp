@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addReadingItem,
+  clearReadingList,
   createReadingListState,
   moveReadingItem,
   removeReadingItem,
@@ -42,6 +43,13 @@ describe('readingList', () => {
     expect(removeReadingItem({ items: [first, second], currentIndex: 0 }, first.id)).toEqual({
       items: [second],
       currentIndex: 0,
+    });
+  });
+
+  it('전체 삭제하면 재생 위치도 초기화한다', () => {
+    expect(clearReadingList({ items: [first, second], currentIndex: 1 })).toEqual({
+      items: [],
+      currentIndex: -1,
     });
   });
 });

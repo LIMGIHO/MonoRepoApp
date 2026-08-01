@@ -42,6 +42,7 @@ import {
 import { buildSpeechQueueFromContent } from '../../../domain/reader/speechRules';
 import {
   addReadingItem,
+  clearReadingList,
   createReadingListState,
   moveReadingItem,
   removeReadingItem,
@@ -64,8 +65,9 @@ import {
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
 import {
+  filterNeighborPlaylistItems,
   markCapturedPlaylistItem,
-  sortPlaylistItemsNewestFirst,
+  mergePlaylistItemsNewestFirst,
 } from '../../../application/reader/playlistCapture';
 import { shouldRetryReadingListContentExtraction } from '../../../application/reader/readingListCapture';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
@@ -89,7 +91,9 @@ type PlaylistItem = {
   url: string;
   title: string;
   author: string;
+  publishedAt?: number;
   visualTop?: number;
+  isNeighbor?: boolean;
 };
 type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
@@ -530,6 +534,23 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
         '[class*="name"]'
       ]);
     }
+    function hasNeighborAddCta(card){
+      try{
+        var controls = card.querySelectorAll
+          ? Array.from(card.querySelectorAll('button, a, [role="button"], [aria-label], [title]'))
+          : [];
+        for (var i = 0; i < controls.length; i++) {
+          var control = controls[i];
+          var label = cleanText(
+            (control.textContent || '') ||
+            (control.getAttribute && (control.getAttribute('aria-label') || control.getAttribute('title'))) ||
+            ''
+          );
+          if (/^(서로)?이웃\s*추가$/.test(label)) return true;
+        }
+      }catch(_){}
+      return false;
+    }
 
     var seen = Object.create(null);
     var items = [];
@@ -565,6 +586,7 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
           url: url,
           title: title,
           author: author || '',
+          isNeighbor: !hasNeighborAddCta(card),
           publishedAt: getPublishedAt(card),
           visualTop: (function(){
             var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
@@ -698,6 +720,7 @@ export default function ReaderWebViewScreen() {
   const readingListRef = React.useRef<ReadingListState>(createReadingListState());
   const pendingContentActionRef = React.useRef<PendingContentAction>(null);
   const pendingListCaptureRef = React.useRef<PendingListCapture | null>(null);
+  const playlistCacheRef = React.useRef<{ sourceUrl: string; items: PlaylistItem[] } | null>(null);
   const ttsGatewayRef = React.useRef(createAndroidTtsGateway());
   const isPostPage = pageKind === 'post';
   const canUsePostListActions = isPostListUrl(currentUrl);
@@ -1258,7 +1281,7 @@ export default function ReaderWebViewScreen() {
         if (msg?.type === 'POST_PLAYLIST') {
           const items: Array<any> = Array.isArray(msg.items) ? msg.items : [];
           const seen = new Set<string>();
-          const playlist = sortPlaylistItemsNewestFirst(
+          const extractedPlaylist = filterNeighborPlaylistItems(
             items
               .map((item: any) => {
                 const url = normalizeComparableUrl(item?.url);
@@ -1268,6 +1291,7 @@ export default function ReaderWebViewScreen() {
                   author: String(item?.author || '').trim(),
                   publishedAt: typeof item?.publishedAt === 'number' ? item.publishedAt : undefined,
                   visualTop: typeof item?.visualTop === 'number' ? item.visualTop : undefined,
+                  isNeighbor: item?.isNeighbor !== false,
                 };
               })
               .filter((item: PlaylistItem): item is PlaylistItem => {
@@ -1276,14 +1300,19 @@ export default function ReaderWebViewScreen() {
                 return true;
               })
           );
+          const sourceUrl = normalizeComparableUrl(msg.href || currentUrl);
+          const cachedItems =
+            playlistCacheRef.current?.sourceUrl === sourceUrl ? playlistCacheRef.current.items : [];
+          const playlist = mergePlaylistItemsNewestFirst(cachedItems, extractedPlaylist);
 
           if (!playlist.length) {
             Alert.alert('알림', '현재 화면에서 읽기 목록에 담을 게시글을 찾지 못했어요.');
             return;
           }
 
+          playlistCacheRef.current = { sourceUrl, items: playlist };
           setPlaylistPickerItems(playlist);
-          setCapturedPlaylistItemUrls([]);
+          setCapturedPlaylistItemUrls(readingListRef.current.items.map((item) => item.url));
           setShowPlaylistPicker(true);
         }
 
@@ -1366,6 +1395,7 @@ export default function ReaderWebViewScreen() {
       requestPostContentExtraction,
       prepareCurrentPostPlayback,
       isReadingPost,
+      currentUrl,
       startNativeReading,
       updateReadingList,
     ]
@@ -1431,8 +1461,14 @@ export default function ReaderWebViewScreen() {
 
   const handleCaptureFromPostList = React.useCallback(() => {
     setShowReadingList(false);
+    const currentListUrl = normalizeComparableUrl(currentUrl);
+    if (playlistCacheRef.current?.sourceUrl === currentListUrl && playlistCacheRef.current.items.length > 0) {
+      setPlaylistPickerItems(playlistCacheRef.current.items);
+      setCapturedPlaylistItemUrls(readingListRef.current.items.map((item) => item.url));
+      setShowPlaylistPicker(true);
+    }
     webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
-  }, []);
+  }, [currentUrl]);
 
   const handleSelectPostForReadingList = React.useCallback(
     (item: PlaylistItem) => {
@@ -1466,6 +1502,19 @@ export default function ReaderWebViewScreen() {
     },
     [syncNativeQueueOrder, updateReadingList]
   );
+
+  const handleClearReadingList = React.useCallback(async () => {
+    const confirmed = await confirmAsync(
+      '읽기 목록 전체 삭제',
+      '저장한 글과 현재 재생 목록을 모두 지울까요?',
+      '전체 삭제',
+      '취소'
+    );
+    if (!confirmed) return;
+
+    stopSpeechPlayback();
+    updateReadingList(clearReadingList(readingListRef.current));
+  }, [stopSpeechPlayback, updateReadingList]);
 
   const handleMoveReadingListItem = React.useCallback(
     (index: number, direction: 'up' | 'down') => {
@@ -1800,6 +1849,16 @@ export default function ReaderWebViewScreen() {
                     <Text style={S.readingListAdd}>글 담기</Text>
                   </Pressable>
                 )}
+                {readingList.items.length > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="읽기 목록 전체 삭제"
+                    onPress={() => void handleClearReadingList()}
+                    hitSlop={8}
+                  >
+                    <Text style={S.readingListClear}>전체 삭제</Text>
+                  </Pressable>
+                )}
                 <Pressable onPress={() => setShowReadingList(false)} hitSlop={8}>
                   <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
                 </Pressable>
@@ -2056,6 +2115,7 @@ const S = StyleSheet.create({
   readingListTitle: { fontSize: 19, fontWeight: '700' },
   readingListClose: { fontSize: 15, fontWeight: '600' },
   readingListAdd: { color: '#2563eb', fontSize: 15, fontWeight: '700' },
+  readingListClear: { color: '#dc2626', fontSize: 15, fontWeight: '700' },
   readingListEmpty: { paddingVertical: 32, textAlign: 'center', fontSize: 15 },
   readingListItems: { paddingTop: 14, gap: 2 },
   readingListItem: {

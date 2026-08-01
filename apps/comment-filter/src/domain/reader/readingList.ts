@@ -20,6 +20,10 @@ export function createReadingListState(): ReadingListState {
   return { items: [], currentIndex: -1 };
 }
 
+export function clearReadingList(_state?: ReadingListState): ReadingListState {
+  return createReadingListState();
+}
+
 export function addReadingItem(state: ReadingListState, item: ReadingListItem): ReadingListState {
   if (state.items.some((entry) => entry.url === item.url)) return state;
   return { ...state, items: [...state.items, item] };
