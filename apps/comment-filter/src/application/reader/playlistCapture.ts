@@ -1,4 +1,5 @@
 export type CapturedPlaylistItem = {
+  publishedAt?: number;
   visualTop?: number;
 };
 
@@ -10,6 +11,14 @@ export function sortPlaylistItemsNewestFirst<T>(items: Array<T & CapturedPlaylis
   return items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => {
+      const aPublishedAt = Number.isFinite(a.item.publishedAt)
+        ? a.item.publishedAt!
+        : Number.NEGATIVE_INFINITY;
+      const bPublishedAt = Number.isFinite(b.item.publishedAt)
+        ? b.item.publishedAt!
+        : Number.NEGATIVE_INFINITY;
+      if (aPublishedAt !== bPublishedAt) return bPublishedAt - aPublishedAt;
+
       const aTop = Number.isFinite(a.item.visualTop) ? a.item.visualTop! : Number.POSITIVE_INFINITY;
       const bTop = Number.isFinite(b.item.visualTop) ? b.item.visualTop! : Number.POSITIVE_INFINITY;
 

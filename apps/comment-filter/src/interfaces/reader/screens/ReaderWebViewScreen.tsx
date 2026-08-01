@@ -445,6 +445,48 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
       }
       return best;
     }
+    function findPostListCard(anchor){
+      var node = anchor;
+      for (var depth = 0; depth < 8 && node; depth += 1, node = node.parentElement) {
+        var hint = ((node.id || '') + ' ' + (typeof node.className === 'string' ? node.className : '')).toLowerCase();
+        if (/(postlist|post_list|feed_item|feed-item|article_item|article-item)/.test(hint) && isSafeContainer(node)) {
+          return node;
+        }
+      }
+      return null;
+    }
+    function parsePublishedAt(raw){
+      var value = cleanText(raw);
+      var relative = value.match(/^(\\d+)\\s*분\\s*전$/);
+      if (relative) return Date.now() - Number(relative[1]) * 60 * 1000;
+      relative = value.match(/^(\\d+)\\s*시간\\s*전$/);
+      if (relative) return Date.now() - Number(relative[1]) * 60 * 60 * 1000;
+      relative = value.match(/^(\\d+)\\s*일\\s*전$/);
+      if (relative) return Date.now() - Number(relative[1]) * 24 * 60 * 60 * 1000;
+      var absolute = value.match(/^(\\d{4})\\s*[./-]\\s*(\\d{1,2})\\s*[./-]\\s*(\\d{1,2})/);
+      if (!absolute) return null;
+      var timestamp = new Date(Number(absolute[1]), Number(absolute[2]) - 1, Number(absolute[3])).getTime();
+      return isFinite(timestamp) ? timestamp : null;
+    }
+    function getPublishedAt(card){
+      var nodes = card.querySelectorAll
+        ? Array.from(card.querySelectorAll('time, [class*="time"], [class*="date"], [data-date], [data-time]'))
+        : [];
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        var values = [
+          node.getAttribute && node.getAttribute('datetime'),
+          node.getAttribute && node.getAttribute('data-date'),
+          node.getAttribute && node.getAttribute('data-time'),
+          node.textContent
+        ];
+        for (var j = 0; j < values.length; j++) {
+          var parsed = parsePublishedAt(values[j]);
+          if (parsed !== null) return parsed;
+        }
+      }
+      return null;
+    }
     function pickText(scope, selectors){
       for (var i = 0; i < selectors.length; i++) {
         var nodes = scope.querySelectorAll ? Array.from(scope.querySelectorAll(selectors[i])) : [];
@@ -489,9 +531,17 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
       return isPostHref(anchor.getAttribute('href') || anchor.href || '');
     });
 
-    anchors.forEach(function(anchor){
+    var postListCandidates = anchors.map(function(anchor){
+      return { anchor: anchor, card: findPostListCard(anchor) };
+    }).filter(function(candidate){ return !!candidate.card; });
+    var candidates = postListCandidates.length
+      ? postListCandidates
+      : anchors.map(function(anchor){ return { anchor: anchor, card: findContainer(anchor) || anchor }; });
+
+    candidates.forEach(function(candidate){
       try{
-        var card = findContainer(anchor) || anchor;
+        var anchor = candidate.anchor;
+        var card = candidate.card;
         if (!card || !isVisible(card)) return;
         if (card.classList && card.classList.contains('rf-hide')) return;
 
@@ -509,6 +559,7 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
           url: url,
           title: title,
           author: author || '',
+          publishedAt: getPublishedAt(card),
           visualTop: (function(){
             var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
             return rect && isFinite(rect.top) ? Number(rect.top) : null;
@@ -1207,6 +1258,7 @@ export default function ReaderWebViewScreen() {
                   url,
                   title: String(item?.title || '').trim(),
                   author: String(item?.author || '').trim(),
+                  publishedAt: typeof item?.publishedAt === 'number' ? item.publishedAt : undefined,
                   visualTop: typeof item?.visualTop === 'number' ? item.visualTop : undefined,
                 };
               })
