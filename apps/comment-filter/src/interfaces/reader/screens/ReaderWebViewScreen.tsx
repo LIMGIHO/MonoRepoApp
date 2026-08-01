@@ -95,6 +95,7 @@ type PlaylistItem = {
   publishedAt?: number;
   visualTop?: number;
   isNeighbor?: boolean;
+  isRecommended?: boolean;
 };
 type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
@@ -552,6 +553,23 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
       }catch(_){}
       return false;
     }
+    function isRecommendedCard(card){
+      try{
+        var hint = ((card.id || '') + ' ' + (typeof card.className === 'string' ? card.className : '')).toLowerCase();
+        if (/recommend|recommendation/.test(hint)) return true;
+        var markers = card.querySelectorAll
+          ? Array.from(card.querySelectorAll('[data-testid], [data-click-area]'))
+          : [];
+        for (var i = 0; i < markers.length; i++) {
+          var marker = markers[i];
+          var testId = String(marker.getAttribute && marker.getAttribute('data-testid') || '');
+          var clickArea = String(marker.getAttribute && marker.getAttribute('data-click-area') || '');
+          if (testId === 'feed-card-profile-buddy-button') return true;
+          if (/^recbp|^recblg|^recblgflw/.test(clickArea)) return true;
+        }
+      }catch(_){}
+      return false;
+    }
     function isDirectBlogHome(){
       try{
         var host = (location.hostname || '').toLowerCase();
@@ -600,6 +618,7 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
           title: title,
           author: author || '',
           isNeighbor: !hasNeighborAddCta(card),
+          isRecommended: isRecommendedCard(card),
           publishedAt: getPublishedAt(card),
           visualTop: (function(){
             var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
@@ -1409,6 +1428,7 @@ export default function ReaderWebViewScreen() {
                   publishedAt: typeof item?.publishedAt === 'number' ? item.publishedAt : undefined,
                   visualTop: typeof item?.visualTop === 'number' ? item.visualTop : undefined,
                   isNeighbor: item?.isNeighbor !== false,
+                  isRecommended: item?.isRecommended === true,
                 };
               })
               .filter((item: PlaylistItem): item is PlaylistItem => {

@@ -3,8 +3,8 @@ export type CapturedPlaylistItem = {
   visualTop?: number;
 };
 
-export function filterNeighborPlaylistItems<T extends { isNeighbor?: boolean }>(items: T[]): T[] {
-  return items.filter((item) => item.isNeighbor !== false);
+export function filterNeighborPlaylistItems<T extends { isNeighbor?: boolean; isRecommended?: boolean }>(items: T[]): T[] {
+  return items.filter((item) => item.isNeighbor !== false && item.isRecommended !== true);
 }
 
 export function shouldExcludeNonNeighborBlogPlaylist(input: {
