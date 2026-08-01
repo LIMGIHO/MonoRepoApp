@@ -59,7 +59,11 @@ export function appendPlaylistBatch<T extends CapturedPlaylistItem & { url: stri
   collectedItems: T[],
   nextBatch: T[]
 ): T[] {
-  return mergePlaylistItemsNewestFirst(collectedItems, nextBatch);
+  const knownUrls = new Set(collectedItems.map((item) => item.url));
+  const newlyCollectedItems = sortPlaylistItemsNewestFirst(
+    nextBatch.filter((item) => item.url && !knownUrls.has(item.url))
+  );
+  return [...collectedItems, ...newlyCollectedItems];
 }
 
 export function markCapturedPlaylistItem(capturedUrls: string[], url: string): string[] {

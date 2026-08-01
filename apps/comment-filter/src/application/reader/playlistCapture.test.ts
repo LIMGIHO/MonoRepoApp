@@ -97,6 +97,24 @@ describe('appendPlaylistBatch', () => {
       'third',
     ]);
   });
+
+  it('이미 표시한 글의 순서는 새 배치가 와도 고정한다', () => {
+    const displayed = [
+      { url: 'first', publishedAt: 3_000 },
+      { url: 'second', publishedAt: 2_000 },
+    ];
+    const nextBatch = [
+      { url: 'newly-found', publishedAt: 4_000 },
+      { url: 'third', publishedAt: 1_000 },
+    ];
+
+    expect(appendPlaylistBatch(displayed, nextBatch).map((item) => item.url)).toEqual([
+      'first',
+      'second',
+      'newly-found',
+      'third',
+    ]);
+  });
 });
 
 describe('shouldExcludeNonNeighborBlogPlaylist', () => {
