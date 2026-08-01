@@ -62,6 +62,7 @@ import {
   getReadingListItemAction,
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
+import { sortPlaylistItemsNewestFirst } from '../../../application/reader/playlistCapture';
 import { getReaderActionLayout } from '../../../application/reader/readerActionLayout';
 import { buildNativePlaybackItems } from '../../../application/reader/playbackItems';
 import { createAndroidTtsGateway } from '../../../infrastructure/speech/androidTtsGateway';
@@ -83,6 +84,7 @@ type PlaylistItem = {
   url: string;
   title: string;
   author: string;
+  visualTop?: number;
 };
 type PendingContentAction = 'read-from-list' | null;
 type PendingListCapture = {
@@ -506,7 +508,11 @@ const POST_PLAYLIST_EXTRACT_IIFE = `(function(){
         items.push({
           url: url,
           title: title,
-          author: author || ''
+          author: author || '',
+          visualTop: (function(){
+            var rect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
+            return rect && isFinite(rect.top) ? Number(rect.top) : null;
+          })()
         });
       }catch(_){}
     });
@@ -1193,20 +1199,23 @@ export default function ReaderWebViewScreen() {
         if (msg?.type === 'POST_PLAYLIST') {
           const items: Array<any> = Array.isArray(msg.items) ? msg.items : [];
           const seen = new Set<string>();
-          const playlist = items
-            .map((item: any) => {
-              const url = normalizeComparableUrl(item?.url);
-              return {
-                url,
-                title: String(item?.title || '').trim(),
-                author: String(item?.author || '').trim(),
-              };
-            })
-            .filter((item: PlaylistItem): item is PlaylistItem => {
-              if (!item.url || seen.has(item.url)) return false;
-              seen.add(item.url);
-              return true;
-            });
+          const playlist = sortPlaylistItemsNewestFirst(
+            items
+              .map((item: any) => {
+                const url = normalizeComparableUrl(item?.url);
+                return {
+                  url,
+                  title: String(item?.title || '').trim(),
+                  author: String(item?.author || '').trim(),
+                  visualTop: typeof item?.visualTop === 'number' ? item.visualTop : undefined,
+                };
+              })
+              .filter((item: PlaylistItem): item is PlaylistItem => {
+                if (!item.url || seen.has(item.url)) return false;
+                seen.add(item.url);
+                return true;
+              })
+          );
 
           if (!playlist.length) {
             Alert.alert('알림', '현재 화면에서 읽기 목록에 담을 게시글을 찾지 못했어요.');
