@@ -8,6 +8,7 @@ describe('getReaderActionLayout', () => {
       showHeaderSearch: true,
       showHeaderReadingList: true,
       showHeaderFilter: true,
+      showReadingListCapture: true,
       showFloatingReadingList: false,
       showFloatingRead: false,
     });
@@ -18,6 +19,7 @@ describe('getReaderActionLayout', () => {
       showHeaderSearch: false,
       showHeaderReadingList: true,
       showHeaderFilter: true,
+      showReadingListCapture: false,
       showFloatingRead: true,
     });
   });

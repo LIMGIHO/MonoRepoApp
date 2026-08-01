@@ -23,6 +23,11 @@ module.exports = {
     ...appConfig.expo,
     android: {
       ...appConfig.expo.android,
+      adaptiveIcon: {
+        ...appConfig.expo.android?.adaptiveIcon,
+        foregroundImage: './assets/adaptive-icon.png',
+        backgroundColor: '#0b57d0',
+      },
       edgeToEdgeEnabled: true,
     },
     plugins,

@@ -1347,6 +1347,7 @@ export default function ReaderWebViewScreen() {
   ]);
 
   const handleCaptureFromPostList = React.useCallback(() => {
+    setShowReadingList(false);
     webRef.current?.injectJavaScript(POST_PLAYLIST_EXTRACT_IIFE);
   }, []);
 
@@ -1692,6 +1693,16 @@ export default function ReaderWebViewScreen() {
             <View style={S.readingListHeader}>
               <Text style={[S.readingListTitle, { color: palette.textPrimary }]}>읽기 목록</Text>
               <View style={S.readingListHeaderActions}>
+                {actionLayout.showReadingListCapture && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="현재 화면 글 담기"
+                    onPress={handleCaptureFromPostList}
+                    hitSlop={8}
+                  >
+                    <Text style={S.readingListAdd}>글 담기</Text>
+                  </Pressable>
+                )}
                 <Pressable onPress={() => setShowReadingList(false)} hitSlop={8}>
                   <Text style={[S.readingListClose, { color: palette.textSecondary }]}>닫기</Text>
                 </Pressable>

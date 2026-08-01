@@ -34,5 +34,7 @@ describe('buildNativePlaybackItems', () => {
     });
 
     expect(items.map((entry) => entry.id)).toEqual(['post-1', 'post-3']);
+    expect(items[0].transitionCue).toBeUndefined();
+    expect(items[1].transitionCue).toBe('다음 글입니다. 셋째 글.');
   });
 });

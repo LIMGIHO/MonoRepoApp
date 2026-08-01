@@ -6,7 +6,10 @@ import type { TtsPlaybackItem } from '../../infrastructure/speech/androidTtsGate
 export function buildNativePlaybackItems(state: ReadingListState): TtsPlaybackItem[] {
   return state.items
     .map((item) => buildSinglePlaybackItem({ id: item.id, title: item.title, content: item.content }))
-    .filter((item): item is TtsPlaybackItem => item !== null);
+    .filter((item): item is TtsPlaybackItem => item !== null)
+    .map((item, index) =>
+      index === 0 ? item : { ...item, transitionCue: `다음 글입니다. ${item.title}.` }
+    );
 }
 
 export function buildSinglePlaybackItem(input: {

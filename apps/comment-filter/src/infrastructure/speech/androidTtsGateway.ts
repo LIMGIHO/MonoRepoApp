@@ -4,6 +4,7 @@ export type TtsPlaybackItem = {
   id: string;
   title: string;
   utterances: string[];
+  transitionCue?: string;
 };
 
 export type TtsPlaybackEvent = {

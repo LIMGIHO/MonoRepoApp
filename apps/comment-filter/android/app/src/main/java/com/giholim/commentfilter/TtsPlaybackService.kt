@@ -20,6 +20,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     val id: String,
     val title: String,
     val utterances: List<String>,
+    val transitionCue: String?,
   )
 
   private val handler = Handler(Looper.getMainLooper())
@@ -181,7 +182,14 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
           }
         }
         if (utterances.isNotEmpty()) {
-          add(PlaybackItem(item.optString("id"), item.optString("title", "제목 없음"), utterances))
+          add(
+            PlaybackItem(
+              item.optString("id"),
+              item.optString("title", "제목 없음"),
+              utterances,
+              item.optString("transitionCue").trim().takeIf { it.isNotEmpty() },
+            )
+          )
         }
       }
     }
@@ -189,7 +197,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     emptyList()
   }
 
-  private fun speakCurrent() {
+  private fun speakCurrent(announceTransition: Boolean = false) {
     val item = items.getOrNull(currentIndex) ?: run {
       stopPlayback()
       return
@@ -202,6 +210,12 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     textToSpeech?.setSpeechRate(speechRate)
     updateNotification(item.title)
     emitState(STATE_PLAYING)
+    if (announceTransition) {
+      item.transitionCue?.let { cue ->
+        textToSpeech?.speak(cue, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$session:cue")
+        textToSpeech?.playSilentUtterance(700, TextToSpeech.QUEUE_ADD, "$session:gap")
+      }
+    }
     item.utterances.forEachIndexed { utteranceIndex, text ->
       textToSpeech?.speak(text, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$session:$utteranceIndex")
     }
@@ -211,7 +225,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     when (val result = PlaybackCursor(currentIndex, items.size).next()) {
       is PlaybackCursorResult.At -> {
         currentIndex = result.index
-        speakCurrent()
+        speakCurrent(announceTransition = true)
       }
       PlaybackCursorResult.Completed -> stopPlayback()
     }
@@ -221,7 +235,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     when (val result = PlaybackCursor(currentIndex, items.size).next()) {
       is PlaybackCursorResult.At -> {
         currentIndex = result.index
-        speakCurrent()
+        speakCurrent(announceTransition = true)
       }
       PlaybackCursorResult.Completed -> stopPlayback()
     }

@@ -4,6 +4,7 @@ export interface ReaderActionLayout {
   showHeaderSearch: boolean;
   showHeaderReadingList: boolean;
   showHeaderFilter: boolean;
+  showReadingListCapture: boolean;
   showFloatingReadingList: boolean;
   showFloatingRead: boolean;
   showMoreMenu: boolean;
@@ -19,6 +20,7 @@ export function getReaderActionLayout(input: {
     showHeaderSearch: input.canUsePostListActions,
     showHeaderReadingList: true,
     showHeaderFilter: true,
+    showReadingListCapture: input.canUsePostListActions,
     showFloatingReadingList: false,
     showFloatingRead: isPost,
     showMoreMenu: true,
