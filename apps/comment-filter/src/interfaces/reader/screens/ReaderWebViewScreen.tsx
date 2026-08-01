@@ -858,6 +858,15 @@ export default function ReaderWebViewScreen() {
     return isReadingPost && currentItem?.url === normalizeComparableUrl(currentUrl);
   }, [currentUrl, isReadingPost, readingList.currentIndex, readingList.items]);
   const miniPlayer = React.useMemo(() => getReadingListMiniPlayer(readingList), [readingList]);
+  const miniPlayerProgress = React.useMemo(() => {
+    if (!miniPlayer) return 0;
+    return getReadingListItemProgress({
+      isPlaying: isReadingPost,
+      itemIndex: miniPlayer.index,
+      currentIndex: readingList.currentIndex,
+      ...playbackProgress,
+    }).progress;
+  }, [isReadingPost, miniPlayer, playbackProgress, readingList.currentIndex]);
   const postSearchQuery = postSearchInput.trim();
   const isPostSearchDeepScanActive =
     !!settings.enablePostSearchFilter && !!settings.postSearchKeyword && !!settings.enablePostSearchDeepScan;
@@ -1819,6 +1828,16 @@ export default function ReaderWebViewScreen() {
               <Text style={[S.reqText, { color: palette.textPrimary }]}>목록 {readingList.items.length}</Text>
             </Pressable>
           )}
+          {actionLayout.showHeaderPlaylistCapture && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="현재 화면 글 담기"
+              onPress={handleCaptureFromPostList}
+              style={[S.reqBtn, { borderColor: '#0284c7', backgroundColor: '#eff6ff' }]}
+            >
+              <Text style={[S.reqText, { color: '#0369a1' }]}>글 담기</Text>
+            </Pressable>
+          )}
           {actionLayout.showHeaderFilter && (
             <HeaderFilterButton
               activeCount={activeCount}
@@ -1945,6 +1964,7 @@ export default function ReaderWebViewScreen() {
           title={miniPlayer.title}
           index={miniPlayer.index}
           total={miniPlayer.total}
+          progress={miniPlayerProgress}
           isPlaying={isReadingPost}
           onTogglePlayback={handleMiniPlayerToggle}
           onOpenPlaylist={() => setShowReadingList(true)}

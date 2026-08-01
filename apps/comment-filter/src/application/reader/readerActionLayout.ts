@@ -3,6 +3,7 @@ export type ReaderActionPageKind = 'post' | 'comment' | 'list' | 'other';
 export interface ReaderActionLayout {
   showHeaderSearch: boolean;
   showHeaderReadingList: boolean;
+  showHeaderPlaylistCapture: boolean;
   showHeaderFilter: boolean;
   showReadingListCapture: boolean;
   showFloatingReadingList: boolean;
@@ -18,7 +19,8 @@ export function getReaderActionLayout(input: {
 
   return {
     showHeaderSearch: input.canUsePostListActions,
-    showHeaderReadingList: true,
+    showHeaderReadingList: false,
+    showHeaderPlaylistCapture: input.canUsePostListActions,
     showHeaderFilter: true,
     showReadingListCapture: input.canUsePostListActions,
     showFloatingReadingList: false,

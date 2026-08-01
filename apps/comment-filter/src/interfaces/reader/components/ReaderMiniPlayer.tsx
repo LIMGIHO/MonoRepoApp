@@ -5,6 +5,7 @@ type Props = {
   title: string;
   index: number;
   total: number;
+  progress: number;
   isPlaying: boolean;
   onTogglePlayback: () => void;
   onOpenPlaylist: () => void;
@@ -14,6 +15,7 @@ export default function ReaderMiniPlayer({
   title,
   index,
   total,
+  progress,
   isPlaying,
   onTogglePlayback,
   onOpenPlaylist,
@@ -28,6 +30,9 @@ export default function ReaderMiniPlayer({
       >
         <Text style={styles.position}>{index + 1} / {total}</Text>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+        </View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -48,7 +53,7 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     bottom: 18,
-    height: 60,
+    height: 66,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 18,
@@ -61,9 +66,18 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
   },
-  info: { flex: 1, minWidth: 0, paddingVertical: 8 },
+  info: { flex: 1, minWidth: 0, paddingVertical: 7 },
   position: { color: '#93c5fd', fontSize: 12, fontWeight: '700', marginBottom: 2 },
   title: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
+  progressTrack: {
+    height: 3,
+    marginTop: 7,
+    marginRight: 12,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(147,197,253,0.35)',
+  },
+  progressFill: { height: '100%', minWidth: 3, borderRadius: 2, backgroundColor: '#60a5fa' },
   control: {
     width: 46,
     height: 46,
