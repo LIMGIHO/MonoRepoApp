@@ -1,0 +1,78 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+type Props = {
+  title: string;
+  index: number;
+  total: number;
+  isPlaying: boolean;
+  onTogglePlayback: () => void;
+  onOpenPlaylist: () => void;
+};
+
+export default function ReaderMiniPlayer({
+  title,
+  index,
+  total,
+  isPlaying,
+  onTogglePlayback,
+  onOpenPlaylist,
+}: Props) {
+  return (
+    <View style={styles.wrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`읽기 목록 ${index + 1}번, 전체 ${total}개`}
+        onPress={onOpenPlaylist}
+        style={styles.info}
+      >
+        <Text style={styles.position}>{index + 1} / {total}</Text>
+        <Text style={styles.title} numberOfLines={1}>{title}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isPlaying ? '낭독 중지' : '읽기 목록 재생'}
+        onPress={onTogglePlayback}
+        style={[styles.control, isPlaying && styles.stopControl]}
+        hitSlop={6}
+      >
+        <Text style={[styles.controlIcon, isPlaying && styles.stopIcon]}>{isPlaying ? '■' : '▶'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 18,
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 18,
+    paddingLeft: 14,
+    paddingRight: 7,
+    backgroundColor: '#0f172a',
+    elevation: 9,
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  info: { flex: 1, minWidth: 0, paddingVertical: 8 },
+  position: { color: '#93c5fd', fontSize: 12, fontWeight: '700', marginBottom: 2 },
+  title: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
+  control: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+  },
+  stopControl: { backgroundColor: '#2563eb' },
+  controlIcon: { color: '#1d4ed8', fontSize: 16, fontWeight: '800', marginLeft: 2 },
+  stopIcon: { color: '#ffffff', fontSize: 13, marginLeft: 0 },
+});

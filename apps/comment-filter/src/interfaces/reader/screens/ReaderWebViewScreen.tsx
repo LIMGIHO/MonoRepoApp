@@ -61,9 +61,9 @@ import {
   syncPlaybackPosition,
 } from '../../../application/reader/readingListPlayback';
 import {
-  getReadingListItemAction,
   getReadingListItemProgress,
 } from '../../../application/reader/readingListProgress';
+import { getReadingListMiniPlayer } from '../../../application/reader/readingListMiniPlayer';
 import {
   appendPlaylistBatch,
   filterNeighborPlaylistItems,
@@ -86,6 +86,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import FilterModal from '../components/FilterModal';
 import HeaderFilterButton from '../components/HeaderFilterButton';
 import ReaderFloatingControl from '../components/ReaderFloatingControl';
+import ReaderMiniPlayer from '../components/ReaderMiniPlayer';
 
 type RouteParams = { initialUrl: string };
 type PlaylistItem = {
@@ -856,6 +857,7 @@ export default function ReaderWebViewScreen() {
     const currentItem = readingList.items[readingList.currentIndex];
     return isReadingPost && currentItem?.url === normalizeComparableUrl(currentUrl);
   }, [currentUrl, isReadingPost, readingList.currentIndex, readingList.items]);
+  const miniPlayer = React.useMemo(() => getReadingListMiniPlayer(readingList), [readingList]);
   const postSearchQuery = postSearchInput.trim();
   const isPostSearchDeepScanActive =
     !!settings.enablePostSearchFilter && !!settings.postSearchKeyword && !!settings.enablePostSearchDeepScan;
@@ -1650,6 +1652,11 @@ export default function ReaderWebViewScreen() {
     [isReadingPost, startNativeReading, stopSpeechPlayback]
   );
 
+  const handleMiniPlayerToggle = React.useCallback(() => {
+    const currentIndex = readingListRef.current.currentIndex >= 0 ? readingListRef.current.currentIndex : 0;
+    handleReadListItem(currentIndex);
+  }, [handleReadListItem]);
+
   const handleRemoveReadingListItem = React.useCallback(
     (id: string) => {
       const next = removeReadingItem(readingListRef.current, id);
@@ -1925,13 +1932,29 @@ export default function ReaderWebViewScreen() {
       />
 
       {actionLayout.showFloatingRead && (
-        <ReaderFloatingControl mode="read" isReading={isCurrentPostReading} onPress={handleReadPost} />
+        <ReaderFloatingControl
+          mode="read"
+          isReading={isCurrentPostReading}
+          bottom={miniPlayer ? 94 : undefined}
+          onPress={handleReadPost}
+        />
+      )}
+
+      {miniPlayer && (
+        <ReaderMiniPlayer
+          title={miniPlayer.title}
+          index={miniPlayer.index}
+          total={miniPlayer.total}
+          isPlaying={isReadingPost}
+          onTogglePlayback={handleMiniPlayerToggle}
+          onOpenPlaylist={() => setShowReadingList(true)}
+        />
       )}
 
       {isReadingPost && (
         <Pressable
           onPress={cycleSpeechSpeed}
-          style={S.speedFab}
+          style={[S.speedFab, miniPlayer && S.speedFabWithMiniPlayer]}
           android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
         >
           <Text style={S.speedFabText}>{speechSpeedLevel}단계</Text>
@@ -2035,8 +2058,6 @@ export default function ReaderWebViewScreen() {
                     currentIndex: readingList.currentIndex,
                     ...playbackProgress,
                   });
-                  const itemAction = getReadingListItemAction(itemProgress.isActive);
-
                   return (
                     <View
                       key={item.id}
@@ -2112,17 +2133,6 @@ export default function ReaderWebViewScreen() {
                           </Text>
                         </Pressable>
                       </View>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${item.title} ${itemAction.label}`}
-                        onPress={() => handleReadListItem(index)}
-                        hitSlop={8}
-                        style={[S.readingListPlayButton, itemProgress.isActive && S.readingListStopButton]}
-                      >
-                        <Text style={[S.readingListPlayIcon, itemProgress.isActive && S.readingListStopIcon]}>
-                          {itemAction.icon}
-                        </Text>
-                      </Pressable>
                       <Pressable onPress={() => handleRemoveReadingListItem(item.id)} hitSlop={8}>
                         <Text style={S.readingListRemove}>삭제</Text>
                       </Pressable>
@@ -2226,6 +2236,7 @@ const S = StyleSheet.create({
     paddingHorizontal: 14,
     elevation: 5,
   },
+  speedFabWithMiniPlayer: { bottom: 164 },
   speedFabText: {
     color: '#ffffff',
     fontSize: 13,
@@ -2309,18 +2320,6 @@ const S = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#2563eb',
   },
-  readingListPlayButton: {
-    width: 32,
-    height: 32,
-    marginLeft: 2,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#dbeafe',
-  },
-  readingListStopButton: { backgroundColor: '#2563eb' },
-  readingListPlayIcon: { color: '#1d4ed8', fontSize: 13, fontWeight: '800', marginLeft: 2 },
-  readingListStopIcon: { color: '#ffffff', fontSize: 12, marginLeft: 0 },
   readingListRemove: { color: '#dc2626', fontSize: 14, fontWeight: '600', padding: 6 },
   readingListOrderActions: { flexDirection: 'row', gap: 5, paddingHorizontal: 6 },
   readingListOrder: { fontSize: 17, fontWeight: '700', padding: 2 },
