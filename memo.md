@@ -6,7 +6,7 @@ pnpm expo run:android --variant release
 
 
 npx expo prebuild --clean
-pnpm expo run:android --variant release
+pnpm expo run:android --variant release --device
 
 
 adb logcat -t 200

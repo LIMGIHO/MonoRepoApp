@@ -146,7 +146,10 @@ async function tryDirectFetch(state: OrchestrationState) {
     }
 
     if (allItems.length === 0) {
-      setStep(`${year}년 ${month}월 조회 결과가 없습니다.`);
+      // 빈 달이라도 멈추지 말고 다음 달로 전진 (예전엔 여기서 멈춰 이후 달이 누락됐다)
+      setStep(`${year}년 ${month}월 조회 결과 0건 — 다음 달로…`);
+      saveInFlight = true;
+      await advanceMonth();
       return;
     }
 
@@ -264,39 +267,7 @@ async function doSave(state: OrchestrationState, transactions: RawTransaction[])
     } satisfies ContentToBg)) as BgToContent;
 
     if (res.type === 'SAVED') {
-      // 다음 달이 있으면 이어서 수집
-      const { orchestration: orch } = await chrome.storage.local.get('orchestration') as { orchestration?: OrchestrationState };
-      const nextIndex = (orch?.monthIndex ?? 0) + 1;
-
-      if (orch && nextIndex < orch.months.length) {
-        const next = orch.months[nextIndex];
-        setStep(
-          `✅ ${orch.year}년 ${orch.month}월 완료 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`,
-        );
-        const updatedOrch: OrchestrationState = {
-          ...orch,
-          monthIndex: nextIndex,
-          year: next.year,
-          month: next.month,
-        };
-        await chrome.storage.local.set({ orchestration: updatedOrch });
-
-        // 플래그 리셋 후 다음 달 fetch — saveInFlight=true 유지하다가 fetch 직전에 해제
-        savedOnce = false;
-        setTimeout(async () => {
-          saveInFlight = false;
-          await tryDirectFetch(updatedOrch);
-        }, 800);
-      } else {
-        savedOnce = true;
-        setStep(
-          `✅ 완료 · 총 ${res.total}건 · 신규 ${res.inserted}건 저장 · 중복 ${res.duplicates}건 — 가계부 탭으로 돌아갑니다…`,
-        );
-        // 원래 머니북 탭 포커스 + 이 탭 닫기 (background 가 처리)
-        setTimeout(async () => {
-          await chrome.runtime.sendMessage({ type: 'COLLECTION_COMPLETE' } satisfies ContentToBg);
-        }, 1200);
-      }
+      await advanceMonth(res);
     } else if (res.type === 'AUTH_NONE') {
       setStep('웹앱 로그인 세션이 만료되었습니다. 다시 로그인해주세요.');
       saveInFlight = false;
@@ -307,6 +278,54 @@ async function doSave(state: OrchestrationState, transactions: RawTransaction[])
   } catch (e) {
     setStep(`저장 실패: ${e instanceof Error ? e.message : String(e)}`);
     saveInFlight = false;
+  }
+}
+
+/**
+ * 현재 달 처리를 끝내고 다음 달로 넘어가거나(없으면) 수집을 마무리한다.
+ * 저장 성공 경로와 빈 달(0건) 경로가 같은 전진 로직을 공유한다.
+ * savedRes 없으면 빈 달로 간주.
+ */
+async function advanceMonth(savedRes?: BgToContent) {
+  const { orchestration: orch } = (await chrome.storage.local.get('orchestration')) as {
+    orchestration?: OrchestrationState;
+  };
+  const nextIndex = (orch?.monthIndex ?? 0) + 1;
+
+  if (orch && nextIndex < orch.months.length) {
+    const next = orch.months[nextIndex];
+    setStep(
+      savedRes
+        ? `✅ ${orch.year}년 ${orch.month}월 완료 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`
+        : `⏭️ ${orch.year}년 ${orch.month}월 0건 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`,
+    );
+    const updatedOrch: OrchestrationState = {
+      ...orch,
+      monthIndex: nextIndex,
+      year: next.year,
+      month: next.month,
+    };
+    await chrome.storage.local.set({ orchestration: updatedOrch });
+
+    // 플래그 리셋 후 다음 달 fetch — saveInFlight=true 유지하다가 fetch 직전에 해제
+    savedOnce = false;
+    setTimeout(async () => {
+      saveInFlight = false;
+      await tryDirectFetch(updatedOrch);
+    }, 800);
+  } else {
+    savedOnce = true;
+    const total = savedRes?.type === 'SAVED' ? savedRes.total : 0;
+    const inserted = savedRes?.type === 'SAVED' ? savedRes.inserted : 0;
+    setStep(
+      savedRes
+        ? `✅ 완료 · 총 ${total}건 · 신규 ${inserted}건 저장 — 가계부 탭으로 돌아갑니다…`
+        : `✅ 완료 · 마지막 달 0건 — 가계부 탭으로 돌아갑니다…`,
+    );
+    // 원래 머니북 탭 포커스 + 이 탭 닫기 (background 가 처리)
+    setTimeout(async () => {
+      await chrome.runtime.sendMessage({ type: 'COLLECTION_COMPLETE' } satisfies ContentToBg);
+    }, 1200);
   }
 }
 

@@ -4,7 +4,8 @@ import type { ProgramTemplateId } from './templateSelection';
 export type CoachChangeRequest =
   | { type: 'template'; templateId: ProgramTemplateId; summary: string }
   | { type: 'replace'; fromPresetId: string; toPresetId: string; summary: string }
-  | { type: 'partial'; presetId: string; sets: number; reps: number; restSeconds: number; autoIncrementKg: number; summary: string }
+  // 휴식·증량은 사용자가 언급하지 않으면 모델이 정할 근거가 없다. 생략되면 기존 설정을 유지한다.
+  | { type: 'partial'; presetId: string; sets: number; reps: number; restSeconds?: number; autoIncrementKg?: number; summary: string }
   | { type: 'question'; question: string };
 
 const templates: ProgramTemplateId[] = ['stronglifts-5x5-v1', 'upper-lower-hypertrophy-v1', 'ppl-hypertrophy-v1', 'five-three-one-strength-v1'];
@@ -30,8 +31,28 @@ export const parseCoachChangeRequest = (raw: string): CoachChangeRequest => {
   }
   if (request.type === 'partial' && typeof request.presetId === 'string') {
     const ids = new Set(getCoachExerciseCatalog().map((exercise) => exercise.presetId));
-    const values = ['sets', 'reps', 'restSeconds', 'autoIncrementKg'].map((key) => request[key]);
-    if (ids.has(request.presetId) && values.every((item) => typeof item === 'number' && Number.isFinite(item) && item >= 0) && (request.sets as number) > 0 && (request.reps as number) > 0) return { type: 'partial', presetId: request.presetId, sets: Math.floor(request.sets as number), reps: Math.floor(request.reps as number), restSeconds: Math.floor(request.restSeconds as number), autoIncrementKg: request.autoIncrementKg as number, summary };
+    const isPositive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+    // 생략은 "그대로 두라"는 뜻이므로 허용하고, 값이 왔다면 형식만 검사한다.
+    const isOmittedOrValid = (value: unknown): boolean =>
+      value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= 0);
+
+    if (
+      ids.has(request.presetId) &&
+      isPositive(request.sets) &&
+      isPositive(request.reps) &&
+      isOmittedOrValid(request.restSeconds) &&
+      isOmittedOrValid(request.autoIncrementKg)
+    ) {
+      return {
+        type: 'partial',
+        presetId: request.presetId,
+        sets: Math.floor(request.sets),
+        reps: Math.floor(request.reps),
+        restSeconds: request.restSeconds === undefined ? undefined : Math.floor(request.restSeconds as number),
+        autoIncrementKg: request.autoIncrementKg as number | undefined,
+        summary,
+      };
+    }
   }
   throw new Error('허용되지 않은 프로그램 변경 요청입니다.');
 };

@@ -31,6 +31,7 @@ ${JSON.stringify(input.context)}
 사용자 요청: ${input.userMessage}
 JSON만 반환한다. 가능한 응답은 다음 넷 중 하나다.
 부분 변경: {"type":"partial","presetId":"현재 프로그램에 있는 운동 ID","sets":3,"reps":5,"restSeconds":240,"autoIncrementKg":2.5,"summary":"예: 벤치를 3x5로 변경"}
+부분 변경에서 restSeconds와 autoIncrementKg는 선택 항목이다. 사용자가 휴식이나 증량을 언급하지 않았으면 그 값을 지어내지 말고 생략한다. 생략하면 기존 설정이 유지된다.
 운동 교체: {"type":"replace","fromPresetId":"현재 프로그램에 있는 운동 ID","toPresetId":"카탈로그에 있는 운동 ID","summary":"교체 이유"}
 전체 변경: {"type":"template","templateId":"stronglifts-5x5-v1|upper-lower-hypertrophy-v1|ppl-hypertrophy-v1|five-three-one-strength-v1","summary":"변경 이유"}
 정보가 부족하거나 변경 전에 확인할 사항이 있으면 {"type":"question","question":"짧은 추가 질문"}만 반환한다.

@@ -33,6 +33,8 @@ import { OptionPills } from '../components/OptionPills';
 import { ToggleRow } from '../components/ToggleRow';
 import { ExerciseImage } from '../components/ExerciseImage';
 import { OneRepMaxSuggestModal } from '../components/OneRepMaxSuggestModal';
+import { ProgramCoachPanel } from '../components/ProgramCoachPanel';
+import { buildEditingProgram } from '../../domain/programCoach/editingProgram';
 import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
 import { SyncService } from '../../infrastructure/sync/SyncService';
@@ -384,6 +386,20 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [repInputTarget, days]);
 
   const [oneRepMaxTarget, setOneRepMaxTarget] = useState<{ dayId: string; exerciseId: string } | null>(null);
+  const [coachVisible, setCoachVisible] = useState(false);
+
+  // 코치는 저장된 프로그램이 아니라 지금 화면에서 편집 중인 내용을 근거로 답한다.
+  const editingProgram = useMemo(
+    () =>
+      buildEditingProgram({
+        id: existingProgram?.id ?? null,
+        name,
+        splitCount,
+        days,
+        settings,
+      }),
+    [days, existingProgram?.id, name, settings, splitCount]
+  );
 
   const oneRepMaxExercise = useMemo(() => {
     if (!oneRepMaxTarget) return null;
@@ -2091,7 +2107,9 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       </ScrollView>
 
       <View style={styles.actionBar}>
-        <View style={styles.actionSpacer} />
+        <Pressable style={styles.coachButton} onPress={() => setCoachVisible(true)}>
+          <Text style={styles.coachButtonText}>AI 코치</Text>
+        </Pressable>
         <Pressable
           style={[styles.primaryButton, isSaving ? styles.primaryButtonDisabled : null]}
           onPress={handleSaveProgram}
@@ -2223,6 +2241,12 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         minPlateWeight={settings.equipment.minPlateWeight}
         onApply={handleApplyOneRepMaxSuggestion}
         onDismiss={() => setOneRepMaxTarget(null)}
+      />
+      <ProgramCoachPanel
+        visible={coachVisible}
+        editingProgram={editingProgram}
+        onApplyDays={setDays}
+        onDismiss={() => setCoachVisible(false)}
       />
     </SafeAreaView >
   );
@@ -3054,6 +3078,20 @@ const styles = StyleSheet.create({
   },
   actionSpacer: {
     flex: 1,
+  },
+  coachButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#7C3AED',
+    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+  },
+  coachButtonText: {
+    color: '#C4B5FD',
+    fontSize: 15,
+    fontWeight: '800',
   },
   primaryButton: {
     flex: 1,

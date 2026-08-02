@@ -4,8 +4,10 @@ export type PartialExerciseChange = {
   presetId: string;
   sets: number;
   reps: number;
-  restSeconds: number;
-  autoIncrementKg: number;
+  /** 생략하면 기존 휴식 시간을 유지한다. */
+  restSeconds?: number;
+  /** 생략하면 기존 증량 단위를 유지한다. */
+  autoIncrementKg?: number;
   summary: string;
 };
 
@@ -23,8 +25,8 @@ export const applyPartialChange = (program: WorkoutProgram, change: PartialExerc
         reps: change.reps,
         setTargets: Array.from({ length: change.sets }, () => change.reps),
         setWeights: Array.from({ length: change.sets }, (_, index) => exercise.setWeights?.[index] ?? baseWeight),
-        restSeconds: change.restSeconds,
-        autoIncrementKg: change.autoIncrementKg,
+        restSeconds: change.restSeconds ?? exercise.restSeconds,
+        autoIncrementKg: change.autoIncrementKg ?? exercise.autoIncrementKg,
       };
     }),
   }));

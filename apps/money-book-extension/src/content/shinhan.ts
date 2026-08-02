@@ -6,6 +6,7 @@ import type {
   ContentToBg,
   OrchestrationState,
 } from '../lib/messages';
+import { inTargetMonth } from '../lib/month';
 
 // ============================================================
 // 팝업 트리거: 백그라운드의 EXTRACT 메시지에 응답
@@ -42,9 +43,13 @@ let observer: MutationObserver | null = null;
 let saveInFlight = false;
 let savedOnce = false;
 let autoFillAttempted = false;
+let advancing = false;
 let scheduleAutoFillPending = false;
 let targetYear = 0;
 let targetMonth = 0;
+
+// 조회를 보낸 뒤 이 시간(ms) 동안 대상 월 데이터가 안 잡히면 "빈 달"로 보고 다음 달로 넘어간다.
+const EMPTY_MONTH_TIMEOUT = 12000;
 
 (async function bootstrapOrchestration() {
   const { orchestration } = (await chrome.storage.local.get(
@@ -301,13 +306,13 @@ async function tryAutoFill() {
 
   autoFillAttempted = true;
 
-  // storage에 querySent 기록 (페이지 이동 후 재진입 시 중복 클릭 방지)
+  // storage에 querySent 기록 (페이지 이동 후 재진입 시 중복 클릭 방지) + 빈 달 타임아웃 기준 시각
   const { orchestration: orch } = (await chrome.storage.local.get(
     'orchestration',
   )) as { orchestration?: OrchestrationState };
   if (orch) {
     await chrome.storage.local.set({
-      orchestration: { ...orch, querySent: true },
+      orchestration: { ...orch, querySent: true, querySentAt: Date.now() },
     });
   }
 
@@ -340,11 +345,19 @@ async function tryAutoFill() {
 
 function startTableWatcher(state: OrchestrationState) {
   const tryScrape = async () => {
-    if (saveInFlight || savedOnce) return;
-    const tx = shinhanBankAdapter.parse(document);
-    if (tx.length === 0) return;
+    if (saveInFlight || savedOnce || advancing) return;
+    // 아직 이 달 조회 요청을 보내지 않았으면 화면의 기본/잔존 표는 무시한다.
+    if (!autoFillAttempted) return;
+
+    const parsed = shinhanBankAdapter.parse(document);
+    if (parsed.length === 0) return;
+
+    // 대상 월에 속하는 거래만 저장한다(기본 표/이전 달 잔존 표 차단).
+    const tx = parsed.filter((t) => inTargetMonth(t.occurredAt, targetYear, targetMonth));
+    if (tx.length === 0) return; // 화면 표가 대상 월과 무관 → 조회 결과 렌더를 더 기다린다.
+
     saveInFlight = true;
-    setStep(`거래내역 ${tx.length}건 감지. 저장 중…`);
+    setStep(`${targetYear}년 ${targetMonth}월 ${tx.length}건 감지. 저장 중…`);
     try {
       const res = (await chrome.runtime.sendMessage({
         type: 'AUTO_SAVE',
@@ -353,42 +366,7 @@ function startTableWatcher(state: OrchestrationState) {
       } satisfies ContentToBg)) as BgToContent;
 
       if (res.type === 'SAVED') {
-        // 다음 달이 있으면 이어서 수집
-        const { orchestration: orch } = await chrome.storage.local.get('orchestration') as { orchestration?: OrchestrationState };
-        const nextIndex = (orch?.monthIndex ?? 0) + 1;
-
-        if (orch && nextIndex < orch.months.length) {
-          const next = orch.months[nextIndex];
-          setStep(
-            `✅ ${orch.year}년 ${orch.month}월 완료 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`,
-          );
-          const updatedOrch: OrchestrationState = {
-            ...orch,
-            monthIndex: nextIndex,
-            year: next.year,
-            month: next.month,
-            querySent: false,
-          };
-          await chrome.storage.local.set({ orchestration: updatedOrch });
-
-          // 플래그 리셋
-          targetYear = next.year;
-          targetMonth = next.month;
-          savedOnce = false;
-          autoFillAttempted = false;
-          autoFillRetry = 0;
-          scheduleAutoFillPending = false;
-          scheduleAutoFill();
-          setTimeout(() => { saveInFlight = false; }, 2500);
-        } else {
-          savedOnce = true;
-          setStep(
-            `✅ 완료 · 총 ${res.total}건 · 신규 ${res.inserted}건 저장 · 중복 ${res.duplicates}건 (잠시 후 가계부로 돌아갑니다)`,
-          );
-          setTimeout(async () => {
-            await chrome.runtime.sendMessage({ type: 'COLLECTION_COMPLETE' } satisfies ContentToBg);
-          }, 1500);
-        }
+        await advanceMonth('saved', res);
       } else if (res.type === 'AUTH_NONE') {
         setStep('웹앱 로그인 세션이 만료되었습니다. 다시 로그인해주세요.');
         saveInFlight = false;
@@ -409,6 +387,8 @@ function startTableWatcher(state: OrchestrationState) {
     if (url !== lastUrl) lastUrl = url;
     void tryScrape();
     maybeAdvance();
+    // 빈 달(0건) 감지 → 멈추지 않고 다음 달로 전진
+    void checkEmptyMonthDeadline();
   }, 1000);
 
   // DOM 변화 → 표 등장 / 날짜 필드 / 로그인 완료 감지 (스로틀)
@@ -428,6 +408,80 @@ function startTableWatcher(state: OrchestrationState) {
 
   (window as unknown as { __mbUrlTimer: number }).__mbUrlTimer =
     urlTimer as unknown as number;
+}
+
+/**
+ * 현재 달 처리를 끝내고 다음 달로 넘어가거나(없으면) 수집을 마무리한다.
+ * 저장 성공 경로와 빈 달 타임아웃 경로가 같은 전진 로직을 공유한다.
+ */
+async function advanceMonth(reason: 'saved' | 'empty', savedRes?: BgToContent) {
+  if (advancing || savedOnce) return;
+  advancing = true;
+
+  const { orchestration: orch } = (await chrome.storage.local.get('orchestration')) as {
+    orchestration?: OrchestrationState;
+  };
+  if (!orch) { advancing = false; return; }
+
+  const nextIndex = orch.monthIndex + 1;
+  if (nextIndex < orch.months.length) {
+    const next = orch.months[nextIndex];
+    setStep(
+      reason === 'empty'
+        ? `⏭️ ${orch.year}년 ${orch.month}월 0건 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`
+        : `✅ ${orch.year}년 ${orch.month}월 완료 (${nextIndex}/${orch.months.length}) — ${next.year}년 ${next.month}월 수집 중…`,
+    );
+    const updatedOrch: OrchestrationState = {
+      ...orch,
+      monthIndex: nextIndex,
+      year: next.year,
+      month: next.month,
+      querySent: false,
+      querySentAt: 0,
+    };
+    await chrome.storage.local.set({ orchestration: updatedOrch });
+
+    targetYear = next.year;
+    targetMonth = next.month;
+    savedOnce = false;
+    autoFillAttempted = false;
+    autoFillRetry = 0;
+    scheduleAutoFillPending = false;
+    scheduleAutoFill();
+    setTimeout(() => { saveInFlight = false; advancing = false; }, 2500);
+  } else {
+    savedOnce = true;
+    advancing = false;
+    const total = savedRes?.type === 'SAVED' ? savedRes.total : 0;
+    const inserted = savedRes?.type === 'SAVED' ? savedRes.inserted : 0;
+    setStep(
+      reason === 'empty'
+        ? `✅ 완료 · 마지막 달 0건 (잠시 후 가계부로 돌아갑니다)`
+        : `✅ 완료 · 총 ${total}건 · 신규 ${inserted}건 저장 (잠시 후 가계부로 돌아갑니다)`,
+    );
+    setTimeout(async () => {
+      await chrome.runtime.sendMessage({ type: 'COLLECTION_COMPLETE' } satisfies ContentToBg);
+    }, 1500);
+  }
+}
+
+/**
+ * 조회를 보낸 뒤 EMPTY_MONTH_TIMEOUT 동안 대상 월 데이터가 안 잡히면
+ * 그 달은 거래가 없는 것으로 보고 다음 달로 전진한다(멈춤 방지).
+ */
+async function checkEmptyMonthDeadline() {
+  if (savedOnce || saveInFlight || advancing) return;
+  if (!autoFillAttempted) return;
+  if (!isOnTransactionPage()) return;
+
+  const { orchestration: orch } = (await chrome.storage.local.get('orchestration')) as {
+    orchestration?: OrchestrationState;
+  };
+  const sentAt = orch?.querySentAt ?? 0;
+  if (!sentAt) return;
+  if (Date.now() - sentAt < EMPTY_MONTH_TIMEOUT) return;
+
+  await advanceMonth('empty');
 }
 
 function teardown() {

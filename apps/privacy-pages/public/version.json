@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-02-28",
+  "updatedAt": "2026-08-01",
   "apps": {
     "action-dog": {
       "android": {
@@ -19,10 +19,10 @@
     },
     "comment-filter": {
       "android": {
-        "minimumVersion": "1.0.0",
-        "latestVersion": "1.0.0",
-        "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.silverkies.commentfilter",
-        "storeUrl": "https://play.google.com/store/apps/details?id=com.silverkies.commentfilter"
+        "minimumVersion": "1.2.5",
+        "latestVersion": "1.2.5",
+        "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.giholim.commentfilter",
+        "storeUrl": "https://play.google.com/store/apps/details?id=com.giholim.commentfilter"
       }
     }
   }

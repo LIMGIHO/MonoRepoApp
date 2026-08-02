@@ -18,6 +18,28 @@ describe('AI 프로그램 변경 요청', () => {
     expect(parseCoachChangeRequest('{"type":"question","question":"현재 5x5에서 실패 세트가 있나요?"}')).toEqual({ type: 'question', question: '현재 5x5에서 실패 세트가 있나요?' });
   });
 
+  it('요청하지 않은 휴식·증량은 생략해도 부분 변경으로 받아들인다', () => {
+    // "벤치를 3x8로" 같은 요청에는 모델이 휴식·증량을 지정할 근거가 없다.
+    // 이 값을 필수로 요구하면 정상적인 응답까지 버리게 된다.
+    expect(
+      parseCoachChangeRequest('{"type":"partial","presetId":"bench-press","sets":3,"reps":8,"summary":"벤치를 3x8로 변경"}')
+    ).toEqual({
+      type: 'partial',
+      presetId: 'bench-press',
+      sets: 3,
+      reps: 8,
+      restSeconds: undefined,
+      autoIncrementKg: undefined,
+      summary: '벤치를 3x8로 변경',
+    });
+  });
+
+  it('세트나 반복이 빠지면 여전히 거부한다', () => {
+    expect(() =>
+      parseCoachChangeRequest('{"type":"partial","presetId":"bench-press","reps":8,"summary":"세트 누락"}')
+    ).toThrow();
+  });
+
   it('모델이 JSON 코드 펜스를 붙여도 변경 요청을 파싱한다', () => {
     expect(parseCoachChangeRequest('```json\n{"type":"question","question":"현재 통증 강도를 알려주세요."}\n```')).toEqual({
       type: 'question',

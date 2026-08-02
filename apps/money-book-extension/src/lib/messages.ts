@@ -55,6 +55,7 @@ export interface OrchestrationState {
   accessToken: string;  // Supabase 세션 재초기화용 (SW 슬립 대비)
   refreshToken: string;
   querySent?: boolean;  // 조회 버튼 클릭 완료 → 이후 리다이렉트 금지
+  querySentAt?: number; // 조회 버튼 클릭 시각(ms) — 빈 달 타임아웃 판정용
   tabId?: number;       // 수집 탭 ID (은행/페이 탭)
   returnTabId?: number; // 수집 완료 후 돌아갈 원래 탭 ID
 }
