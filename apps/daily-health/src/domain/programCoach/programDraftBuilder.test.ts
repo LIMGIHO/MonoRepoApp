@@ -58,10 +58,20 @@ describe('AI 프로그램 초안 생성', () => {
   it('5/3/1 근력 프로그램을 스쿼트·벤치·데드리프트·프레스 분할로 만든다', () => {
     const draft = buildCoachProgramDraft('five-three-one-strength-v1', 100);
 
-    expect(draft.name).toBe('5/3/1 근력 4일');
-    expect(draft.days.map((day) => day.title)).toEqual(['스쿼트', '벤치 프레스', '데드리프트', '오버헤드 프레스']);
+    expect(draft.name).toBe('Strength Cycle 4주 · 첫 세트 보충 5×5');
+    expect(draft.days.map((day) => day.title)).toEqual(['오버헤드 프레스', '데드리프트', '벤치 프레스', '스쿼트']);
+    expect(draft.protocol).toEqual({
+      kind: 'five-three-one',
+      configuredAt: 100,
+      trainingMaxKg: {
+        squat: 0,
+        'bench-press': 0,
+        deadlift: 0,
+        'overhead-press': 0,
+      },
+    });
     expect(draft.days[0].exercises[0]).toMatchObject({
-      presetId: 'squat',
+      presetId: 'overhead-press',
       setTargets: [5, 5, 5],
       setWeights: [0, 0, 0],
     });
@@ -73,18 +83,18 @@ describe('AI 프로그램 초안 생성', () => {
     expect(
       draft.days.flatMap((day) => day.exercises).map((exercise) => [exercise.presetId, exercise.imageKey])
     ).toEqual([
-      ['squat', 'squat'],
-      ['romanian-deadlift', 'deadlift'],
-      ['plank', 'plank'],
-      ['bench-press', 'bench-press'],
-      ['dumbbell-bench', 'dumbbell-bench-press'],
-      ['barbell-row', 'barbell-row'],
-      ['deadlift', 'deadlift'],
-      ['front-squat', 'squat'],
-      ['leg-raise', 'hanging-leg-raise'],
       ['overhead-press', 'overhead-press'],
       ['pull-up', 'pull-up'],
       ['shoulder-lateral-raise', 'side-lateral-raise'],
+      ['deadlift', 'deadlift'],
+      ['front-squat', 'squat'],
+      ['leg-raise', 'hanging-leg-raise'],
+      ['bench-press', 'bench-press'],
+      ['dumbbell-bench', 'dumbbell-bench-press'],
+      ['barbell-row', 'barbell-row'],
+      ['squat', 'squat'],
+      ['romanian-deadlift', 'romanian-deadlift'],
+      ['plank', 'plank'],
     ]);
   });
 });

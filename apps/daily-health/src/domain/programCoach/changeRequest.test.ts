@@ -18,6 +18,33 @@ describe('AI 프로그램 변경 요청', () => {
     expect(parseCoachChangeRequest('{"type":"question","question":"현재 5x5에서 실패 세트가 있나요?"}')).toEqual({ type: 'question', question: '현재 5x5에서 실패 세트가 있나요?' });
   });
 
+  it('선택지가 있는 후속 질문을 파싱한다', () => {
+    expect(
+      parseCoachChangeRequest('{"type":"question","question":"지금 가장 먼저 해결할 문제는 무엇인가요?","options":[{"id":"plateau","label":"중량 정체"},{"id":"fatigue","label":"피로 누적"}]}')
+    ).toEqual({
+      type: 'question',
+      question: '지금 가장 먼저 해결할 문제는 무엇인가요?',
+      options: [
+        { id: 'plateau', label: '중량 정체' },
+        { id: 'fatigue', label: '피로 누적' },
+      ],
+    });
+  });
+
+  it('현재 프로그램의 특정 요일에 운동을 추가하는 제안을 파싱한다', () => {
+    expect(
+      parseCoachChangeRequest('{"type":"add","dayTitle":"Day 1","presetId":"barbell-row","sets":3,"reps":10,"restSeconds":90,"summary":"등 볼륨을 보완하기 위해 바벨 로우를 추가"}')
+    ).toEqual({
+      type: 'add',
+      dayTitle: 'Day 1',
+      presetId: 'barbell-row',
+      sets: 3,
+      reps: 10,
+      restSeconds: 90,
+      summary: '등 볼륨을 보완하기 위해 바벨 로우를 추가',
+    });
+  });
+
   it('요청하지 않은 휴식·증량은 생략해도 부분 변경으로 받아들인다', () => {
     // "벤치를 3x8로" 같은 요청에는 모델이 휴식·증량을 지정할 근거가 없다.
     // 이 값을 필수로 요구하면 정상적인 응답까지 버리게 된다.

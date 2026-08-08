@@ -14,6 +14,38 @@ type Params = {
 
 type ManualOverride = { date: string; dayId: string } | null;
 
+export const getSuggestedDayIdForNewDate = (input: {
+  date: string;
+  program: Pick<WorkoutProgram, 'id'> & { days: Array<Pick<ProgramDay, 'id' | 'order'>> };
+  sessions: Array<Pick<WorkoutSessionLog, 'programId' | 'dayId' | 'date' | 'status' | 'startedAt' | 'endedAt' | 'protocolSession'>>;
+}): string | null => {
+  const orderedDays = [...input.program.days].sort((a, b) => a.order - b.order);
+  if (orderedDays.length === 0) {
+    return null;
+  }
+  const latestPriorSession = input.sessions
+    .filter(
+      (session) =>
+        session.programId === input.program.id &&
+        session.date < input.date &&
+        (session.status === 'completed' || session.status === 'in-progress')
+    )
+    .sort((a, b) => {
+      if (a.date !== b.date) {
+        return a.date < b.date ? 1 : -1;
+      }
+      return (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0);
+    })[0];
+  if (!latestPriorSession) {
+    return orderedDays[0]?.id ?? null;
+  }
+  if (latestPriorSession.protocolSession?.kind === 'five-three-one' && latestPriorSession.protocolSession.minimumRepFailure) {
+    return latestPriorSession.dayId;
+  }
+  const currentIndex = orderedDays.findIndex((day) => day.id === latestPriorSession.dayId);
+  return orderedDays[(currentIndex + 1 + orderedDays.length) % orderedDays.length]?.id ?? orderedDays[0]?.id ?? null;
+};
+
 export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDayId, routeDate }: Params) => {
   const todayKey = useMemo(() => getTodayKey(), []);
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(() => routeProgramId ?? programs[0]?.id ?? null);
@@ -245,28 +277,22 @@ export const useSessionPlanner = ({ programs, sessions, routeProgramId, routeDay
       return;
     }
 
-    const referenceSession =
-      latestSessionOnOrBeforeDate && latestSessionOnOrBeforeDate.programId === selectedProgram.id
-        ? latestSessionOnOrBeforeDate
-        : latestCompletedSession && latestCompletedSession.programId === selectedProgram.id
-          ? latestCompletedSession
-          : null;
-
-    const nextDayId =
-      (referenceSession ? resolveNextDayId(selectedProgram, referenceSession.dayId) : orderedDays[0]?.id) ?? null;
+    const nextDayId = getSuggestedDayIdForNewDate({
+      date: selectedDateState,
+      program: selectedProgram,
+      sessions,
+    });
 
     if (nextDayId && nextDayId !== selectedDayIdState) {
       setSelectedDayIdState(nextDayId);
     }
   }, [
-    latestSessionOnOrBeforeDate,
-    latestCompletedSession,
     orderedDays,
-    resolveNextDayId,
     selectedDateState,
     selectedDayIdState,
     selectedProgram,
     sessionForSelectedDate,
+    sessions,
   ]);
 
   useEffect(() => {

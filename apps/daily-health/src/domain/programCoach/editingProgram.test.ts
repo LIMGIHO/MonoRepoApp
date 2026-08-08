@@ -125,6 +125,29 @@ describe('applyCoachChangeToDays', () => {
     expect(updated.restSeconds).toBe(90);
   });
 
+  it('add 제안으로 지정한 요일에 카탈로그 운동을 추가한다', () => {
+    const result = applyCoachChangeToDays(days(), {
+      type: 'add',
+      dayTitle: 'Day 1',
+      presetId: 'barbell-row',
+      sets: 3,
+      reps: 10,
+      restSeconds: 90,
+      summary: '등 볼륨 보강',
+    }, () => 'exercise-new');
+
+    expect(result[0].exercises).toHaveLength(2);
+    expect(result[0].exercises[1]).toMatchObject({
+      id: 'exercise-new',
+      presetId: 'barbell-row',
+      sets: 3,
+      reps: 10,
+      setTargets: [10, 10, 10],
+      restSeconds: 90,
+      weightKg: 0,
+    });
+  });
+
   it('바꿀 운동이 프로그램에 없으면 알려준다', () => {
     expect(() =>
       applyCoachChangeToDays(days(), {

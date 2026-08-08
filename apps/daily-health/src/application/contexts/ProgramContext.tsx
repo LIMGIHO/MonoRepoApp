@@ -17,7 +17,9 @@ import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { useAuthContext } from './AuthContext';
 import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain/exerciseImageKeys';
 import { SyncService } from '../../infrastructure/sync/SyncService';
-import { STRONGLIFTS_FIVE_BY_FIVE_NOTES, refreshStrongLiftsFiveByFiveNotes } from '../../domain/constants/strongLiftsFiveByFive';
+import { refreshStrongLiftsFiveByFiveNotes } from '../../domain/constants/strongLiftsFiveByFive';
+import { createFiveThreeOneFslStarterProgram } from '../../domain/programTemplates/fiveThreeOneFsl';
+import { refreshStrengthCyclePresentation, STRENGTH_CYCLE_PROGRAM_NAME } from '../../domain/programTemplates/strengthCycle';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -64,7 +66,7 @@ const DEFAULT_SETTINGS: ProgramSettings = {
   autoProgressionEnabled: true,
 };
 
-const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
+const DEFAULT_PROGRAM_NAMES = [STRENGTH_CYCLE_PROGRAM_NAME];
 
 const withDefaultFlag = (program: WorkoutProgram): WorkoutProgram => {
   const isDefault = program.isDefault ?? DEFAULT_PROGRAM_NAMES.includes(program.name);
@@ -232,78 +234,6 @@ const createPresetExercise = (
   };
 };
 
-const buildFiveByFiveProgram = (): WorkoutProgram => {
-  const now = Date.now();
-  const workoutA: ProgramDay = {
-    id: createId('day'),
-    title: 'Workout A',
-    order: 0,
-    exercises: [
-      createPresetExercise('squat', {
-        restSeconds: 180,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2.5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.squat,
-      }),
-      createPresetExercise('bench-press', {
-        restSeconds: 180,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2.5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['bench-press'],
-      }),
-      createPresetExercise('barbell-row', {
-        restSeconds: 180,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2.5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['barbell-row'],
-      }),
-    ],
-  };
-
-  const workoutB: ProgramDay = {
-    id: createId('day'),
-    title: 'Workout B',
-    order: 1,
-    exercises: [
-      createPresetExercise('squat', {
-        restSeconds: 180,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2.5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.squat,
-      }),
-      createPresetExercise('overhead-press', {
-        restSeconds: 180,
-        sets: 5,
-        reps: 5,
-        autoIncrementKg: 2.5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES['overhead-press'],
-      }),
-      createPresetExercise('deadlift', {
-        restSeconds: 180,
-        sets: 1,
-        reps: 5,
-        autoIncrementKg: 5,
-        notes: STRONGLIFTS_FIVE_BY_FIVE_NOTES.deadlift,
-      }),
-    ],
-  };
-
-  return {
-    id: createId('program'),
-    name: 'StrongLifts 5x5',
-    splitCount: 2,
-    days: [workoutA, workoutB],
-    settings: DEFAULT_SETTINGS,
-    isDefault: true,
-    createdAt: now,
-    updatedAt: now,
-  };
-};
-
 const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
   feedback: {
     voiceCues: settings?.feedback?.voiceCues ?? DEFAULT_SETTINGS.feedback.voiceCues,
@@ -338,13 +268,15 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await AppStorage.init();
     const stored = await AppStorage.getPrograms(storageUserId);
     if (stored.length === 0) {
-      const starter = buildFiveByFiveProgram();
+      const starter = createFiveThreeOneFslStarterProgram({ now: Date.now(), settings: DEFAULT_SETTINGS, createId });
       setPrograms([starter]);
       await AppStorage.saveProgram(starter, storageUserId);
       return;
     }
     const normalized = dedupeDefaultPrograms(
-      dedupeById(stored).map((program) => refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
+      dedupeById(stored).map((program) =>
+        refreshStrengthCyclePresentation(refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
+      )
     );
     setPrograms(normalized);
     normalized.forEach((program) => {
@@ -383,6 +315,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isDefault: draft.isDefault ?? false,
       origin: draft.origin ?? 'manual',
       aiMetadata: draft.aiMetadata,
+      protocol: draft.protocol,
       createdAt: now,
       updatedAt: now,
     };

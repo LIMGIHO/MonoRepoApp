@@ -71,9 +71,9 @@ export const useRestTimer = (
   const { consumeExternalAlarm } = options;
   const [restTimerState, setRestTimerState] = useState<RestTimerState | null>(() => restorePersistedRestTimer());
   const [restCompleteMessage, setRestCompleteMessage] = useState<string | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const alarmRetryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const alarmStopTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const alarmRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const alarmStopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingAlarmDeadlineRef = useRef<number | null>(null);
   const pendingAlarmCauseRef = useRef<AlarmRetryCause | null>(null);
   const activeAlarmSoundRef = useRef<Audio.Sound | null>(null);

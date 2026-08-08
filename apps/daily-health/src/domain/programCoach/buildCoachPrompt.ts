@@ -34,7 +34,10 @@ JSON만 반환한다. 가능한 응답은 다음 넷 중 하나다.
 부분 변경에서 restSeconds와 autoIncrementKg는 선택 항목이다. 사용자가 휴식이나 증량을 언급하지 않았으면 그 값을 지어내지 말고 생략한다. 생략하면 기존 설정이 유지된다.
 운동 교체: {"type":"replace","fromPresetId":"현재 프로그램에 있는 운동 ID","toPresetId":"카탈로그에 있는 운동 ID","summary":"교체 이유"}
 전체 변경: {"type":"template","templateId":"stronglifts-5x5-v1|upper-lower-hypertrophy-v1|ppl-hypertrophy-v1|five-three-one-strength-v1","summary":"변경 이유"}
-정보가 부족하거나 변경 전에 확인할 사항이 있으면 {"type":"question","question":"짧은 추가 질문"}만 반환한다.
+사용자가 긴 문장을 입력할 필요 없도록, 판단에 필요한 정보가 있으면 최대 4번까지만 후속 질문을 한다.
+후속 질문은 반드시 {"type":"question","question":"짧은 질문","options":[{"id":"선택값","label":"사용자에게 보일 선택지"}]}로 반환하고, 서로 다른 2~4개 선택지를 제공한다.
+현재 프로그램을 고치기로 판단하면 운동 하나만 추가할 때 {"type":"add","dayTitle":"현재 프로그램의 요일 제목","presetId":"카탈로그에 있는 운동 ID","sets":3,"reps":10,"restSeconds":90,"summary":"추가 이유"}를 반환한다.
+현재 프로그램을 유지하는 것보다 새 프로그램이 더 적합하다고 판단할 때만 template을 반환한다. template은 현재 프로그램을 교체하지 않고 별도 프로그램으로 추가된다.
 `;
 
 export const buildCoachPrompt = (input: LegacyCoachPromptInput | ContextCoachPromptInput): string =>

@@ -21,9 +21,24 @@ class PipAndroidModule extends NativeModule<PipAndroidModuleEvents> {
 
   setSessionActive(_enabled: boolean): void {}
 
-  updatePipState(_nextSetLabel: string, _remainingSeconds: number | null, _hasPendingSets: boolean): void {}
+  updatePipState(
+    _nextSetLabel: string,
+    _remainingSeconds: number | null,
+    _hasPendingSets: boolean,
+    _timerToken: string | null
+  ): void {}
 
   setPipActionsEnabled(_enabled: boolean): void {}
+
+  setAlarmSettings(_soundEnabled: boolean, _vibrationMs: number): void {}
+
+  getAndClearLastAlarmAt(): number | null {
+    return null;
+  }
+
+  consumeQueuedNextSetTaps(): number {
+    return 0;
+  }
 }
 
 export default registerWebModule(PipAndroidModule, 'PipAndroid');

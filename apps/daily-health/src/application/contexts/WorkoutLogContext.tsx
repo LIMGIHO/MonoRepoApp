@@ -18,6 +18,16 @@ import { supabase } from '../../infrastructure/supabase/supabase';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { createId } from '../../utils/id';
 import { findResumableSession, sortSessionsByStartedAt, upsertSessionById } from '../../domain/sessionCollection';
+import {
+  applyFiveThreeOnePlanToDay,
+  buildFiveThreeOneSessionPlan,
+  getFiveThreeOneAssistanceProgressionMode,
+  isFiveThreeOneProtocolManagedExercise,
+} from '../../domain/programProtocols/fiveThreeOne';
+import {
+  applyStrongLiftsFiveByFivePlanToDay,
+  buildStrongLiftsFiveByFivePlan,
+} from '../../domain/programProtocols/strongLiftsFiveByFive';
 
 type StartSessionOptions = {
   program: WorkoutProgram;
@@ -86,7 +96,8 @@ const createSetLogs = (
   metricType: ExerciseMetricType,
   targets: number[],
   baseWeightKg?: number,
-  perSetWeights?: number[]
+  perSetWeights?: number[],
+  amrapSetIndexes?: boolean[]
 ): WorkoutSetLog[] => {
   return targets.map((target, index) => {
     const perSet = perSetWeights?.[index];
@@ -103,6 +114,7 @@ const createSetLogs = (
       actualWeightKg: normalizedBase,
       status: 'pending',
       note: null,
+      isAmrap: amrapSetIndexes?.[index] ?? false,
     };
   });
 };
@@ -118,6 +130,7 @@ const createExerciseLog = (
   return {
     id: createId('exercise-log'),
     programExerciseId: exercise.id,
+    presetId: exercise.presetId ?? null,
     name: exercise.name,
     notes: exercise.notes ?? null,
     offlineNotes: exercise.offlineNotes ?? null,
@@ -128,7 +141,13 @@ const createExerciseLog = (
     timeIncrementSeconds: metricType === 'time' ? normalizeIntIncrement(exercise.autoIncrementSeconds) : null,
     metricType,
     imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
-    setLogs: createSetLogs(metricType, targets, normalizedBaseWeight, perSetWeights ?? exercise.setWeights),
+    setLogs: createSetLogs(
+      metricType,
+      targets,
+      normalizedBaseWeight,
+      perSetWeights ?? exercise.setWeights,
+      exercise.amrapSetIndexes
+    ),
   };
 };
 
@@ -186,6 +205,7 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
   date: typeof session.date === 'string' ? session.date.slice(0, 10) : session.date,
   exerciseLogs: session.exerciseLogs.map((exercise) => ({
     ...exercise,
+    presetId: exercise.presetId ?? null,
     restSeconds:
       Number.isFinite(exercise.restSeconds) && exercise.restSeconds >= 0
         ? Math.floor(exercise.restSeconds)
@@ -202,7 +222,7 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
       Number.isFinite(exercise.timeIncrementSeconds ?? NaN) && (exercise.timeIncrementSeconds ?? 0) > 0
         ? Math.max(0, Math.round(exercise.timeIncrementSeconds ?? 0))
         : null,
-    imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: (exercise as any).presetId }),
+    imageKey: normalizeImageKey({ key: exercise.imageKey, presetId: exercise.presetId }),
     metricType: exercise.metricType ?? 'weight',
     offlineNotes: exercise.offlineNotes ?? null,
     referenceResources: exercise.referenceResources ?? [],
@@ -249,17 +269,24 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const startSession = useCallback(
     async ({ program, day, date, forceNew, initialStatus, applyAutoProgression }: StartSessionOptions): Promise<WorkoutSessionLog> => {
+      const protocolPlan = buildFiveThreeOneSessionPlan({ program, day, sessions });
+      const strongLiftsPlan = buildStrongLiftsFiveByFivePlan({ program, day, sessions });
+      const sessionDay = protocolPlan
+        ? applyFiveThreeOnePlanToDay(day, protocolPlan)
+        : strongLiftsPlan
+          ? applyStrongLiftsFiveByFivePlanToDay(day, strongLiftsPlan)
+          : day;
       const dateKey = formatDateKey(date);
       const existing = forceNew
         ? undefined
-        : findResumableSession(sessions, program.id, day.id, dateKey);
+        : findResumableSession(sessions, program.id, sessionDay.id, dateKey);
       if (existing) {
         return existing;
       }
       const now = Date.now();
       const previousSessionsForDay = [...sessions]
         .filter(
-          (session) => session.programId === program.id && session.dayId === day.id && (session.startedAt ?? 0) < now
+          (session) => session.programId === program.id && session.dayId === sessionDay.id && (session.startedAt ?? 0) < now
         )
         .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
 
@@ -267,6 +294,8 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const latestSuccessfulSession = previousSessionsForDay.find((session) => session.status === 'completed') ?? null;
 
       const globalAutoProgressionEnabled =
+        !protocolPlan &&
+        !strongLiftsPlan &&
         (program.settings?.autoProgressionEnabled ?? true) &&
         (applyAutoProgression ?? true);
 
@@ -284,7 +313,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       }
 
-      console.log(`[startSession] Day: ${day.title}, Found ${previousSessionsForDay.length} prev sessions. SuccessFound: ${!!latestSuccessfulSession}`);
+      console.log(`[startSession] Day: ${sessionDay.title}, Found ${previousSessionsForDay.length} prev sessions. SuccessFound: ${!!latestSuccessfulSession}`);
       if (latestSuccessfulSession) console.log(`[startSession] Last success date: ${latestSuccessfulSession.date}`);
 
       const lastAttemptMap = new Map<string, WorkoutExerciseLog>();
@@ -308,8 +337,14 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return lastSuccessMap.get(exercise.id);
       };
 
-      const isExerciseProgressionEnabled = (exerciseId: string): boolean =>
-        globalAutoProgressionEnabled && !failedExerciseIds.has(exerciseId);
+      const isExerciseProgressionEnabled = (exerciseId: string): boolean => {
+        const isFiveThreeOneAssistance =
+          Boolean(protocolPlan) && !isFiveThreeOneProtocolManagedExercise(protocolPlan, exerciseId);
+        if (isFiveThreeOneAssistance) {
+          return getFiveThreeOneAssistanceProgressionMode(program, exerciseId) === 'tm' && !failedExerciseIds.has(exerciseId);
+        }
+        return globalAutoProgressionEnabled && !failedExerciseIds.has(exerciseId);
+      };
 
       const computeProgression = (exercise: ProgramExercise, exerciseAutoProgressionEnabled: boolean) => {
         const metricType = exercise.metricType ?? 'weight';
@@ -441,18 +476,24 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const baseStrategy: 'program' | 'last' = 'last';
 
-      const exerciseLogs = day.exercises.map((exercise) => {
+      const exerciseLogs = sessionDay.exercises.map((exercise) => {
+        const isProtocolManaged = isFiveThreeOneProtocolManagedExercise(protocolPlan, exercise.id);
+        const assistanceMode = protocolPlan && !isProtocolManaged
+          ? getFiveThreeOneAssistanceProgressionMode(program, exercise.id)
+          : undefined;
         const exerciseAutoProgressionEnabled = isExerciseProgressionEnabled(exercise.id);
         const progression = computeProgression(exercise, exerciseAutoProgressionEnabled);
         const { weightDelta, repsDelta, timeDelta } = progression;
-        const targets = resolveTargetsForExercise(exercise, progression, exerciseAutoProgressionEnabled);
+        const targets = isProtocolManaged
+          ? resolveSetTargets(exercise)
+          : resolveTargetsForExercise(exercise, progression, exerciseAutoProgressionEnabled);
 
         const successfulLog = findSuccessLogForExercise(exercise);
         const canReuse = canReuseSuccessLog(exercise, successfulLog);
 
         let resolvedWeights: number[] | undefined;
 
-        if (baseStrategy === 'last' && canReuse && successfulLog) {
+        if (!isProtocolManaged && baseStrategy === 'last' && canReuse && successfulLog) {
           // 1. 마지막 세션 기록이 있고 이를 이어받는 경우: 각 세트별 실제 수행 무게 + 증량분
           resolvedWeights = successfulLog.setLogs.map((s) =>
             normalizeWeight((s.actualWeightKg ?? 0) + (exerciseAutoProgressionEnabled ? weightDelta : 0), 0)
@@ -481,6 +522,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           applied:
             exerciseAutoProgressionEnabled &&
             (progression.weightDelta > 0 || progression.repsDelta > 0 || progression.timeDelta > 0),
+          assistanceMode,
         };
         return log;
       });
@@ -488,8 +530,8 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         id: createId('session'),
         programId: program.id,
         programName: program.name,
-        dayId: day.id,
-        dayTitle: day.title,
+        dayId: sessionDay.id,
+        dayTitle: sessionDay.title,
         date: dateKey,
         startedAt: now,
         endedAt: initialStatus === 'completed' ? now : null,
@@ -509,6 +551,7 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           calories: null,
         },
         perceivedIntensity: null,
+        protocolSession: protocolPlan?.snapshot ?? null,
       };
       await upsertSession(session);
       return session;

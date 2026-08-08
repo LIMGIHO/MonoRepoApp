@@ -106,11 +106,12 @@ class PipAndroidModule : Module() {
       true
     }
 
-    Function("updatePipState") { nextSetLabel: String, remainingSeconds: Double?, hasPendingSets: Boolean ->
+    Function("updatePipState") { nextSetLabel: String, remainingSeconds: Double?, hasPendingSets: Boolean, timerToken: String? ->
       PipOverlayController.updateState(
         if (nextSetLabel.isBlank()) null else nextSetLabel,
         remainingSeconds?.toLong(),
-        hasPendingSets
+        hasPendingSets,
+        timerToken
       )
       true
     }
@@ -127,6 +128,10 @@ class PipAndroidModule : Module() {
 
     Function("getAndClearLastAlarmAt") {
       PipOverlayController.consumeLastAlarmAt()?.toDouble()
+    }
+
+    Function("consumeQueuedNextSetTaps") {
+      PipOverlayController.consumeQueuedNextSetTaps()
     }
   }
 }

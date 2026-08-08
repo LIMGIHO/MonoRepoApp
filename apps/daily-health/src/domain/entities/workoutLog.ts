@@ -1,4 +1,9 @@
-import type { ExerciseMetricType, ExerciseReference } from './program';
+import type {
+  ExerciseMetricType,
+  ExerciseReference,
+  FiveThreeOneAssistanceProgressionMode,
+  FiveThreeOneSessionSnapshot,
+} from './program';
 
 export type WorkoutSetLogStatus = 'pending' | 'completed' | 'failed' | 'skipped';
 
@@ -13,11 +18,13 @@ export type WorkoutSetLog = {
   actualWeightKg: number;
   status: WorkoutSetLogStatus;
   note?: string | null;
+  isAmrap?: boolean;
 };
 
 export type WorkoutExerciseLog = {
   id: string;
   programExerciseId: string;
+  presetId?: string | null;
   name: string;
   notes?: string | null;
   offlineNotes?: string | null;
@@ -34,6 +41,8 @@ export type WorkoutExerciseLog = {
     repsDelta?: number;
     timeDelta?: number;
     applied?: boolean;
+    /** 5/3/1 보조운동에서 카드 메뉴로 바꾼 다음 사이클 증량 정책이다. */
+    assistanceMode?: FiveThreeOneAssistanceProgressionMode;
   };
 };
 
@@ -68,4 +77,5 @@ export type WorkoutSessionLog = {
   stats: WorkoutSessionStats;
   wearableMetrics?: WearableMetrics;
   perceivedIntensity?: PerceivedIntensity | null;
+  protocolSession?: FiveThreeOneSessionSnapshot | null;
 };

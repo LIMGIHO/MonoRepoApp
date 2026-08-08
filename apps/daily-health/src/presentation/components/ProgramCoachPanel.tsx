@@ -15,15 +15,19 @@ import { useProfileContext } from '../../application/contexts/ProfileContext';
 import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
 import { getCoachExerciseCatalog } from '../../domain/constants/coachExerciseCatalog';
 import type { ProgramDay, WorkoutProgram } from '../../domain/entities/program';
-import { parseCoachChangeRequest, type CoachChangeRequest } from '../../domain/programCoach/changeRequest';
+import { parseCoachChangeRequest, type CoachChangeRequest, type CoachChoice } from '../../domain/programCoach/changeRequest';
 import { buildCoachContext, type CoachConversationTurn } from '../../domain/programCoach/coachContext';
 import { prepareCoachRequest } from '../../domain/programCoach/coachRequest';
 import { applyCoachChangeToDays } from '../../domain/programCoach/editingProgram';
+import { formatCoachChoiceTurn, guidedCoachStartTurn } from '../../domain/programCoach/guidedConversation';
+import type { ProgramTemplateId } from '../../domain/programCoach/templateSelection';
 import {
   TAILSCALE_COACH_API_BASE_URL,
   TailscaleCoachGateway,
   type CoachAvailability,
 } from '../../infrastructure/coach/TailscaleCoachGateway';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getBottomContentPadding } from '../layout/safeArea';
 
 const gateway = new TailscaleCoachGateway(TAILSCALE_COACH_API_BASE_URL);
 
@@ -32,6 +36,7 @@ type Props = {
   /** 저장된 프로그램이 아니라 지금 편집 중인 상태. */
   editingProgram: WorkoutProgram;
   onApplyDays: (days: ProgramDay[]) => void;
+  onCreateRecommendedProgram: (templateId: ProgramTemplateId) => void;
   onDismiss: () => void;
 };
 
@@ -45,18 +50,32 @@ const describeProposal = (proposal: CoachChangeRequest): string | null => {
   if (proposal.type === 'replace') {
     return `${presetName(proposal.fromPresetId)} → ${presetName(proposal.toPresetId)}`;
   }
+  if (proposal.type === 'add') {
+    return `${proposal.dayTitle} · ${presetName(proposal.presetId)} 추가 · ${proposal.sets}세트 × ${proposal.reps}회`;
+  }
+  if (proposal.type === 'template') {
+    return `새 프로그램 추천 · ${proposal.summary}`;
+  }
   return null;
 };
 
-export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, onApplyDays, onDismiss }) => {
+export const ProgramCoachPanel: React.FC<Props> = ({
+  visible,
+  editingProgram,
+  onApplyDays,
+  onCreateRecommendedProgram,
+  onDismiss,
+}) => {
   const { profile, updateProfile } = useProfileContext();
   const { sessions } = useWorkoutLogContext();
+  const insets = useSafeAreaInsets();
 
   const [availability, setAvailability] = useState<CoachAvailability | null>(null);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState<CoachConversationTurn[]>([]);
   const [proposal, setProposal] = useState<CoachChangeRequest | null>(null);
+  const [options, setOptions] = useState<CoachChoice[]>([]);
   const scrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
@@ -65,6 +84,10 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
     }
     let cancelled = false;
     setAvailability(null);
+    setHistory([]);
+    setProposal(null);
+    setOptions([]);
+    setMessage('');
     void gateway.getAvailability().then((next) => {
       if (!cancelled) {
         setAvailability(next);
@@ -95,10 +118,12 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
     setHistory(conversation);
     setMessage('');
     setProposal(null);
+    setOptions([]);
     setAsking(true);
     try {
       const next = parseCoachChangeRequest(await gateway.generate(request.prompt));
       setProposal(next.type === 'question' ? null : next);
+      setOptions(next.type === 'question' ? next.options ?? [] : []);
       setHistory((items) => [
         ...items,
         { role: 'coach', text: next.type === 'question' ? next.question : next.summary },
@@ -143,11 +168,31 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
     void send(userText);
   };
 
+  const start = () => {
+    if (asking) return;
+    if (!profile.aiCoachHistorySharingEnabled) {
+      requestConsent(() => void send(guidedCoachStartTurn));
+      return;
+    }
+    void send(guidedCoachStartTurn);
+  };
+
+  const choose = (choice: CoachChoice) => {
+    if (asking) return;
+    void send(formatCoachChoiceTurn(choice));
+  };
+
   const applyProposal = () => {
-    if (!proposal || proposal.type === 'question' || proposal.type === 'template') {
+    if (!proposal || proposal.type === 'question') {
       return;
     }
     try {
+      if (proposal.type === 'template') {
+        onCreateRecommendedProgram(proposal.templateId);
+        setHistory((items) => [...items, { role: 'user', text: `새 프로그램으로 추가함: ${proposal.summary}` }]);
+        setProposal(null);
+        return;
+      }
       onApplyDays(applyCoachChangeToDays(editingProgram.days, proposal));
       // 적용 사실을 대화에 남겨, 다음 턴이 방금 바뀐 내용을 알고 이어가도록 한다.
       setHistory((items) => [...items, { role: 'user', text: `적용함: ${proposal.summary}` }]);
@@ -159,12 +204,13 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
 
   const preview = proposal ? describeProposal(proposal) : null;
   const ready = availability?.kind === 'ready';
+  const hasStarted = history.length > 0 || asking;
 
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onDismiss}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onDismiss} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: getBottomContentPadding(18, insets.bottom) }]}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={styles.eyebrow}>AI 코치</Text>
@@ -202,9 +248,12 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
                 onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
               >
                 {history.length === 0 ? (
-                  <Text style={styles.muted}>
-                    지금 편집 중인 내용을 보고 답해요. 예: “가슴 볼륨을 줄이고 등을 늘려줘”
-                  </Text>
+                  <View style={styles.startPanel}>
+                    <Text style={styles.muted}>현재 {editingProgram.name}을 먼저 읽고, 짧은 선택지로 목표를 좁혀갈게요.</Text>
+                    <Pressable style={styles.primaryButton} onPress={start} disabled={asking}>
+                      <Text style={styles.primaryButtonText}>프로그램 점검 시작</Text>
+                    </Pressable>
+                  </View>
                 ) : (
                   history.map((turn, index) => (
                     <View
@@ -225,25 +274,40 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
 
               {preview ? (
                 <View style={styles.proposal}>
-                  <Text style={styles.proposalLabel}>이렇게 바꿀까요?</Text>
+                  <Text style={styles.proposalLabel}>{proposal?.type === 'template' ? '새 프로그램을 추천해요' : '현재 프로그램을 이렇게 바꿀까요?'}</Text>
                   <Text style={styles.proposalText}>{preview}</Text>
                   <View style={styles.proposalActions}>
                     <Pressable style={styles.secondaryButton} onPress={() => setProposal(null)}>
                       <Text style={styles.secondaryButtonText}>무시</Text>
                     </Pressable>
                     <Pressable style={styles.primaryButton} onPress={applyProposal}>
-                      <Text style={styles.primaryButtonText}>적용</Text>
+                      <Text style={styles.primaryButtonText}>{proposal?.type === 'template' ? '새 프로그램 추가' : '적용'}</Text>
                     </Pressable>
                   </View>
                 </View>
               ) : null}
 
-              <View style={styles.composer}>
+              {options.length > 0 ? (
+                <View style={styles.options}>
+                  {options.map((option) => (
+                    <Pressable
+                      key={option.id}
+                      style={[styles.optionButton, asking && styles.buttonDisabled]}
+                      onPress={() => choose(option)}
+                      disabled={asking}
+                    >
+                      <Text style={styles.optionButtonText}>{option.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              {hasStarted ? <View style={styles.composer}>
                 <TextInput
                   style={styles.input}
                   value={message}
                   onChangeText={setMessage}
-                  placeholder="바꾸고 싶은 내용을 말해보세요"
+                  placeholder="직접 설명하고 싶다면 입력하세요"
                   placeholderTextColor="#6B7280"
                   multiline
                 />
@@ -254,7 +318,7 @@ export const ProgramCoachPanel: React.FC<Props> = ({ visible, editingProgram, on
                 >
                   <Text style={styles.primaryButtonText}>보내기</Text>
                 </Pressable>
-              </View>
+              </View> : null}
             </>
           )}
         </View>
@@ -282,6 +346,7 @@ const styles = StyleSheet.create({
   notice: { color: '#FBBF24', fontSize: 14, lineHeight: 21, textAlign: 'center' },
   thread: { maxHeight: 320 },
   threadContent: { gap: 8, paddingVertical: 4 },
+  startPanel: { alignItems: 'stretch', gap: 12, paddingVertical: 12 },
   bubble: { padding: 12, borderRadius: 12, maxWidth: '92%' },
   userBubble: { backgroundColor: '#123525', alignSelf: 'flex-end' },
   coachBubble: { backgroundColor: '#111827', alignSelf: 'flex-start' },
@@ -297,6 +362,16 @@ const styles = StyleSheet.create({
   proposalLabel: { color: '#93C5FD', fontSize: 12, fontWeight: '700' },
   proposalText: { color: '#F9FAFB', fontSize: 14, fontWeight: '700', lineHeight: 21 },
   proposalActions: { flexDirection: 'row', gap: 10 },
+  options: { gap: 8 },
+  optionButton: {
+    borderWidth: 1,
+    borderColor: '#2E8B57',
+    borderRadius: 12,
+    backgroundColor: '#123525',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  optionButtonText: { color: '#DCFCE7', fontSize: 14, fontWeight: '700', lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   input: {
     flex: 1,

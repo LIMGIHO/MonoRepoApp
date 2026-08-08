@@ -14,12 +14,9 @@ type Props = {
 
 export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, category, difficulty = 'all' }) => {
     const { posts, loading, refreshing, refresh, loadMore, sortOption } = useCommunityFeedContext();
-    const blacklistNames = useMemo(() => ['5x5 베이식 프로그램', 'StrongLifts 5x5'], []);
     const filtered = useMemo(() => {
         const q = (searchQuery ?? '').trim().toLowerCase();
-        const source = posts.filter(
-            (p) => !(p.program?.isDefault ?? false) && !blacklistNames.includes(p.programName ?? '')
-        );
+        const source = posts.filter((p) => !(p.program?.isDefault ?? false));
         const byCategory = category ? source.filter((p) => p.type === category) : source;
         const byDifficulty =
             difficulty === 'all'
@@ -42,7 +39,7 @@ export const CommunityFeed: React.FC<Props> = ({ searchQuery, onSelectPost, cate
             return final.slice(0, 5);
         }
         return final;
-    }, [blacklistNames, category, difficulty, posts, searchQuery, sortOption]);
+    }, [category, difficulty, posts, searchQuery, sortOption]);
 
     if (loading && posts.length === 0) {
         return (

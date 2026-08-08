@@ -12,6 +12,7 @@ import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalc
 import { ExerciseImage } from '../../../components/ExerciseImage';
 import { getExerciseCardMenuActions } from './exerciseCardMenu';
 import { ExerciseCardActionSheet } from './ExerciseCardActionSheet';
+import { formatSetTargetLabel } from './fiveThreeOneLabel';
 
 type ExerciseLogCardProps = {
   exercise: WorkoutExerciseLog;
@@ -88,6 +89,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   const menuActions = getExerciseCardMenuActions({
     hasProgression,
     progressionApplied,
+    progressionMode: progression?.assistanceMode,
     canRemove: Boolean(onRemoveExercise),
   });
 
@@ -111,7 +113,12 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     >
       <View style={styles.exerciseHeader}>
         <View style={styles.exerciseHeaderLeft}>
-          <ExerciseImage source={getExerciseImageSource(exercise.imageKey ?? undefined)} size={32} />
+          <ExerciseImage
+            source={getExerciseImageSource(exercise.imageKey ?? undefined)}
+            size={32}
+            presetId={exercise.presetId}
+            exerciseName={exercise.name}
+          />
           <View style={styles.exerciseTitleBlock}>
             <Text style={styles.exerciseTitle}>{exercise.name}</Text>
             <Text style={styles.exerciseMeta}>{`${exercise.setLogs.length}세트`}</Text>
@@ -183,7 +190,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                 },
               ]}
             >
-              <Text style={styles.setCircleLabel}>세트 {set.setNumber}</Text>
+              <Text style={styles.setCircleLabel}>
+                {`세트 ${set.setNumber} · ${formatSetTargetLabel({ targetReps: set.targetReps, isAmrap: set.isAmrap })}`}
+              </Text>
               <View style={{ position: 'relative', width: layout.circleSize, height: layout.circleSize }}>
                 {isTimerActive ? (
                   <View style={{ position: 'absolute', top: 0, left: 0, transform: [{ rotate: '-90deg' }] }}>
@@ -289,6 +298,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           );
         })}
       </View>
+      {exercise.setLogs.some((set) => set.isAmrap) ? (
+        <Text style={styles.setHintText}>+ 세트는 실패하지 말고 1~2회 여유를 남긴 채 가능한 만큼 수행하세요.</Text>
+      ) : null}
       {showHint ? <Text style={styles.setHintText}>세트 버튼을 길게 누르면 상세 설정을 열 수 있어요.</Text> : null}
       <ExerciseCardActionSheet
         visible={menuVisible}

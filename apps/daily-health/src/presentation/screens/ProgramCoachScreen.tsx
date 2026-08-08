@@ -10,7 +10,11 @@ import { buildCoachContext, type CoachConversationTurn } from '../../domain/prog
 import { prepareCoachRequest } from '../../domain/programCoach/coachRequest';
 import { parseCoachChangeRequest, type CoachChangeRequest } from '../../domain/programCoach/changeRequest';
 import { applyPartialChange } from '../../domain/programCoach/applyPartialChange';
+import { applyCoachChangeToDays } from '../../domain/programCoach/editingProgram';
+import { getCoachExerciseCatalog } from '../../domain/constants/coachExerciseCatalog';
 import { TAILSCALE_COACH_API_BASE_URL, TailscaleCoachGateway, type CoachAvailability } from '../../infrastructure/coach/TailscaleCoachGateway';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getBottomContentPadding } from '../layout/safeArea';
 
 const gateway = new TailscaleCoachGateway(TAILSCALE_COACH_API_BASE_URL);
 
@@ -18,6 +22,7 @@ export const ProgramCoachScreen: React.FC = () => {
   const { profile, updateProfile } = useProfileContext();
   const { programs, createProgram, updateProgram } = useProgramContext();
   const { sessions } = useWorkoutLogContext();
+  const insets = useSafeAreaInsets();
   const [availability, setAvailability] = useState<CoachAvailability>({ kind: 'unavailable', message: '맥북 AI 코치 연결을 확인하고 있습니다.' });
   const [checkingConnection, setCheckingConnection] = useState(true);
   const [asking, setAsking] = useState(false);
@@ -124,19 +129,31 @@ export const ProgramCoachScreen: React.FC = () => {
   const apply = () => {
     const program = selectedProgram;
     if (!program || !proposal || proposal.type === 'question') return;
-    if (proposal.type === 'partial') updateProgram(program.id, (current) => applyPartialChange(current, proposal));
-    else if (proposal.type === 'template') createProgram(buildCoachProgramDraft(proposal.templateId, Date.now()));
-    Alert.alert('변경 적용', proposal.summary);
-    setProposal(null);
+    try {
+      if (proposal.type === 'partial') updateProgram(program.id, (current) => applyPartialChange(current, proposal));
+      else if (proposal.type === 'replace') updateProgram(program.id, (current) => ({ ...current, days: applyCoachChangeToDays(current.days, proposal) }));
+      else if (proposal.type === 'template') createProgram(buildCoachProgramDraft(proposal.templateId, Date.now()));
+      Alert.alert('변경 적용', proposal.summary);
+      setProposal(null);
+    } catch (error) {
+      Alert.alert('적용하지 못했어요', error instanceof Error ? error.message : '알 수 없는 오류입니다.');
+    }
   };
+
+  const presetName = (presetId: string): string =>
+    getCoachExerciseCatalog().find((item) => item.presetId === presetId)?.name ?? presetId;
 
   const preview = proposal?.type === 'partial'
     ? `${proposal.presetId}: ${proposal.sets}세트 x ${proposal.reps}회, 휴식 ${proposal.restSeconds}초`
+    : proposal?.type === 'replace'
+    ? `${presetName(proposal.fromPresetId)} → ${presetName(proposal.toPresetId)}`
     : proposal?.type === 'template' ? `새 프로그램: ${proposal.templateId}` : null;
 
-  if (availability.kind !== 'ready') return <ScrollView contentContainerStyle={styles.container}><Text style={styles.title}>AI 운동 도우미</Text><Text style={styles.body}>맥북의 AI 모델을 Tailscale로 호출해 프로그램을 만들고 수정합니다.</Text><View style={styles.panel}><Text style={styles.modelName}>맥북 AI 코치 연결 필요</Text>{checkingConnection ? <ActivityIndicator color="#27AE60" /> : <Text style={styles.notice}>{availability.message}</Text>}<Text style={styles.secondaryNotice}>기록 분석을 켜면 현재 프로그램, 훈련 프로필, 최근 완료 기록과 대화가 내 MacBook AI 서비스로 전송됩니다. 로컬 모델 다운로드는 필요하지 않습니다.</Text><Pressable style={styles.button} onPress={() => void refreshConnection()}><Text style={styles.buttonText}>연결 다시 확인</Text></Pressable></View></ScrollView>;
+  const scrollContentStyle = [styles.container, { paddingBottom: getBottomContentPadding(24, insets.bottom) }];
 
-  return <ScrollView contentContainerStyle={styles.container}><Text style={styles.title}>AI 운동 도우미</Text><Text style={styles.body}>MacBook AI 코치 연결됨 · 동의한 기록과 최근 대화만 내 MacBook으로 전송됩니다.</Text><View style={styles.panel}><View style={styles.shareRow}><View style={styles.shareCopy}><Text style={styles.shareTitle}>최근 기록 분석 사용</Text><Text style={styles.secondaryNotice}>최근 완료 운동 6개와 대화 8턴을 근거로 제안합니다.</Text></View><Switch value={profile.aiCoachHistorySharingEnabled} onValueChange={toggleHistorySharing} trackColor={{ false: '#334155', true: '#1F7A45' }} thumbColor={profile.aiCoachHistorySharingEnabled ? '#86EFAC' : '#CBD5E1'} /></View></View><Pressable style={styles.button} onPress={create}><Text style={styles.buttonText}>내 조건으로 프로그램 만들기</Text></Pressable><View style={styles.programs}>{programs.map((program) => <Pressable key={program.id} onPress={() => setSelectedProgramId(program.id)} style={[styles.programChip, selectedProgram?.id === program.id && styles.programChipActive]}><Text style={styles.programText}>{program.name}</Text></Pressable>)}</View>{history.map((item, index) => <Text key={`${item.role}-${index}`} style={[styles.reply, item.role === 'user' && styles.userReply]}>{item.text}</Text>)}{asking && <View style={styles.waiting}><ActivityIndicator color="#27AE60" /><Text style={styles.secondaryNotice}>MacBook AI가 답변을 준비 중입니다. 최대 2분 정도 걸릴 수 있어요.</Text></View>}<TextInput value={message} onChangeText={setMessage} placeholder="예: 벤치를 더 근력 위주로 바꾸고 싶어" placeholderTextColor="#6B7280" style={styles.input} multiline /><Pressable style={styles.button} onPress={ask} disabled={asking}><Text style={styles.buttonText}>현재 프로그램에 물어보기</Text></Pressable>{preview ? <Text style={styles.preview}>변경 미리보기{`\n`}{preview}</Text> : null}{proposal && proposal.type !== 'question' ? <Pressable style={styles.button} onPress={apply}><Text style={styles.buttonText}>이 변경 적용</Text></Pressable> : null}</ScrollView>;
+  if (availability.kind !== 'ready') return <ScrollView contentContainerStyle={scrollContentStyle}><Text style={styles.title}>AI 운동 도우미</Text><Text style={styles.body}>맥북의 AI 모델을 Tailscale로 호출해 프로그램을 만들고 수정합니다.</Text><View style={styles.panel}><Text style={styles.modelName}>맥북 AI 코치 연결 필요</Text>{checkingConnection ? <ActivityIndicator color="#27AE60" /> : <Text style={styles.notice}>{availability.message}</Text>}<Text style={styles.secondaryNotice}>기록 분석을 켜면 현재 프로그램, 훈련 프로필, 최근 완료 기록과 대화가 내 MacBook AI 서비스로 전송됩니다. 로컬 모델 다운로드는 필요하지 않습니다.</Text><Pressable style={styles.button} onPress={() => void refreshConnection()}><Text style={styles.buttonText}>연결 다시 확인</Text></Pressable></View></ScrollView>;
+
+  return <ScrollView contentContainerStyle={scrollContentStyle}><Text style={styles.title}>AI 운동 도우미</Text><Text style={styles.body}>MacBook AI 코치 연결됨 · 동의한 기록과 최근 대화만 내 MacBook으로 전송됩니다.</Text><View style={styles.panel}><View style={styles.shareRow}><View style={styles.shareCopy}><Text style={styles.shareTitle}>최근 기록 분석 사용</Text><Text style={styles.secondaryNotice}>최근 완료 운동 6개와 대화 8턴을 근거로 제안합니다.</Text></View><Switch value={profile.aiCoachHistorySharingEnabled} onValueChange={toggleHistorySharing} trackColor={{ false: '#334155', true: '#1F7A45' }} thumbColor={profile.aiCoachHistorySharingEnabled ? '#86EFAC' : '#CBD5E1'} /></View></View><Pressable style={styles.button} onPress={create}><Text style={styles.buttonText}>내 조건으로 프로그램 만들기</Text></Pressable><View style={styles.programs}>{programs.map((program) => <Pressable key={program.id} onPress={() => setSelectedProgramId(program.id)} style={[styles.programChip, selectedProgram?.id === program.id && styles.programChipActive]}><Text style={styles.programText}>{program.name}</Text></Pressable>)}</View>{history.map((item, index) => <Text key={`${item.role}-${index}`} style={[styles.reply, item.role === 'user' && styles.userReply]}>{item.text}</Text>)}{asking && <View style={styles.waiting}><ActivityIndicator color="#27AE60" /><Text style={styles.secondaryNotice}>MacBook AI가 답변을 준비 중입니다. 최대 2분 정도 걸릴 수 있어요.</Text></View>}<TextInput value={message} onChangeText={setMessage} placeholder="예: 벤치를 더 근력 위주로 바꾸고 싶어" placeholderTextColor="#6B7280" style={styles.input} multiline /><Pressable style={styles.button} onPress={ask} disabled={asking}><Text style={styles.buttonText}>현재 프로그램에 물어보기</Text></Pressable>{preview ? <Text style={styles.preview}>변경 미리보기{`\n`}{preview}</Text> : null}{proposal && proposal.type !== 'question' ? <Pressable style={styles.button} onPress={apply}><Text style={styles.buttonText}>이 변경 적용</Text></Pressable> : null}</ScrollView>;
 };
 
 const styles = StyleSheet.create({

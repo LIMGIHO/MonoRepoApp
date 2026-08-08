@@ -6,7 +6,11 @@ const { withAndroidManifest, withMainActivity } = require('@expo/config-plugins'
 const PIP_MARKER = 'PipOverlayController';
 
 const PIP_IMPORTS = [
+  'import android.Manifest',
+  'import android.content.pm.PackageManager',
   'import android.content.res.Configuration',
+  'import androidx.core.app.ActivityCompat',
+  'import androidx.core.content.ContextCompat',
   'import expo.modules.pipandroid.PipOverlayController',
 ].join('\n');
 
@@ -32,6 +36,17 @@ const PIP_OVERRIDES = `
     super.onConfigurationChanged(newConfig)
     PipOverlayController.refreshRootLayout()
   }
+
+  // PiP 중 활성 세션을 유지하는 포그라운드 서비스(WorkoutKeepAliveService)의 알림을
+  // 실제로 보여주려면 API 33+에서 런타임 권한이 필요하다.
+  private fun requestNotificationPermissionIfNeeded() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+      != PackageManager.PERMISSION_GRANTED
+    ) {
+      ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+    }
+  }
 `;
 
 // 순수 문자열 변환(테스트 가능). 이미 주입돼 있으면 그대로 반환(멱등).
@@ -47,7 +62,7 @@ const injectPipIntoMainActivity = (contents) => {
   // 2) onCreate에서 액티비티 연결: super.onCreate(...) 직후.
   next = next.replace(
     /(super\.onCreate\([^)]*\)[ \t]*\n)/,
-    `$1    PipOverlayController.attachActivity(this)\n`
+    `$1    PipOverlayController.attachActivity(this)\n    requestNotificationPermissionIfNeeded()\n`
   );
 
   // 3) 오버라이드 메서드들을 클래스 마지막 닫는 중괄호 앞에 삽입.

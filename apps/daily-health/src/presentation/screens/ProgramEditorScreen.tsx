@@ -18,13 +18,17 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useProgramContext } from '../../application/contexts/ProgramContext';
+import { useWorkoutLogContext } from '../../application/contexts/WorkoutLogContext';
 import type {
   ExerciseReference,
   PresetExercise,
   ProgramDay,
   ProgramExercise,
+  ProgramEquipmentSettings,
   ProgramSettings,
   WorkoutProgram,
+  FiveThreeOneLift,
+  StrongLiftsFiveByFiveLift,
 } from '../../domain/entities/program';
 import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain/exerciseImageKeys';
 import { createId } from '../../utils/id';
@@ -33,13 +37,26 @@ import { OptionPills } from '../components/OptionPills';
 import { ToggleRow } from '../components/ToggleRow';
 import { ExerciseImage } from '../components/ExerciseImage';
 import { OneRepMaxSuggestModal } from '../components/OneRepMaxSuggestModal';
-import { ProgramCoachPanel } from '../components/ProgramCoachPanel';
-import { buildEditingProgram } from '../../domain/programCoach/editingProgram';
 import { getExerciseImageSource } from '../assets/exerciseImages';
 import { RootStackParamList } from '../navigation/types';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { usePremiumContext } from '../../application/contexts/PremiumContext';
 import { useNonPremiumInterstitial } from '../../infrastructure/ads/useNonPremiumInterstitial';
+import { FiveThreeOneSetupModal } from '../components/FiveThreeOneSetupModal';
+import { FiveThreeOneProgramGuide } from '../components/FiveThreeOneProgramGuide';
+import { StrongLiftsSetupModal } from '../components/StrongLiftsSetupModal';
+import {
+  applyFiveThreeOneAssistancePrescriptions,
+  getFiveThreeOneProgress,
+  isFiveThreeOneMainLift,
+  isFiveThreeOneProgram as detectFiveThreeOneProgram,
+  requiresFiveThreeOneTrainingMax,
+} from '../../domain/programProtocols/fiveThreeOne';
+import {
+  applyStrongLiftsStartingWeightsToProgram,
+  isStrongLiftsFiveByFiveProgram,
+  requiresStrongLiftsStartingWeights,
+} from '../../domain/programProtocols/strongLiftsFiveByFive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProgramEditor'>;
 
@@ -55,6 +72,24 @@ const CORE_PRESET_IDS = new Set([
   'plank',
   'running',
 ]);
+
+const STRONGLIFTS_LIFT_IDS = new Set<StrongLiftsFiveByFiveLift>([
+  'squat',
+  'bench-press',
+  'barbell-row',
+  'overhead-press',
+  'deadlift',
+]);
+
+const hasOnlyLegacyStrongLiftsDefaultWeights = (program: WorkoutProgram): boolean => {
+  if (program.protocol?.kind !== 'stronglifts-5x5') return false;
+  const liftExercises = program.days
+    .flatMap((day) => day.exercises)
+    .filter((exercise) => exercise.presetId && STRONGLIFTS_LIFT_IDS.has(exercise.presetId as StrongLiftsFiveByFiveLift));
+  return liftExercises.length > 0 && liftExercises.every(
+    (exercise) => exercise.weightKg === 20 && (exercise.setWeights ?? []).every((weight) => weight === 20),
+  );
+};
 
 const clampByMetric = (value: number, type: 'weight' | 'reps' | 'time' = 'reps', min = 1) => {
   const max = type === 'time' ? 36000 : 300; // 10 hours for time, 300 for reps
@@ -309,6 +344,9 @@ const roundToStep = (value: number, step: number): number => {
   return Math.round(rounded * 100) / 100;
 };
 
+// 바벨의 실중량은 원판 조합과 별개로 직접 설정한다.
+const BARBELL_WEIGHT_STEP_KG = 0.5;
+
 const normalizeRepsIncrementOnMetricChange = (value?: number | null): number => {
   if (!Number.isFinite(value)) {
     return 1;
@@ -344,6 +382,7 @@ const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
 export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const { programId } = route.params ?? {};
   const { programs, presets, createProgram, updateProgram, removeProgram, defaultSettings } = useProgramContext();
+  const { sessions } = useWorkoutLogContext();
   const { isActivePremium, loadingPremium } = usePremiumContext();
   const { showIfEligible: showInterstitial } = useNonPremiumInterstitial();
   const { width: windowWidth } = useWindowDimensions();
@@ -386,19 +425,75 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [repInputTarget, days]);
 
   const [oneRepMaxTarget, setOneRepMaxTarget] = useState<{ dayId: string; exerciseId: string } | null>(null);
-  const [coachVisible, setCoachVisible] = useState(false);
+  const [fiveThreeOneSetupVisible, setFiveThreeOneSetupVisible] = useState(false);
+  const [strongLiftsSetupVisible, setStrongLiftsSetupVisible] = useState(false);
 
-  // 코치는 저장된 프로그램이 아니라 지금 화면에서 편집 중인 내용을 근거로 답한다.
-  const editingProgram = useMemo(
-    () =>
-      buildEditingProgram({
-        id: existingProgram?.id ?? null,
-        name,
-        splitCount,
-        days,
-        settings,
-      }),
-    [days, existingProgram?.id, name, settings, splitCount]
+  const isFiveThreeOneProgram = detectFiveThreeOneProgram(existingProgram);
+  const isStrongLiftsProgram = isStrongLiftsFiveByFiveProgram(existingProgram);
+  const needsFiveThreeOneTrainingMax = requiresFiveThreeOneTrainingMax(existingProgram);
+  const needsStrongLiftsStartingWeights = requiresStrongLiftsStartingWeights(existingProgram);
+
+  useEffect(() => {
+    if (needsFiveThreeOneTrainingMax) {
+      setFiveThreeOneSetupVisible(true);
+    }
+  }, [existingProgram?.id, needsFiveThreeOneTrainingMax]);
+
+  useEffect(() => {
+    if (needsStrongLiftsStartingWeights) {
+      setStrongLiftsSetupVisible(true);
+    }
+  }, [existingProgram?.id, needsStrongLiftsStartingWeights]);
+
+  useEffect(() => {
+    const strongLiftsProtocol = existingProgram?.protocol;
+    if (!existingProgram || strongLiftsProtocol?.kind !== 'stronglifts-5x5') return;
+    if (!hasOnlyLegacyStrongLiftsDefaultWeights(existingProgram)) return;
+    const updatedProgram = applyStrongLiftsStartingWeightsToProgram(existingProgram, strongLiftsProtocol.startingWeightsKg);
+    setDays(updatedProgram.days);
+    updateProgram(
+      existingProgram.id,
+      () => updatedProgram,
+    );
+  }, [existingProgram, updateProgram]);
+
+  const fiveThreeOneProgress = useMemo(
+    () => (existingProgram?.protocol?.kind === 'five-three-one' ? getFiveThreeOneProgress({ program: existingProgram, sessions }) : null),
+    [existingProgram, sessions]
+  );
+
+  const saveFiveThreeOneTrainingMax = useCallback(
+    (trainingMaxKg: Record<FiveThreeOneLift, number>, equipment: ProgramEquipmentSettings) => {
+      if (!existingProgram) return;
+      setSettings((prev) => ({ ...prev, equipment: { ...equipment, availablePlates: [...equipment.availablePlates] } }));
+      updateProgram(existingProgram.id, (program) =>
+        applyFiveThreeOneAssistancePrescriptions({
+          ...program,
+          settings: {
+            ...program.settings,
+            equipment,
+          },
+          protocol: {
+            kind: 'five-three-one',
+            trainingMaxKg,
+            configuredAt: Date.now(),
+          },
+        })
+      );
+      setFiveThreeOneSetupVisible(false);
+    },
+    [existingProgram, updateProgram]
+  );
+
+  const saveStrongLiftsStartingWeights = useCallback(
+    (startingWeightsKg: Record<StrongLiftsFiveByFiveLift, number>) => {
+      if (!existingProgram) return;
+      const updatedProgram = applyStrongLiftsStartingWeightsToProgram(existingProgram, startingWeightsKg);
+      setDays(updatedProgram.days);
+      updateProgram(existingProgram.id, () => updatedProgram);
+      setStrongLiftsSetupVisible(false);
+    },
+    [existingProgram, updateProgram]
   );
 
   const oneRepMaxExercise = useMemo(() => {
@@ -1279,6 +1374,24 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
             </Pressable>
           </View>
         ) : null}
+        {isFiveThreeOneProgram ? (
+          <FiveThreeOneProgramGuide
+            protocol={existingProgram?.protocol?.kind === 'five-three-one' ? existingProgram.protocol : null}
+            progress={fiveThreeOneProgress}
+            onConfigure={() => setFiveThreeOneSetupVisible(true)}
+          />
+        ) : null}
+        {isStrongLiftsProgram ? (
+          <View style={styles.strongLiftsSetupCard}>
+            <View style={styles.strongLiftsSetupCopy}>
+              <Text style={styles.strongLiftsSetupTitle}>5×5 시작 중량</Text>
+              <Text style={styles.strongLiftsSetupDescription}>SBD 1RM 하나로 시작 중량을 다시 계산하거나, 운동별 값만 직접 수정할 수 있어요.</Text>
+            </View>
+            <Pressable style={styles.strongLiftsSetupButton} onPress={() => setStrongLiftsSetupVisible(true)}>
+              <Text style={styles.strongLiftsSetupButtonText}>5×5 1RM·시작 중량 설정</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={[styles.section, styles.sectionCompact]}>
           <View style={styles.sectionInlineHeader}>
             <Text style={styles.label}>프로그램 이름</Text>
@@ -1382,6 +1495,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               selectedDay.exercises.map((exercise, exerciseIndex) => {
                 const isExpanded = expandedExercises[exercise.id] ?? true;
                 const metricType = exercise.metricType ?? 'weight';
+                const isTmManagedExercise = isFiveThreeOneProgram && isFiveThreeOneMainLift(exercise.presetId);
                 const setTargets = normalizeSetTargets(exercise);
                 const uniformSet = setTargets.every((value) => value === setTargets[0]);
                 const unitLabel = metricType === 'time' ? '' : '회';
@@ -1389,9 +1503,15 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                   ? formatMetricValue(setTargets[0], metricType) + unitLabel
                   : `${formatMetricValue(Math.min(...setTargets), metricType)}~${formatMetricValue(Math.max(...setTargets), metricType)}${unitLabel}`;
                 const maxWeight = Math.max(0, Math.round((exercise.weightKg ?? 0) * 10) / 10);
+                const needsFiveThreeOneAssistanceWeight =
+                  isFiveThreeOneProgram && !isTmManagedExercise && metricType === 'weight' && maxWeight <= 0;
                 const weightSummary =
-                  metricType === 'time'
+                  isTmManagedExercise
+                    ? 'TM 자동 계산'
+                    : metricType === 'time'
                     ? '시간 운동'
+                    : needsFiveThreeOneAssistanceWeight
+                    ? '보조운동 시작 중량 설정 필요'
                     : `${maxWeight}kg 최고중량`;
                 const summaryParts = [
                   `${exercise.sets}세트`,
@@ -1416,6 +1536,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               customId: exercise.customId,
                             })
                           )}
+                          presetId={exercise.presetId}
+                          exerciseName={exercise.name}
                         />
                         <View style={styles.exerciseHeaderInfo}>
                           {renamingExerciseId === exercise.id ? (
@@ -1486,7 +1608,10 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 
                     {isExpanded && (
                       <>
-                        <View style={styles.metricSelectorRow}>
+                        <View
+                          style={[styles.metricSelectorRow, isTmManagedExercise && styles.tmManagedControl]}
+                          pointerEvents={isTmManagedExercise ? 'none' : 'auto'}
+                        >
                           <Text style={styles.sectionSubtitle}>기록 기준</Text>
                           <View style={styles.metricChipRow}>
                             {METRIC_OPTIONS.map((option) => {
@@ -1509,7 +1634,18 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                             })}
                           </View>
                         </View>
-                        <View style={styles.setSection}>
+                        {isTmManagedExercise ? (
+                          <View style={styles.tmManagedNotice}>
+                            <Text style={styles.tmManagedNoticeTitle}>TM 자동 관리</Text>
+                            <Text style={styles.tmManagedNoticeCopy}>
+                              세트·반복·중량은 Strength Cycle 주차와 TM으로 운동 시작 시 자동 계산됩니다. TM 설정에서만 변경하세요.
+                            </Text>
+                          </View>
+                        ) : null}
+                        <View
+                          style={[styles.setSection, isTmManagedExercise && styles.tmManagedControl]}
+                          pointerEvents={isTmManagedExercise ? 'none' : 'auto'}
+                        >
                           <View style={styles.setSectionHeader}>
                             <View>
                               <Text style={styles.sectionSubtitle}>세트 설정</Text>
@@ -1777,7 +1913,10 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                               </Pressable>
                             </View>
                           </View>
-                          <View style={styles.inlineControl}>
+                          <View
+                            style={[styles.inlineControl, isTmManagedExercise && styles.tmManagedControl]}
+                            pointerEvents={isTmManagedExercise ? 'none' : 'auto'}
+                          >
                             <Text style={styles.inlineControlLabel}>
                               {metricType === 'time' ? '증가 시간(초)' : '증량/증가'}
                             </Text>
@@ -1900,7 +2039,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
               label="바벨 무게(kg)"
               value={settings.equipment.barbellWeight}
               min={0}
-              step={settings.equipment.minPlateWeight ?? 0.5}
+              step={BARBELL_WEIGHT_STEP_KG}
               orientation="vertical"
               size="compact"
               editable
@@ -1909,7 +2048,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                   ...prev,
                   equipment: {
                     ...prev.equipment,
-                    barbellWeight: Math.max(0, roundToStep(value, prev.equipment.minPlateWeight ?? 0.5)),
+                    barbellWeight: Math.max(0, roundToStep(value, BARBELL_WEIGHT_STEP_KG)),
                   },
                 }))
               }
@@ -1929,8 +2068,6 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                   equipment: {
                     ...prev.equipment,
                     minPlateWeight: rounded,
-                    // 바벨/무게 입력도 함께 스냅
-                    barbellWeight: roundToStep(prev.equipment.barbellWeight, rounded),
                   },
                 }));
               }}
@@ -2107,9 +2244,6 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
       </ScrollView>
 
       <View style={styles.actionBar}>
-        <Pressable style={styles.coachButton} onPress={() => setCoachVisible(true)}>
-          <Text style={styles.coachButtonText}>AI 코치</Text>
-        </Pressable>
         <Pressable
           style={[styles.primaryButton, isSaving ? styles.primaryButtonDisabled : null]}
           onPress={handleSaveProgram}
@@ -2147,7 +2281,7 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                 return (
                   <Pressable style={styles.presetItem} onPress={() => handleSelectPreset(item)}>
                     <View style={styles.presetInfo}>
-                      <ExerciseImage source={imageSource} />
+                      <ExerciseImage source={imageSource} presetId={item.id} exerciseName={item.name} />
                       <View style={styles.presetCopy}>
                         <Text style={styles.presetName}>{item.name}</Text>
                         <Text style={styles.presetMeta}>
@@ -2242,11 +2376,18 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         onApply={handleApplyOneRepMaxSuggestion}
         onDismiss={() => setOneRepMaxTarget(null)}
       />
-      <ProgramCoachPanel
-        visible={coachVisible}
-        editingProgram={editingProgram}
-        onApplyDays={setDays}
-        onDismiss={() => setCoachVisible(false)}
+      <FiveThreeOneSetupModal
+        visible={fiveThreeOneSetupVisible}
+        protocol={existingProgram?.protocol?.kind === 'five-three-one' ? existingProgram.protocol : null}
+        equipment={settings.equipment}
+        onSave={saveFiveThreeOneTrainingMax}
+        onClose={() => setFiveThreeOneSetupVisible(false)}
+      />
+      <StrongLiftsSetupModal
+        visible={strongLiftsSetupVisible}
+        protocol={existingProgram?.protocol?.kind === 'stronglifts-5x5' ? existingProgram.protocol : null}
+        onSave={saveStrongLiftsStartingWeights}
+        onClose={() => setStrongLiftsSetupVisible(false)}
       />
     </SafeAreaView >
   );
@@ -2349,6 +2490,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
+  strongLiftsSetupCard: {
+    backgroundColor: '#10233D',
+    borderWidth: 1,
+    borderColor: '#1D4E89',
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+  },
+  strongLiftsSetupCopy: { gap: 4 },
+  strongLiftsSetupTitle: { color: '#DBEAFE', fontSize: 15, fontWeight: '800' },
+  strongLiftsSetupDescription: { color: '#BFDBFE', fontSize: 12, lineHeight: 18 },
+  strongLiftsSetupButton: { alignItems: 'center', borderRadius: 11, backgroundColor: '#2563EB', paddingVertical: 11 },
+  strongLiftsSetupButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   label: {
     color: '#E5E7EB',
     fontSize: 14,
@@ -2700,6 +2854,27 @@ const styles = StyleSheet.create({
   },
   setSection: {
     gap: 12,
+  },
+  tmManagedControl: {
+    opacity: 0.38,
+  },
+  tmManagedNotice: {
+    backgroundColor: '#12314D',
+    borderColor: '#2563EB',
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 3,
+    padding: 12,
+  },
+  tmManagedNoticeTitle: {
+    color: '#BFDBFE',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  tmManagedNoticeCopy: {
+    color: '#DBEAFE',
+    fontSize: 12,
+    lineHeight: 18,
   },
   setSectionHeader: {
     flexDirection: 'row',
@@ -3079,27 +3254,12 @@ const styles = StyleSheet.create({
   actionSpacer: {
     flex: 1,
   },
-  coachButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#7C3AED',
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-  },
-  coachButtonText: {
-    color: '#C4B5FD',
-    fontSize: 15,
-    fontWeight: '800',
-  },
   primaryButton: {
     flex: 1,
     backgroundColor: '#27AE60',
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
-    marginLeft: 12,
   },
   primaryButtonDisabled: {
     opacity: 0.6,

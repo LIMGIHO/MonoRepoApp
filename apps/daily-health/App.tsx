@@ -8,7 +8,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView as RootSafeAreaView } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 
 import { AuthProviderComponent, useAuthContext } from './src/application/contexts/AuthContext';
@@ -38,6 +38,7 @@ import { ProgramCoachScreen } from './src/presentation/screens/ProgramCoachScree
 import { PremiumProvider } from './src/application/contexts/PremiumContext';
 import { communityTabButtonRef } from './src/presentation/navigation/tabButtonRefs';
 import { update } from '@packages/lib';
+import { BuildSeal } from '@packages/ui/native';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -229,6 +230,8 @@ export default function App(): React.ReactElement {
   const policyUrlFromExtra = typeof extra.updatePolicyUrl === 'string' ? extra.updatePolicyUrl.trim() : '';
   const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
   const currentVersion = Constants.expoConfig?.version ?? '0.0.0';
+  const buildAuthor = typeof extra.buildAuthor === 'string' ? extra.buildAuthor : 'Giho';
+  const buildDate = typeof extra.buildDate === 'string' ? extra.buildDate : undefined;
 
   update.useUpdatePrompt({
     currentVersion,
@@ -270,10 +273,12 @@ export default function App(): React.ReactElement {
                 <ProgramProvider>
                   <ProgramSharingProvider>
                     <WorkoutLogProvider>
-                      <NavigationContainer theme={navigationTheme}>
-                        <StatusBar style="light" backgroundColor="#050607" translucent={false} />
-                        <RootNavigator />
-                      </NavigationContainer>
+                      <RootSafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: '#050607' }}>
+                        <NavigationContainer theme={navigationTheme}>
+                          <StatusBar style="light" backgroundColor="#050607" translucent={false} />
+                          <RootNavigator />
+                        </NavigationContainer>
+                      </RootSafeAreaView>
                     </WorkoutLogProvider>
                   </ProgramSharingProvider>
                 </ProgramProvider>
@@ -281,6 +286,13 @@ export default function App(): React.ReactElement {
             </AccessibilityProvider>
           </ProfileProvider>
         </AuthProviderComponent>
+        <BuildSeal
+          version={currentVersion}
+          author={buildAuthor}
+          buildDate={buildDate}
+          position="left"
+          bottom={12}
+        />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

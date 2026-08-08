@@ -574,8 +574,13 @@ export const ProgramListScreen: React.FC = () => {
             },
             {
               text: '기록 완료 후 다음 분할',
-              onPress: () => {
-                completeSession(pendingPastSession.id);
+              onPress: async () => {
+                try {
+                  await completeSession(pendingPastSession.id);
+                } catch {
+                  Alert.alert('운동 완료 실패', '기록을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.');
+                  return;
+                }
                 const nextTarget = resolveNextDayId(pendingPastSession.programId, pendingDayId) ?? pendingDayId;
                 handleOpenWorkoutLog(pendingPastSession.programId, nextTarget, { autoStart: true, date: todayKey });
               },
@@ -604,8 +609,13 @@ export const ProgramListScreen: React.FC = () => {
             },
             {
               text: '기록 완료 후 다음 분할',
-              onPress: () => {
-                completeSession(recentSession.id);
+              onPress: async () => {
+                try {
+                  await completeSession(recentSession.id);
+                } catch {
+                  Alert.alert('운동 완료 실패', '기록을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.');
+                  return;
+                }
                 const nextTarget = resolveNextDayId(recentSession.programId, fallbackDayId) ?? fallbackDayId;
                 goToDay(nextTarget, true);
               },
@@ -721,13 +731,6 @@ export const ProgramListScreen: React.FC = () => {
           onReplayTutorial={handleReplayHomeCoach}
           createButtonRef={createProgramButtonRef}
         />
-        <Pressable
-          onPress={() => navigation.navigate('ProgramCoach' as never)}
-          style={{ marginHorizontal: 20, marginBottom: 16, padding: 14, borderRadius: 14, backgroundColor: '#123525', borderWidth: 1, borderColor: '#27AE60' }}
-        >
-          <Text style={{ color: '#86EFAC', textAlign: 'center', fontWeight: '800' }}>AI 운동 도우미로 프로그램 만들기</Text>
-        </Pressable>
-
         {sortedPrograms.length === 0 ? (
           <ProgramListEmptyState onCreate={handleCreate} canCreate={!isGuest} />
         ) : (

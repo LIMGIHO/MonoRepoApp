@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+const appSource = readFileSync('App.tsx', 'utf8');
+const loginSource = readFileSync('src/presentation/screens/LoginScreen.tsx', 'utf8');
+const appConfig = JSON.parse(readFileSync('app.json', 'utf8')) as {
+  expo: {
+    version: string;
+    ios: { buildNumber: string };
+    android: { versionCode: number };
+    extra: { buildAuthor?: string; buildDate?: string };
+  };
+};
+const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as {
+  dependencies: Record<string, string>;
+};
+
+describe('헬스독 빌드 뱃지', () => {
+  it('모든 화면 위에 공용 BuildSeal을 현재 앱 버전과 빌드 정보로 표시한다', () => {
+    expect(appSource).toContain("import { BuildSeal } from '@packages/ui/native';");
+    expect(appSource).toContain('<BuildSeal');
+    expect(appSource).toContain('version={currentVersion}');
+    expect(appSource).toContain('author={buildAuthor}');
+    expect(appSource).toContain('buildDate={buildDate}');
+    expect(loginSource).not.toContain('versionBadge');
+  });
+
+  it('배포 버전과 네이티브 빌드 번호를 1.4.3으로 올린다', () => {
+    expect(appConfig.expo.version).toBe('1.4.3');
+    expect(appConfig.expo.ios.buildNumber).toBe('2');
+    expect(appConfig.expo.android.versionCode).toBe(16);
+    expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-06' });
+    expect(packageJson.dependencies['@packages/ui']).toBe('workspace:*');
+  });
+});

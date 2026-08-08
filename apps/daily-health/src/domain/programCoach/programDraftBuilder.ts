@@ -1,6 +1,7 @@
 import { getCoachExerciseCatalog } from '../constants/coachExerciseCatalog';
 import { STRONGLIFTS_FIVE_BY_FIVE_NOTES } from '../constants/strongLiftsFiveByFive';
 import type { ExerciseMetricType, ProgramDay, ProgramDraft, ProgramExercise } from '../entities/program';
+import { STRENGTH_CYCLE_PROGRAM_NAME } from '../programTemplates/strengthCycle';
 import type { ProgramTemplateId } from './templateSelection';
 
 const exercise = (
@@ -120,15 +121,25 @@ const buildPplHypertrophy = (): Pick<ProgramDraft, 'name' | 'splitCount' | 'days
   ],
 });
 
-const buildFiveThreeOne = (): Pick<ProgramDraft, 'name' | 'splitCount' | 'days'> => ({
-  name: '5/3/1 근력 4일',
+const buildFiveThreeOne = (configuredAt: number): Pick<ProgramDraft, 'name' | 'splitCount' | 'days' | 'protocol'> => ({
+  name: STRENGTH_CYCLE_PROGRAM_NAME,
   splitCount: 4,
   days: [
-    day('coach-531-squat', '스쿼트', [exercise('squat', 3, 5, 180), exercise('romanian-deadlift', 3, 8, 120), exercise('plank', 3, 45, 60, 'time')]),
-    day('coach-531-bench', '벤치 프레스', [exercise('bench-press', 3, 5, 180), exercise('dumbbell-bench', 3, 10, 90), exercise('barbell-row', 3, 10, 90)]),
-    day('coach-531-deadlift', '데드리프트', [exercise('deadlift', 3, 5, 180), exercise('front-squat', 3, 8, 120), exercise('leg-raise', 3, 12, 60)]),
     day('coach-531-press', '오버헤드 프레스', [exercise('overhead-press', 3, 5, 180), exercise('pull-up', 3, 8, 90), exercise('shoulder-lateral-raise', 3, 15, 60)]),
+    day('coach-531-deadlift', '데드리프트', [exercise('deadlift', 3, 5, 180), exercise('front-squat', 3, 8, 120), exercise('leg-raise', 3, 12, 60)]),
+    day('coach-531-bench', '벤치 프레스', [exercise('bench-press', 3, 5, 180), exercise('dumbbell-bench', 3, 10, 90), exercise('barbell-row', 3, 10, 90)]),
+    day('coach-531-squat', '스쿼트', [exercise('squat', 3, 5, 180), exercise('romanian-deadlift', 3, 8, 120), exercise('plank', 3, 45, 60, 'time')]),
   ],
+  protocol: {
+    kind: 'five-three-one',
+    configuredAt,
+    trainingMaxKg: {
+      squat: 0,
+      'bench-press': 0,
+      deadlift: 0,
+      'overhead-press': 0,
+    },
+  },
 });
 
 export const buildCoachProgramDraft = (templateId: ProgramTemplateId, appliedAt: number): ProgramDraft => {
@@ -139,7 +150,7 @@ export const buildCoachProgramDraft = (templateId: ProgramTemplateId, appliedAt:
       : templateId === 'ppl-hypertrophy-v1'
         ? buildPplHypertrophy()
         : templateId === 'five-three-one-strength-v1'
-          ? buildFiveThreeOne()
+          ? buildFiveThreeOne(appliedAt)
       : null;
 
   if (!template) {

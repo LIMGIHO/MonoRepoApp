@@ -29,6 +29,7 @@ export type ProgramExercise = {
   reps: number;
   setTargets?: number[];
   setWeights?: number[];
+  amrapSetIndexes?: boolean[];
   restSeconds: number;
   weightKg: number;
   imageKey?: string;
@@ -81,6 +82,39 @@ export type ProgramSettings = {
 
 export type ProgramOrigin = 'manual' | 'community' | 'ai';
 
+export type FiveThreeOneLift = 'squat' | 'bench-press' | 'deadlift' | 'overhead-press';
+
+export type StrongLiftsFiveByFiveLift = FiveThreeOneLift | 'barbell-row';
+
+export type FiveThreeOneAssistanceProgressionMode = 'tm' | 'hold';
+
+export type FiveThreeOneProtocol = {
+  kind: 'five-three-one';
+  trainingMaxKg: Record<FiveThreeOneLift, number>;
+  configuredAt: number;
+  /** 보조운동별 다음 사이클 TM 증량 반영 여부. 없는 운동은 TM 연동이 기본이다. */
+  assistanceProgressionByExerciseId?: Record<string, FiveThreeOneAssistanceProgressionMode>;
+};
+
+export type StrongLiftsFiveByFiveProtocol = {
+  kind: 'stronglifts-5x5';
+  /** 운동별 1RM을 10RM 수준으로 환산한 첫 세션 중량. */
+  startingWeightsKg: Record<StrongLiftsFiveByFiveLift, number>;
+  configuredAt: number;
+};
+
+export type ProgramProtocol = FiveThreeOneProtocol | StrongLiftsFiveByFiveProtocol;
+
+export type FiveThreeOneSessionSnapshot = {
+  kind: 'five-three-one';
+  cycle: number;
+  week: 1 | 2 | 3 | 4;
+  trainingMaxKg: number;
+  isDeload: boolean;
+  /** 최소 반복 실패 뒤 같은 주차·리프트 재시도를 선택한 완료 세션이다. */
+  minimumRepFailure?: boolean;
+};
+
 export type AiProgramMetadata = {
   templateId: string;
   templateVersion: number;
@@ -97,6 +131,7 @@ export type WorkoutProgram = {
   isDefault?: boolean;
   origin?: ProgramOrigin;
   aiMetadata?: AiProgramMetadata;
+  protocol?: ProgramProtocol;
   createdAt: number;
   updatedAt: number;
 };
@@ -110,6 +145,7 @@ export type ProgramDraft = {
   isDefault?: boolean;
   origin?: ProgramOrigin;
   aiMetadata?: AiProgramMetadata;
+  protocol?: ProgramProtocol;
 };
 
 export type ProgramSummary = Pick<WorkoutProgram, 'id' | 'name' | 'splitCount' | 'updatedAt' | 'isDefault'>;

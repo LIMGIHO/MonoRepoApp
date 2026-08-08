@@ -255,6 +255,7 @@ const CommunityScreenContent: React.FC = () => {
                   splitCount: post.program.splitCount,
                   days: post.program.days,
                   settings: post.program.settings,
+                  protocol: post.program.protocol,
                 });
                 // 다운로드 수 업데이트는 실패해도 "가져오기" 성공에는 영향이 없어야 함
                 incrementDownloads(postId).catch((e) => {

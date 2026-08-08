@@ -1,5 +1,6 @@
 import { getCoachExerciseCatalog } from '../constants/coachExerciseCatalog';
 import type { ProgramDay, ProgramSettings, WorkoutProgram } from '../entities/program';
+import { createId } from '../../utils/id';
 import type { CoachChangeRequest } from './changeRequest';
 
 export type EditingProgramInput = {
@@ -46,10 +47,52 @@ export const buildEditingProgram = ({
  */
 export const applyCoachChangeToDays = (
   days: ProgramDay[],
-  change: CoachChangeRequest
+  change: CoachChangeRequest,
+  createExerciseId: () => string = () => createId('exercise'),
 ): ProgramDay[] => {
   if (change.type === 'question' || change.type === 'template') {
     throw new Error('이 제안은 편집 중인 프로그램에 바로 반영할 수 없습니다.');
+  }
+
+  if (change.type === 'add') {
+    const targetDay = days.find((day) => day.title === change.dayTitle);
+    if (!targetDay) {
+      throw new Error('운동을 추가할 요일을 찾지 못했습니다.');
+    }
+    const addition = getCoachExerciseCatalog().find((item) => item.presetId === change.presetId);
+    if (!addition) {
+      throw new Error('추가할 운동을 찾지 못했습니다.');
+    }
+    // AI는 사용자의 실제 작업 중량을 알 수 없으므로, 추가 운동의 시작 중량을 추측하지 않는다.
+    const weightKg = 0;
+    const restSeconds = change.restSeconds ?? (addition.primaryMuscle === '전신' ? 150 : 90);
+    return days.map((day) =>
+      day.id !== targetDay.id
+        ? day
+        : {
+          ...day,
+          exercises: [
+            ...day.exercises,
+            {
+              id: createExerciseId(),
+              presetId: addition.presetId,
+              name: addition.name,
+              sets: change.sets,
+              reps: change.reps,
+              setTargets: Array.from({ length: change.sets }, () => change.reps),
+              setWeights: Array.from({ length: change.sets }, () => weightKg),
+              restSeconds,
+              weightKg,
+              imageKey: addition.imageKey,
+              notes: null,
+              offlineNotes: null,
+              referenceResources: [],
+              autoIncrementKg: addition.equipment === 'bodyweight' ? 0 : 2.5,
+              metricType: 'weight',
+            },
+          ],
+        }
+    );
   }
 
   const targetPresetId = change.type === 'partial' ? change.presetId : change.fromPresetId;

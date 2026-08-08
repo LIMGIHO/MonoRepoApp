@@ -57,6 +57,20 @@ import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
 import { useNonPremiumRewarded } from '../../../infrastructure/ads/useNonPremiumRewarded';
+import {
+  buildFiveThreeOneSessionPlan,
+  getFiveThreeOneAssistanceProgressionMode,
+  getFiveThreeOneMainLiftFailure,
+  getFiveThreeOneSessionStatusLabel,
+  isFiveThreeOneProtocolManagedExercise,
+  reduceFiveThreeOneTrainingMax,
+  requiresFiveThreeOneTrainingMax,
+  setFiveThreeOneAssistanceProgressionMode,
+} from '../../../domain/programProtocols/fiveThreeOne';
+import {
+  isStrongLiftsFiveByFiveProgram,
+  requiresStrongLiftsStartingWeights,
+} from '../../../domain/programProtocols/strongLiftsFiveByFive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
@@ -328,7 +342,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [newExerciseWeight, setNewExerciseWeight] = useState(0);
   const [newExerciseMetricType, setNewExerciseMetricType] = useState<AddExerciseMetricMode>('weight');
   const [activeTimeSet, setActiveTimeSet] = useState<ActiveTimeSetState | null>(null);
-  const timeSetIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const timeSetIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [coachVisible, setCoachVisible] = useState(false);
   const [coachIndex, setCoachIndex] = useState(0);
   const [coachOverlayVersion, setCoachOverlayVersion] = useState(0);
@@ -349,6 +363,63 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     return anySessionOnDate;
   }, [getSessionFor, selectedDate, selectedDayId, selectedProgram, sessions]);
   const sessionId = activeSession?.id ?? null;
+
+  useEffect(() => {
+    if (
+      !activeSession ||
+      activeSession.status !== 'in-progress' ||
+      activeSession.protocolSession?.kind !== 'five-three-one' ||
+      !selectedProgram ||
+      !selectedDay
+    ) {
+      return;
+    }
+    const plan = buildFiveThreeOneSessionPlan({ program: selectedProgram, day: selectedDay, sessions });
+    if (!plan) return;
+    const priorSession = sessions
+      .filter(
+        (session) =>
+          session.id !== activeSession.id &&
+          session.programId === activeSession.programId &&
+          session.dayId === activeSession.dayId &&
+          session.status === 'completed' &&
+          (session.startedAt ?? 0) < activeSession.startedAt
+      )
+      .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0];
+    if (!priorSession) return;
+
+    let changed = false;
+    const exerciseLogs = activeSession.exerciseLogs.map((exercise) => {
+      const previous = priorSession.exerciseLogs.find((candidate) => candidate.programExerciseId === exercise.programExerciseId);
+      const shouldAdvance =
+        !isFiveThreeOneProtocolManagedExercise(plan, exercise.programExerciseId) &&
+        exercise.progression?.assistanceMode === 'tm' &&
+        exercise.weightIncrementKg != null &&
+        exercise.weightIncrementKg > 0 &&
+        previous &&
+        previous.setLogs.every((set) => set.status === 'completed' && set.actualReps >= set.targetReps) &&
+        exercise.setLogs.every((set) => set.status === 'pending');
+      if (!shouldAdvance) return exercise;
+      const nextWeights = previous.setLogs.map((set) => Math.round((set.actualWeightKg + (exercise.weightIncrementKg ?? 0)) * 10) / 10);
+      if (exercise.setLogs.every((set, index) => set.targetWeightKg === (nextWeights[index] ?? nextWeights[0]))) return exercise;
+      changed = true;
+      return {
+        ...exercise,
+        setLogs: exercise.setLogs.map((set, index) => ({
+          ...set,
+          targetWeightKg: nextWeights[index] ?? nextWeights[0],
+          actualWeightKg: nextWeights[index] ?? nextWeights[0],
+        })),
+      };
+    });
+    if (changed) {
+      updateSession(activeSession.id, (session) => ({ ...session, exerciseLogs }));
+    }
+  }, [activeSession, selectedDay, selectedProgram, sessions, updateSession]);
+  const fiveThreeOneSessionStatus =
+    activeSession?.protocolSession?.kind === 'five-three-one'
+      ? getFiveThreeOneSessionStatusLabel(activeSession.protocolSession)
+      : null;
 
   const handleConfirmSessionDateChange = useCallback(
     async (nextDateKey: string) => {
@@ -949,8 +1020,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
 
   const startRestTimer = useCallback(
-    (exercise: WorkoutExerciseLog, setId: string) => {
-      restTimer.startRestTimer(exercise, setId);
+    (exercise: WorkoutExerciseLog, setId: string, defaultRestSeconds?: number) => {
+      restTimer.startRestTimer(exercise, setId, defaultRestSeconds);
     },
     [restTimer]
   );
@@ -961,6 +1032,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const clearRestNotifications = useCallback(() => {
     skipRestTimer();
     dismissRestMessage();
+    if (Platform.OS === 'android') {
+      PipAndroid.setSessionActive(false);
+      PipAndroid.updatePipState('', null, false, null);
+      PipAndroid.setPipActionsEnabled(false);
+    }
   }, [dismissRestMessage, skipRestTimer]);
 
   const resolveDefaultWeightIncrement = useCallback(() => {
@@ -1350,6 +1426,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!selectedProgram || !selectedDay) {
         return;
       }
+      if (requiresFiveThreeOneTrainingMax(selectedProgram)) {
+        navigation.navigate('ProgramEditor', { programId: selectedProgram.id });
+        return;
+      }
+      if (requiresStrongLiftsStartingWeights(selectedProgram)) {
+        navigation.navigate('ProgramEditor', { programId: selectedProgram.id });
+        return;
+      }
       const executeStart = (dayOverride?: ProgramDay, dateOverride?: string, applyAutoProgression = true) => {
         performStart(dayOverride ?? selectedDay, dateOverride ?? selectedDate, forceNew, applyAutoProgression);
       };
@@ -1371,9 +1455,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
             {
               label: '이전 운동 완료 처리하고 오늘 운동 시작',
               tone: 'primary',
-              onPress: () => {
+              onPress: async () => {
                 clearRestNotifications();
-                completeSession(latestInProgressSession.id);
+                try {
+                  await completeSession(latestInProgressSession.id);
+                } catch {
+                  Alert.alert('운동 완료 실패', '기록을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.');
+                  return;
+                }
                 executeStart(undefined, selectedDate, true);
               },
             },
@@ -1527,14 +1616,17 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
       setEditingSet(null);
       if (currentSession.status === 'in-progress') {
-        startRestTimer(exercise, setId);
+        const failedStrongLiftsSet =
+          isStrongLiftsFiveByFiveProgram(selectedProgram ?? undefined) &&
+          (setLog.status === 'failed' || setLog.actualReps < setLog.targetReps);
+        startRestTimer(exercise, setId, failedStrongLiftsSet ? 300 : undefined);
       }
       const nextTarget = getNextSetTarget(exerciseId, setId);
       if (nextTarget) {
         scrollToSetKey(makeSetKey(nextTarget.exerciseId, nextTarget.setId));
       }
     },
-    [activeSession, activeTimeSet, getNextSetTarget, scrollToSetKey, sessionId, startRestTimer, updateSession, sessions]
+    [activeSession, activeTimeSet, getNextSetTarget, scrollToSetKey, selectedProgram, sessionId, startRestTimer, updateSession, sessions]
   );
 
   const handleCompleteNextPendingSet = useCallback(() => {
@@ -1603,6 +1695,55 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     return null;
   }, [activeTimeSet?.remaining, restTimer.restTimer?.secondsRemaining]);
 
+  // PiP 네이티브 알람 재무장을 위한 인스턴스 식별자. remaining 값의 대소 비교로 "새 타이머
+  // 시작"을 추론하면, 백그라운드에서 밀린 세트 완료를 짧은 간격으로 연달아 반영할 때
+  // remaining이 같은 값 근처를 오가며 알람이 반복 발화할 수 있다. 휴식/타임세트 인스턴스마다
+  // 고유한 토큰(만료 시각 포함)을 네이티브로 보내, 토큰이 실제로 바뀔 때만 재무장하게 한다.
+  const pipTimerToken = useMemo(() => {
+    if (activeTimeSet) {
+      return `time:${activeTimeSet.exerciseId}:${activeTimeSet.setId}:${activeTimeSet.phaseEndsAt}`;
+    }
+    if (restTimer.restTimer) {
+      return `rest:${restTimer.restTimer.exerciseId}:${restTimer.restTimer.setId}:${restTimer.restTimer.expiresAt}`;
+    }
+    return null;
+  }, [activeTimeSet, restTimer.restTimer]);
+
+  const isDrainingNextSetRef = useRef(false);
+
+  // PiP 탭이 백그라운드에서 JS 브릿지가 멈춰 유실되는 것에 대한 안전망.
+  // 네이티브가 탭 횟수를 누적해두면(PipOverlayController.pendingNextSetTaps), 여기서 그만큼
+  // 순차적으로 세트 완료를 따라잡는다. 라이브 이벤트와 포그라운드 복귀 시 양쪽에서 호출된다.
+  const drainQueuedNextSetTaps = useCallback(() => {
+    if (Platform.OS !== 'android' || isDrainingNextSetRef.current) {
+      return;
+    }
+    let count = 0;
+    try {
+      count = PipAndroid.consumeQueuedNextSetTaps?.() ?? 0;
+    } catch {
+      count = 0;
+    }
+    if (count <= 0) {
+      return;
+    }
+    isDrainingNextSetRef.current = true;
+    let remaining = count;
+    const step = () => {
+      remaining -= 1;
+      if (nextPendingTarget) {
+        pipScrollTargetRef.current = nextPendingTarget;
+      }
+      handleCompleteNextPendingSet();
+      if (remaining > 0) {
+        setTimeout(step, 80);
+      } else {
+        isDrainingNextSetRef.current = false;
+      }
+    };
+    step();
+  }, [handleCompleteNextPendingSet, nextPendingTarget]);
+
   useEffect(() => {
     if (Platform.OS !== 'android') {
       return;
@@ -1612,6 +1753,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       if (nextAppState !== 'active') {
         return;
       }
+      drainQueuedNextSetTaps();
       const target = pipScrollTargetRef.current;
       if (!target) {
         return;
@@ -1622,7 +1764,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     });
 
     return () => subscription.remove();
-  }, [scrollToSetKey]);
+  }, [drainQueuedNextSetTaps, scrollToSetKey]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -1636,9 +1778,9 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
 
-    PipAndroid.updatePipState(nextPendingLabel, pipRemainingSeconds, Boolean(nextPendingTarget));
+    PipAndroid.updatePipState(nextPendingLabel, pipRemainingSeconds, Boolean(nextPendingTarget), pipTimerToken);
     PipAndroid.setPipActionsEnabled(Boolean(nextPendingTarget));
-  }, [activeSession, nextPendingLabel, nextPendingTarget, pipRemainingSeconds, sessionForSelectedDate?.status]);
+  }, [activeSession, nextPendingLabel, nextPendingTarget, pipRemainingSeconds, pipTimerToken, sessionForSelectedDate?.status]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -1660,10 +1802,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
           return;
         }
         pipNextSetThrottleRef.current = now;
-        if (nextPendingTarget) {
-          pipScrollTargetRef.current = nextPendingTarget;
-        }
-        handleCompleteNextPendingSet();
+        drainQueuedNextSetTaps();
       }
       if (event?.action === 'alarm-finished') {
         const now = Date.now();
@@ -1676,7 +1815,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     });
 
     return () => subscription?.remove?.();
-  }, [handleCompleteNextPendingSet, nextPendingTarget]);
+  }, [drainQueuedNextSetTaps]);
 
   const openCompletionIntensityModal = useCallback(() => {
     setCompletionIntensityModalVisible(true);
@@ -1745,6 +1884,68 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
 
       if (currentSession.status === 'completed') {
         Alert.alert('완료된 세션이에요', '기록을 수정하려면 하단의 완료 취소를 먼저 눌러주세요.');
+        return;
+      }
+
+      const programDay = selectedProgram?.days.find((day) => day.id === currentSession.dayId);
+      const protocolPlan = selectedProgram && programDay
+        ? buildFiveThreeOneSessionPlan({ program: selectedProgram, day: programDay, sessions })
+        : null;
+      const selectedExercise = currentSession.exerciseLogs.find((exercise) => exercise.id === exerciseId);
+      const isFiveThreeOneAssistance = Boolean(
+        currentSession.protocolSession?.kind === 'five-three-one' &&
+          selectedProgram &&
+          selectedExercise &&
+          protocolPlan &&
+          !isFiveThreeOneProtocolManagedExercise(protocolPlan, selectedExercise.programExerciseId)
+      );
+
+      if (isFiveThreeOneAssistance && selectedProgram && selectedExercise && protocolPlan) {
+        const currentMode = selectedExercise.progression?.assistanceMode ?? getFiveThreeOneAssistanceProgressionMode(
+          selectedProgram,
+          selectedExercise.programExerciseId
+        );
+        const nextMode = currentMode === 'tm' ? 'hold' : 'tm';
+        const lastSuccessfulExercise = sessions
+          .filter(
+            (session) =>
+              session.id !== currentSession.id &&
+              session.programId === currentSession.programId &&
+              session.dayId === currentSession.dayId &&
+              session.status === 'completed' &&
+              (session.startedAt ?? 0) < (currentSession.startedAt ?? 0)
+          )
+          .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0]
+          ?.exerciseLogs.find((exercise) => exercise.programExerciseId === selectedExercise.programExerciseId);
+        const incrementKg = selectedExercise.weightIncrementKg ?? 0;
+        const nextWeights = nextMode === 'tm'
+          ? lastSuccessfulExercise
+            ? lastSuccessfulExercise.setLogs.map((set) => Math.round((set.actualWeightKg + incrementKg) * 10) / 10)
+            : protocolPlan.assistancePrescriptions[selectedExercise.programExerciseId]?.weightKg == null
+              ? null
+              : selectedExercise.setLogs.map(() => protocolPlan.assistancePrescriptions[selectedExercise.programExerciseId].weightKg)
+          : lastSuccessfulExercise?.setLogs.map((set) => set.actualWeightKg) ?? null;
+
+        updateProgram(selectedProgram.id, (program) =>
+          setFiveThreeOneAssistanceProgressionMode(program, selectedExercise.programExerciseId, nextMode)
+        );
+        updateSession(sessionId, (session) => ({
+          ...session,
+          exerciseLogs: session.exerciseLogs.map((exercise) => {
+            if (exercise.id !== exerciseId) return exercise;
+            return {
+              ...exercise,
+              setLogs: nextWeights
+                ? exercise.setLogs.map((set, index) =>
+                    set.status === 'completed'
+                      ? set
+                      : { ...set, targetWeightKg: nextWeights[index] ?? nextWeights[0], actualWeightKg: nextWeights[index] ?? nextWeights[0] }
+                  )
+                : exercise.setLogs,
+              progression: { ...exercise.progression, assistanceMode: nextMode },
+            };
+          }),
+        }));
         return;
       }
 
@@ -1831,7 +2032,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         }),
       }));
     },
-    [activeSession, sessionId, updateSession]
+    [selectedProgram, sessionId, sessions, updateProgram, updateSession]
   );
 
   const handleDismissEditingSet = useCallback(() => {
@@ -1936,16 +2137,76 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         }
       }
       clearRestNotifications();
-      completeSession(sessionId, timestamp);
+      await completeSession(sessionId, timestamp);
     } finally {
       isCompletingSessionRef.current = false;
       setIsCompletingSession(false);
     }
   }, [clearRestNotifications, completeSession, isActivePremium, sessionId, showRewarded]);
 
-  const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean }) => {
+  const handleComplete = useCallback(async (options?: { skipTimePrompt?: boolean; skipFailurePrompt?: boolean }) => {
     if (!sessionId) return;
     if (isCompletingSessionRef.current) return;
+    const failure =
+      !options?.skipFailurePrompt && activeSession && selectedProgram
+        ? getFiveThreeOneMainLiftFailure({ program: selectedProgram, session: activeSession })
+        : null;
+    if (failure && activeSession && selectedProgram) {
+      const completeWithFailureDecision = async (decision: 'retry' | 'reduce-tm' | 'continue') => {
+        if (decision !== 'continue') {
+          await updateSession(sessionId, (session) => ({
+            ...session,
+            protocolSession:
+              session.protocolSession?.kind === 'five-three-one'
+                ? { ...session.protocolSession, minimumRepFailure: true }
+                : session.protocolSession,
+          }));
+        }
+        if (decision === 'reduce-tm') {
+          updateProgram(selectedProgram.id, (program) => {
+            if (program.protocol?.kind !== 'five-three-one') {
+              return program;
+            }
+            return {
+              ...program,
+              protocol: {
+                ...program.protocol,
+                trainingMaxKg: reduceFiveThreeOneTrainingMax(program.protocol.trainingMaxKg, failure.lift),
+              },
+            };
+          });
+        }
+        await handleComplete({ skipFailurePrompt: true });
+      };
+
+      setChoicePrompt({
+        title: '최소 반복 실패',
+        message: `${failure.label} 메인 세트의 최소 반복을 채우지 못했어요. 실패까지 더 밀지 말고 보충 세트는 줄이거나 생략하세요. 다음 진행을 선택하세요.`,
+        options: [
+          {
+            label: '같은 주차·같은 리프트 재시도',
+            tone: 'primary',
+            onPress: () => {
+              void completeWithFailureDecision('retry');
+            },
+          },
+          {
+            label: 'TM 낮추고 재시도',
+            onPress: () => {
+              void completeWithFailureDecision('reduce-tm');
+            },
+          },
+          {
+            label: '이번만 다음 주차로 진행',
+            onPress: () => {
+              void completeWithFailureDecision('continue');
+            },
+          },
+          { label: '취소', tone: 'cancel' },
+        ],
+      });
+      return;
+    }
     if (options?.skipTimePrompt) {
       performCompletion();
       return;
@@ -1964,7 +2225,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
       },
       { text: '지금 완료', style: 'default', onPress: () => performCompletion() },
     ]);
-  }, [performCompletion, sessionId]);
+  }, [activeSession, performCompletion, selectedProgram, sessionId, updateProgram, updateSession]);
 
   const handleConfirmManualCompletion = useCallback(() => {
     if (!activeSession) return;
@@ -2159,9 +2420,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         {
           label: '이전 운동 완료 처리하고 다음 분할로 이동',
           tone: 'primary',
-          onPress: () => {
+          onPress: async () => {
             clearRestNotifications();
-            completeSession(pendingPastSession.id);
+            try {
+              await completeSession(pendingPastSession.id);
+            } catch {
+              Alert.alert('운동 완료 실패', '기록을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.');
+              return;
+            }
             const nextTarget = resolveNextDayId(selectedProgram, pendingPastSession.dayId) ?? pendingPastSession.dayId;
             setSelectedDayId(nextTarget);
             setSelectedDate(todayKey);
@@ -2281,9 +2547,16 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                 }
               }}
             >
-              <Text style={styles.dayChangeInlineText} numberOfLines={1}>
-                {`DAY ${selectedDay.order + 1} · ${selectedDay.title}`}
-              </Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.dayChangeInlineText} numberOfLines={1}>
+                  {`DAY ${selectedDay.order + 1} · ${selectedDay.title}`}
+                </Text>
+                {fiveThreeOneSessionStatus ? (
+                  <Text style={{ color: '#93C5FD', fontSize: 11, fontWeight: '800' }}>
+                    {fiveThreeOneSessionStatus}
+                  </Text>
+                ) : null}
+              </View>
               <Text style={styles.dayChangeInlineAction}>분할 변경 &gt;</Text>
             </Pressable>
           ) : null}

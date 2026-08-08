@@ -8,10 +8,16 @@ declare class PipAndroidModule extends NativeModule<PipAndroidModuleEvents> {
   setAutoEnterEnabled(enabled: boolean): boolean;
   isInPipMode(): boolean;
   setSessionActive(enabled: boolean): void;
-  updatePipState(nextSetLabel: string, remainingSeconds: number | null, hasPendingSets: boolean): void;
+  updatePipState(
+    nextSetLabel: string,
+    remainingSeconds: number | null,
+    hasPendingSets: boolean,
+    timerToken: string | null
+  ): void;
   setPipActionsEnabled(enabled: boolean): void;
   setAlarmSettings(soundEnabled: boolean, vibrationMs: number): void;
   getAndClearLastAlarmAt(): number | null;
+  consumeQueuedNextSetTaps(): number;
 }
 
 // PIP is an optional Android enhancement. The workout screen must still run when it is unavailable.
@@ -31,8 +37,13 @@ export default {
   setSessionActive(enabled: boolean): void {
     PipAndroid?.setSessionActive(enabled);
   },
-  updatePipState(nextSetLabel: string, remainingSeconds: number | null, hasPendingSets: boolean): void {
-    PipAndroid?.updatePipState(nextSetLabel, remainingSeconds, hasPendingSets);
+  updatePipState(
+    nextSetLabel: string,
+    remainingSeconds: number | null,
+    hasPendingSets: boolean,
+    timerToken: string | null = null
+  ): void {
+    PipAndroid?.updatePipState(nextSetLabel, remainingSeconds, hasPendingSets, timerToken);
   },
   setPipActionsEnabled(enabled: boolean): void {
     PipAndroid?.setPipActionsEnabled(enabled);
@@ -42,6 +53,9 @@ export default {
   },
   getAndClearLastAlarmAt(): number | null {
     return PipAndroid?.getAndClearLastAlarmAt() ?? null;
+  },
+  consumeQueuedNextSetTaps(): number {
+    return PipAndroid?.consumeQueuedNextSetTaps() ?? 0;
   },
   addListener(eventName: string, listener: (event: any) => void) {
     return emitter ? (emitter as any).addListener(eventName, listener) : undefined;
