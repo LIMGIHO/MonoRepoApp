@@ -262,7 +262,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     () => ({
       columns: 5,
       gap: 4,
-      circleSize: Math.max(40, Math.min((windowWidth - 64) / 7, 48)),
+      // 48dp는 안드로이드 최소 터치 크기와 같아 오탭이 잦다. 여유를 둔다.
+      circleSize: Math.max(52, Math.min((windowWidth - 64) / 6, 62)),
     }),
     [windowWidth]
   );

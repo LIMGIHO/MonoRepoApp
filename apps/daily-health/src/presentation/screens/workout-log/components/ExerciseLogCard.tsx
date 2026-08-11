@@ -8,7 +8,9 @@ import { SetCircleLayout } from '../types';
 import styles from '../styles';
 import { makeSetKey, formatCountdown } from '../utils/helpers';
 import { getExerciseImageSource } from '../../../assets/exerciseImages';
-import { calculatePlates, formatPlateSummary } from '../../../../utils/plateCalculator';
+import { calculatePlates } from '../../../../utils/plateCalculator';
+import { resolveCurrentSetIndex } from './setPlateDisplay';
+import { diffPlateCounts, formatPlateDiffLabel } from './platesDiff';
 import { ExerciseImage } from '../../../components/ExerciseImage';
 import { getExerciseCardMenuActions } from './exerciseCardMenu';
 import { ExerciseCardActionSheet } from './ExerciseCardActionSheet';
@@ -79,6 +81,30 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
     return 0;
   };
 
+  // 원판은 지금 수행할 세트에만 표시한다. 모든 세트에 붙이면 글자를 키울 자리가 없다.
+  const currentSetIndex = resolveCurrentSetIndex(exercise.setLogs);
+
+  const currentSet = currentSetIndex >= 0 ? exercise.setLogs[currentSetIndex] : null;
+  const currentWeight = currentSet ? resolveWeightForPlates(currentSet) : 0;
+  const currentPlateCalculation =
+    currentSet && metricType !== 'time' && currentWeight > 0
+      ? calculatePlates(currentWeight, barbellWeight, availablePlates)
+      : null;
+
+  const previousSet = currentSetIndex > 0 ? exercise.setLogs[currentSetIndex - 1] : null;
+  const previousWeight = previousSet ? resolveWeightForPlates(previousSet) : 0;
+  const previousPlates =
+    currentPlateCalculation && previousSet && previousWeight > 0
+      ? calculatePlates(previousWeight, barbellWeight, availablePlates).plates
+      : null;
+  const currentPlateDiff = currentPlateCalculation
+    ? diffPlateCounts(previousPlates, currentPlateCalculation.plates)
+    : null;
+  const currentLoadedWeightLabel =
+    currentPlateCalculation && currentPlateCalculation.difference > 0
+      ? `${currentPlateCalculation.loadedWeight.toFixed(1)}kg 세팅`
+      : null;
+
   const progression = exercise.progression;
   const weightDelta = (progression?.weightDelta ?? 0) || (exercise.weightIncrementKg ?? 0);
   const repsDelta = (progression?.repsDelta ?? 0) || (exercise.repsIncrement ?? 0);
@@ -145,6 +171,37 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
       </View>
       <View
         style={[
+          styles.setArea,
+          // 세트가 몰린 반대쪽(빈 공간)에 원판을 둔다.
+          alignment === 'left' ? styles.setAreaPlatesRight : styles.setAreaPlatesLeft,
+        ]}
+      >
+        {currentPlateDiff ? (
+          <View style={styles.platePanel}>
+            <Text style={styles.platePanelLabel}>{`세트 ${currentSet?.setNumber ?? ''} 원판`}</Text>
+            {currentPlateDiff.length > 0 ? (
+              currentPlateDiff.map((entry) => (
+                <Text
+                  key={entry.weight}
+                  style={[
+                    styles.setCirclePlateText,
+                    entry.status === 'added' && styles.setPlateAdded,
+                    entry.status === 'removed' && styles.setPlateRemoved,
+                  ]}
+                >
+                  {formatPlateDiffLabel(entry)}
+                </Text>
+              ))
+            ) : (
+              <Text style={styles.setCirclePlateText}>빈 봉</Text>
+            )}
+            {currentLoadedWeightLabel ? (
+              <Text style={styles.setCirclePlateAdjustmentText}>{currentLoadedWeightLabel}</Text>
+            ) : null}
+          </View>
+        ) : null}
+      <View
+        style={[
           styles.setCircleGrid,
           alignment === 'left' && styles.setCircleGridLeft,
           alignment === 'right' && styles.setCircleGridRight,
@@ -157,16 +214,6 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
           const isCompleted = set.status === 'completed';
           const isTimerActive = activeTimeSet?.exerciseId === exercise.id && activeTimeSet?.setId === set.id;
 
-          const weightForPlates = resolveWeightForPlates(set);
-
-          const plateCalculation =
-            metricType !== 'time' && weightForPlates > 0
-              ? calculatePlates(weightForPlates, barbellWeight, availablePlates)
-              : null;
-          const plateSummary = plateCalculation ? formatPlateSummary(plateCalculation) : null;
-          const loadedWeightLabel = plateCalculation && plateCalculation.difference > 0
-            ? `${plateCalculation.loadedWeight.toFixed(1)}kg 세팅`
-            : null;
 
           // Gauge calculation
           const strokeWidth = 4;
@@ -184,7 +231,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
               style={[
                 styles.setCircleWrapper,
                 {
-                  width: `${100 / layout.columns}%`,
+                  width: layout.circleSize + layout.gap,
                   paddingHorizontal: layout.gap / 2,
                   marginBottom: layout.gap,
                 },
@@ -291,12 +338,11 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                   {weightEditable ? `${set.actualWeightKg.toFixed(1)}kg` : '타이머'}
                 </Text>
               </Pressable>
-              {plateSummary ? <Text style={styles.setCirclePlateText}>{plateSummary}</Text> : null}
-              {loadedWeightLabel ? <Text style={styles.setCirclePlateAdjustmentText}>{loadedWeightLabel}</Text> : null}
               {isEditing ? <View style={styles.editBadge} /> : null}
             </View>
           );
         })}
+      </View>
       </View>
       {exercise.setLogs.some((set) => set.isAmrap) ? (
         <Text style={styles.setHintText}>+ 세트는 실패하지 말고 1~2회 여유를 남긴 채 가능한 만큼 수행하세요.</Text>

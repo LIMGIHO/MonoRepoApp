@@ -453,7 +453,31 @@ export const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  setArea: {
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  setAreaPlatesLeft: {
+    flexDirection: 'row',
+  },
+  setAreaPlatesRight: {
+    flexDirection: 'row-reverse',
+  },
+  platePanel: {
+    flexShrink: 0,
+    maxWidth: 104,
+    paddingTop: 16,
+  },
+  platePanelLabel: {
+    color: '#7DD3FC',
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    marginBottom: 2,
+  },
   setCircleGrid: {
+    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
@@ -528,18 +552,32 @@ export const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   setCirclePlateText: {
-    color: '#9CA3AF',
-    fontSize: 9,
-    lineHeight: 11,
-    marginTop: 2,
-    textAlign: 'center',
+    // 카드 가장자리 빈 공간을 쓰므로 이전(9px)보다 크게 잡되,
+    // 네 줄이 원형 버튼 줄 높이를 넘지 않도록 행간을 좁힌다.
+    color: '#E2E8F0',
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
   },
   setCirclePlateAdjustmentText: {
     color: '#FCD34D',
-    fontSize: 8,
-    lineHeight: 10,
-    marginTop: 1,
-    textAlign: 'center',
+    fontSize: 10,
+    lineHeight: 13,
+    marginTop: 2,
+  },
+  setPlateList: {
+    marginTop: 2,
+    alignItems: 'center',
+  },
+  setPlateAdded: {
+    // 이번 세트에 새로 끼워야 하는 원판
+    color: '#4ADE80',
+    fontWeight: '800',
+  },
+  setPlateRemoved: {
+    // 직전 세트에서 빼야 하는 원판
+    color: '#F87171',
+    fontWeight: '800',
   },
   plateSummaryText: {
     color: '#60A5FA',
