@@ -26,9 +26,8 @@ jobs:
         with:
           version: 10
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
+      # No install step: scripts/build.mjs only uses node: builtins, so a
+      # workspace install would add nothing but a lockfile failure mode.
       - name: Build privacy pages
         run: pnpm --filter @apps/privacy-pages build
 
