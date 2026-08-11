@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@packages/lib": "workspace:*",
+    "@packages/ui": "workspace:*",
     "@react-native-async-storage/async-storage": "2.1.2",
     "@supabase/supabase-js": "^2.86.0",
     "expo": "~53.0.22",
