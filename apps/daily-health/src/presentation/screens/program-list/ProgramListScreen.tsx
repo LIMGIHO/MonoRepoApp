@@ -704,9 +704,11 @@ export const ProgramListScreen: React.FC = () => {
       <SafeAreaView edges={['left', 'right']} style={[styles.safeArea, isCompactWidth && styles.safeAreaCompact]}>
         {/* Premium Status Banner */}
         {isActivePremiumMemo && (
-          <View style={[styles.premiumBanner, isCompactWidth && styles.premiumBannerCompact, { paddingTop: Math.max(8, insets.top) }]}>
-            <Text style={[styles.premiumBannerText, isCompactWidth && styles.premiumBannerTextCompact]}>✨ 프리미엄 회원</Text>
-            <Text style={[styles.premiumBannerSubtext, isCompactWidth && styles.premiumBannerSubtextCompact]}>클라우드 백업 활성화</Text>
+          <View style={[styles.premiumBannerInset, { paddingTop: Math.max(8, insets.top) }]}>
+            <View style={[styles.premiumBanner, isCompactWidth && styles.premiumBannerCompact]}>
+              <Text style={[styles.premiumBannerText, isCompactWidth && styles.premiumBannerTextCompact]}>✨ 프리미엄 회원</Text>
+              <Text style={[styles.premiumBannerSubtext, isCompactWidth && styles.premiumBannerSubtextCompact]}>클라우드 백업 활성화</Text>
+            </View>
           </View>
         )}
 
@@ -866,6 +868,10 @@ const styles = StyleSheet.create({
     color: '#F9FAFB',
     fontSize: 12,
     fontWeight: '700',
+  },
+  premiumBannerInset: {
+    // 상태바·노치 높이는 테두리 박스 바깥에서 확보한다. 안쪽에 주면
+    // 노치가 큰 기기일수록 배너 내부에 빈 공간이 생긴다.
   },
   premiumBanner: {
     backgroundColor: '#1A1F2E',

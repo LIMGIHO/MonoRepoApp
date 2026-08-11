@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import { resolveHeroTextLayout } from './heroTextLayout';
+
 interface HeroCardProps {
   userName?: string | null;
   recentWorkoutName: string;
@@ -31,12 +33,15 @@ export const HeroCard: React.FC<HeroCardProps> = ({
   const { width } = useWindowDimensions();
   const isCompact = width <= 390;
   const isTiny = width <= 350;
+  const textLayout = resolveHeroTextLayout(width);
 
   const trimmedName = useMemo(() => {
     const safeName = userName?.trim();
     if (!safeName) return null;
-    return safeName.length > 10 ? `${safeName.slice(0, 10)}…` : safeName;
-  }, [userName]);
+    return safeName.length > textLayout.nameMaxLength
+      ? `${safeName.slice(0, textLayout.nameMaxLength)}…`
+      : safeName;
+  }, [userName, textLayout.nameMaxLength]);
 
   return (
     <View style={[styles.heroCard, isCompact && styles.heroCardCompact, isTiny && styles.heroCardTiny]}>
@@ -44,7 +49,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({
         <Text style={styles.heroEyebrow}>DAILY HEALTH</Text>
         <Text
           style={[styles.greeting, isCompact && styles.greetingCompact, isTiny && styles.greetingTiny]}
-          numberOfLines={1}
+          numberOfLines={textLayout.greetingLines}
           ellipsizeMode="tail"
         >
           {trimmedName ? `${trimmedName}님의 루틴을` : '오늘 루틴을'} 한눈에
@@ -58,30 +63,38 @@ export const HeroCard: React.FC<HeroCardProps> = ({
           </Pressable>
           {showSubscribe && onSubscribe ? (
             <Pressable style={[styles.subscribeCta, isCompact && styles.subscribeCtaCompact]} onPress={onSubscribe}>
-              <Text style={[styles.subscribeCtaText, isCompact && styles.subscribeCtaTextCompact]}>✨ 프리미엄 구독</Text>
+              <Text style={[styles.subscribeCtaText, isCompact && styles.subscribeCtaTextCompact]} numberOfLines={1}>
+                {isCompact ? '✨ 프리미엄' : '✨ 프리미엄 구독'}
+              </Text>
             </Pressable>
           ) : null}
         </View>
       </View>
       <View style={[styles.heroStats, isCompact && styles.heroStatsCompact]} ref={statsRef as React.Ref<View>} collapsable={false}>
         <Text style={styles.recentEyebrow}>RECENT WORKOUT</Text>
-        <Text style={[styles.recentProgram, isCompact && styles.recentProgramCompact]} numberOfLines={1} ellipsizeMode="tail">
+        <Text
+          style={[styles.recentProgram, isCompact && styles.recentProgramCompact]}
+          numberOfLines={textLayout.programLines}
+          ellipsizeMode="tail"
+        >
           {recentWorkoutName}
         </Text>
         <Text style={styles.recentDayText} numberOfLines={1} ellipsizeMode="tail">
           {recentDayDescriptor}
         </Text>
-        <View style={styles.recentMetaCard}>
-          <Text style={styles.recentMetaLabel}>마지막 운동</Text>
-          <Text style={styles.recentMetaValue} numberOfLines={1} ellipsizeMode="tail">
-            {recentDateLabel}
-          </Text>
-        </View>
-        <View style={styles.recentMetaCard}>
-          <Text style={styles.recentMetaLabel}>{nextMetaLabel ?? '오늘 예정'}</Text>
-          <Text style={styles.recentMetaValue} numberOfLines={1} ellipsizeMode="tail">
-            {nextDayDescriptor}
-          </Text>
+        <View style={[styles.recentMetaRow, isCompact && styles.recentMetaRowCompact]}>
+          <View style={[styles.recentMetaCard, isCompact && styles.recentMetaCardCompact]}>
+            <Text style={styles.recentMetaLabel}>마지막 운동</Text>
+            <Text style={styles.recentMetaValue} numberOfLines={2} ellipsizeMode="tail">
+              {recentDateLabel}
+            </Text>
+          </View>
+          <View style={[styles.recentMetaCard, isCompact && styles.recentMetaCardCompact]}>
+            <Text style={styles.recentMetaLabel}>{nextMetaLabel ?? '오늘 예정'}</Text>
+            <Text style={styles.recentMetaValue} numberOfLines={2} ellipsizeMode="tail">
+              {nextDayDescriptor}
+            </Text>
+          </View>
         </View>
       </View>
     </View>
@@ -90,28 +103,26 @@ export const HeroCard: React.FC<HeroCardProps> = ({
 
 const styles = StyleSheet.create({
   heroCard: {
-    marginBottom: 20,
+    marginBottom: 14,
     backgroundColor: '#0C1424',
-    borderRadius: 24,
-    padding: 20,
-    paddingRight: 16,
+    borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#1C2A42',
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'stretch',
     gap: 12,
   },
   heroCardCompact: {
     borderRadius: 20,
     padding: 16,
-    flexDirection: 'column',
     gap: 10,
   },
   heroCardTiny: {
     padding: 14,
   },
   heroTextGroup: {
-    flex: 1,
+    width: '100%',
   },
   heroEyebrow: {
     color: '#7DD3FC',
@@ -121,7 +132,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   greeting: {
-    fontSize: 26,
+    fontSize: 23,
     fontWeight: '700',
     color: '#FFFFFF',
   },
@@ -132,19 +143,20 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   subGreeting: {
-    marginTop: 6,
+    marginTop: 4,
     color: '#8F9BB3',
-    fontSize: 14,
+    fontSize: 13,
   },
   subGreetingCompact: {
     fontSize: 13,
   },
   heroActions: {
-    marginTop: 16,
-    flexDirection: 'column',
+    marginTop: 12,
+    flexDirection: 'row',
     gap: 8,
   },
   primaryCta: {
+    flex: 1,
     backgroundColor: '#27AE60',
     borderRadius: 14,
     paddingVertical: 12,
@@ -162,7 +174,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   subscribeCta: {
-    alignSelf: 'stretch',
+    flex: 1,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 12,
@@ -189,13 +201,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   heroStats: {
-    width: 190,
+    width: '100%',
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#1F2B40',
     backgroundColor: '#0A162B',
-    padding: 18,
-    gap: 10,
+    padding: 14,
+    gap: 8,
     justifyContent: 'center',
     position: 'relative',
   },
@@ -235,12 +247,27 @@ const styles = StyleSheet.create({
     color: '#CBD5F5',
     fontSize: 13,
   },
+  recentMetaRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  recentMetaRowCompact: {
+    // 360dp 이하에서는 두 카드를 나란히 두면 라벨이 두 줄로 깨진다.
+    flexDirection: 'column',
+    gap: 8,
+  },
   recentMetaCard: {
+    flex: 1,
     backgroundColor: '#0F223F',
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
     borderColor: '#1F2B40',
+  },
+  recentMetaCardCompact: {
+    // 세로로 쌓을 때 flex: 1을 그대로 두면 부모 높이가 내용으로 정해져 높이가 0으로 접힌다.
+    flex: 0,
+    width: '100%',
   },
   recentMetaLabel: {
     color: '#94A3B8',
