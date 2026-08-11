@@ -19,7 +19,8 @@ import { resolveExerciseImageKey, resolveImageKeyFromPreset } from '../../domain
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { refreshStrongLiftsFiveByFiveNotes } from '../../domain/constants/strongLiftsFiveByFive';
 import { createFiveThreeOneFslStarterProgram } from '../../domain/programTemplates/fiveThreeOneFsl';
-import { refreshStrengthCyclePresentation, STRENGTH_CYCLE_PROGRAM_NAME } from '../../domain/programTemplates/strengthCycle';
+import { refreshStrengthCyclePresentation } from '../../domain/programTemplates/strengthCycle';
+import { isDefaultProgramName, planDefaultProgramCleanup } from '../../domain/programDefaults';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -66,10 +67,8 @@ const DEFAULT_SETTINGS: ProgramSettings = {
   autoProgressionEnabled: true,
 };
 
-const DEFAULT_PROGRAM_NAMES = [STRENGTH_CYCLE_PROGRAM_NAME];
-
 const withDefaultFlag = (program: WorkoutProgram): WorkoutProgram => {
-  const isDefault = program.isDefault ?? DEFAULT_PROGRAM_NAMES.includes(program.name);
+  const isDefault = program.isDefault ?? isDefaultProgramName(program.name);
   return program.isDefault === isDefault ? program : { ...program, isDefault };
 };
 
@@ -77,21 +76,6 @@ const dedupeById = (programs: WorkoutProgram[]): WorkoutProgram[] => {
   const map = new Map<string, WorkoutProgram>();
   programs.forEach((p) => map.set(p.id, p));
   return Array.from(map.values());
-};
-
-const dedupeDefaultPrograms = (programs: WorkoutProgram[]): WorkoutProgram[] => {
-  const latestByName = new Map<string, WorkoutProgram>();
-  programs.forEach((program) => {
-    if (!DEFAULT_PROGRAM_NAMES.includes(program.name)) {
-      latestByName.set(`${program.id}-${program.name}`, program);
-      return;
-    }
-    const existing = latestByName.get(program.name);
-    if (!existing || (program.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
-      latestByName.set(program.name, program);
-    }
-  });
-  return Array.from(latestByName.values());
 };
 
 const normalizeDays = (splitCount: number, input: ProgramDay[]): ProgramDay[] => {
@@ -263,27 +247,53 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const { user } = useAuthContext();
   const storageUserId = user?.provider === 'google' ? user.id : 'local';
   const [programs, setPrograms] = useState<WorkoutProgram[]>([]);
+  // 저장소가 비었을 때의 시딩이 인증 복원·동기화 콜백과 겹쳐 두 번 도는 것을 막는다.
+  // 이 경합이 기본 프로그램 사본을 계속 쌓아 온 원인이다.
+  const seedingRef = React.useRef<Promise<void> | null>(null);
 
   const reloadPrograms = useCallback(async () => {
     await AppStorage.init();
     const stored = await AppStorage.getPrograms(storageUserId);
     if (stored.length === 0) {
-      const starter = createFiveThreeOneFslStarterProgram({ now: Date.now(), settings: DEFAULT_SETTINGS, createId });
-      setPrograms([starter]);
-      await AppStorage.saveProgram(starter, storageUserId);
+      if (seedingRef.current) {
+        await seedingRef.current;
+        setPrograms(await AppStorage.getPrograms(storageUserId));
+        return;
+      }
+      const seed = (async () => {
+        const starter = createFiveThreeOneFslStarterProgram({
+          now: Date.now(),
+          settings: DEFAULT_SETTINGS,
+          createId,
+        });
+        await AppStorage.saveProgram(starter, storageUserId);
+        setPrograms([starter]);
+      })();
+      seedingRef.current = seed;
+      try {
+        await seed;
+      } finally {
+        seedingRef.current = null;
+      }
       return;
     }
-    const normalized = dedupeDefaultPrograms(
-      dedupeById(stored).map((program) =>
-        refreshStrengthCyclePresentation(refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
-      )
+
+    const refreshed = dedupeById(stored).map((program) =>
+      refreshStrengthCyclePresentation(refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
     );
-    setPrograms(normalized);
-    normalized.forEach((program) => {
+    const { keep, deleteIds } = planDefaultProgramCleanup(refreshed);
+
+    setPrograms(keep);
+
+    keep.forEach((program) => {
       const original = stored.find((p) => p.id === program.id);
       if (original && program !== original) {
         AppStorage.saveProgram(program, storageUserId).catch(console.error);
       }
+    });
+
+    deleteIds.forEach((programId) => {
+      AppStorage.deleteProgram(programId, storageUserId).catch(console.error);
     });
   }, [storageUserId]);
 

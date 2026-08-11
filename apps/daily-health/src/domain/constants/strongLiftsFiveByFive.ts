@@ -1,6 +1,5 @@
 import type { WorkoutProgram } from '../entities/program';
-
-const DEFAULT_PROGRAM_NAMES = new Set(['StrongLifts 5x5', '5x5 베이식 프로그램']);
+import { isDefaultProgramName } from '../programDefaults';
 
 export const STRONGLIFTS_FIVE_BY_FIVE_NOTES: Record<string, string> = {
   squat:
@@ -24,7 +23,7 @@ const LEGACY_STRONGLIFTS_FIVE_BY_FIVE_NOTES: Record<string, string> = {
 };
 
 export const refreshStrongLiftsFiveByFiveNotes = (program: WorkoutProgram): WorkoutProgram => {
-  if (!program.isDefault || !DEFAULT_PROGRAM_NAMES.has(program.name)) {
+  if (!program.isDefault || !isDefaultProgramName(program.name)) {
     return program;
   }
 

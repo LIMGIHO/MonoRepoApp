@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../supabase/supabase';
 import { AppStorage } from '../storage/appStorage';
 import type { WorkoutProgram } from '../../domain/entities/program';
+import { isDefaultProgramName } from '../../domain/programDefaults';
 
 const LAST_SYNC_KEY_PREFIX = 'last_sync_time_';
 
@@ -16,7 +17,6 @@ const MANUAL_SYNC_COOLDOWN_MS = 1000 * 60 * 60 * 24; // 하루 1회
 const MONTH_SYNC_LIMIT_PER_DAY = 1;
 const MONTH_SYNC_COUNT_PREFIX = 'month_sync_count_'; // + YYYY-MM-DD
 
-const DEFAULT_PROGRAM_NAMES = ['StrongLifts 5x5', '5x5 베이식 프로그램'];
 
 const getProfileDataObject = (row: any): Record<string, unknown> => {
     if (row && typeof row === 'object' && row.data && typeof row.data === 'object') {
@@ -71,7 +71,7 @@ const isDefaultProgram = (program: Partial<WorkoutProgram> | null | undefined): 
     if (!program) return false;
     if ((program as any).isDefault === true) return true;
     const name = (program as any).name;
-    return typeof name === 'string' && DEFAULT_PROGRAM_NAMES.includes(name);
+    return isDefaultProgramName(name);
 };
 
 const safeParseProgram = (raw: unknown): WorkoutProgram | null => {
