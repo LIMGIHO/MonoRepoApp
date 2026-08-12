@@ -11,7 +11,10 @@ import {
   View,
 } from 'react-native';
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useGoogleOAuth } from '@packages/lib/auth';
 import { firebase } from '@packages/lib';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,12 +22,14 @@ import Svg, { Path } from 'react-native-svg';
 import { supabase } from '../../infrastructure/supabase/supabase';
 
 import { useAuthContext } from '../../application/contexts/AuthContext';
+import { useStartModeContext } from '../../application/contexts/StartModeContext';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { SupabaseProfileService } from '../../application/services/supabaseProfileService';
 import { useProfileContext } from '../../application/contexts/ProfileContext';
 import { SyncService } from '../../infrastructure/sync/SyncService';
 import { RevenueCatService } from '@packages/lib/payment';
 import { REVENUECAT_API_KEY } from '../../config/env';
+import type { RootStackParamList } from '../navigation/types';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_configured: 'Google OAuth 클라이언트 ID가 설정되지 않았습니다.',
@@ -62,7 +67,9 @@ const GoogleGIcon = ({ size = 18 }: { size?: number }) => (
 );
 
 export const LoginScreen: React.FC = () => {
-  const { signIn } = useAuthContext();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { signIn, enterGuest } = useAuthContext();
+  const { selectMode } = useStartModeContext();
   const { updateProfile } = useProfileContext();
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [browserReady, setBrowserReady] = useState(true);
@@ -74,7 +81,7 @@ export const LoginScreen: React.FC = () => {
   useEffect(() => {
     Promise.all([
       AppStorage.getPreference('last_login_email'),
-      AppStorage.getPreference('google_refresh_token'),
+      SecureStore.getItemAsync('google_refresh_token'),
     ]).then(([email, token]) => {
       setRememberedEmail(email);
       setStoredRefreshToken(token);
@@ -201,7 +208,7 @@ export const LoginScreen: React.FC = () => {
         setRememberedEmail(result.user.email);
       }
       if (result.tokens.refreshToken) {
-        await AppStorage.setPreference('google_refresh_token', result.tokens.refreshToken);
+        await SecureStore.setItemAsync('google_refresh_token', result.tokens.refreshToken);
         setStoredRefreshToken(result.tokens.refreshToken);
       }
 
@@ -248,7 +255,7 @@ export const LoginScreen: React.FC = () => {
               setUiLocked(false);
               return;
             }
-            await AppStorage.setPreference('google_id_token', idToken);
+            await SecureStore.setItemAsync('google_id_token', idToken);
             if (supabaseUid) {
               try {
                 await RevenueCatService.getInstance().initialize(REVENUECAT_API_KEY, supabaseUid);
@@ -348,6 +355,8 @@ export const LoginScreen: React.FC = () => {
       // 0.5초 대기: 파이어베이스 인증 상태가 시스템 전체에 전파될 시간을 줍니다.
       await new Promise((resolve) => setTimeout(resolve, 500));
 
+      await selectMode('workout');
+
       signIn({
         id: supabaseUid ?? googleUid,
         email: result.user.email,
@@ -371,81 +380,102 @@ export const LoginScreen: React.FC = () => {
       setGeneralError(message);
       setUiLocked(false);
     }
-  }, [googleSignIn, resetError, signIn, updateProfile]);
+  }, [googleSignIn, resetError, selectMode, signIn, updateProfile]);
 
   const handleGuestSignIn = useCallback(async () => {
     try {
-      const savedNickname = await AppStorage.getPreference('nickname');
-
-      // 게스트 진입 시 프리미엄 캐시/플래그를 초기화
-      await supabase.auth.signOut().catch(() => { });
-      await firebase.firebaseSignOut().catch(() => { });
-      await AppStorage.setPreference('is_premium', 'false');
-      await AppStorage.setPreference('premium_until', '');
-      await AppStorage.setPreference('google_refresh_token', '');
-      await AppStorage.setPreference('last_login_email', '');
-      await AppStorage.setPreference('google_id_token', '');
-      SyncService._isPremium = null;
-      SyncService._lastCheck = 0;
-      await AsyncStorage.removeItem('premium_status_cache');
-
+      setUiLocked(true);
       setRememberedEmail(null);
       setStoredRefreshToken(null);
 
-      // Firebase 없이 로컬 게스트 세션 생성
-      signIn({
-        id: `guest-${Date.now()}`,
-        name: savedNickname ?? '게스트',
-        provider: 'guest',
-      });
+      // 원격 로그아웃 완료를 기다리지 않고 로컬 게스트 홈으로 즉시 전환합니다.
+      await Promise.all([
+        selectMode('workout'),
+        enterGuest('게스트'),
+      ]);
+      navigation.replace('MainTabs');
+
+      void (async () => {
+        await supabase.auth.signOut().catch(() => { });
+        await firebase.firebaseSignOut().catch(() => { });
+        await AppStorage.setPreference('is_premium', 'false');
+        await AppStorage.setPreference('premium_until', '');
+        await SecureStore.deleteItemAsync('google_refresh_token');
+        await AppStorage.setPreference('last_login_email', '');
+        await SecureStore.deleteItemAsync('google_id_token');
+        SyncService._isPremium = null;
+        SyncService._lastCheck = 0;
+        await AsyncStorage.removeItem('premium_status_cache');
+      })();
     } catch (error: any) {
       console.warn('[LoginScreen] Guest sign-in failed', error);
+      setUiLocked(false);
       Alert.alert('게스트 로그인 실패', '잠시 후 다시 시도해주세요.');
     }
-  }, [signIn]);
+  }, [enterGuest, navigation, selectMode]);
+
+  const handleTimerEntry = useCallback(async () => {
+    try {
+      await selectMode('timer');
+      navigation.replace('Hourglass');
+    } catch (error) {
+      console.warn('[LoginScreen] Timer mode save failed', error);
+      Alert.alert('시작 화면 오류', '모래시계 시작 설정을 저장하지 못했습니다. 다시 시도해주세요.');
+    }
+  }, [navigation, selectMode]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Health Dog</Text>
-          <Text style={styles.subtitle}>
-            맞춤 운동 프로그램과 기록을{'\n'}
-            한 곳에서 관리하세요.
-          </Text>
+          <Text style={styles.title}>어떻게 시작할까요?</Text>
+          <Text style={styles.subtitle}>필요한 기능을 바로 골라 시작할 수 있어요.</Text>
         </View>
 
-        <View style={styles.illustration}>
-          <Image source={heroImage} style={styles.logo} />
-        </View>
+        <Pressable
+          onPress={handleTimerEntry}
+          style={({ pressed }) => [styles.timerCard, pressed ? styles.cardPressed : null]}
+        >
+          <Text style={styles.timerCardTitle}>⌛ 모래시계</Text>
+          <Text style={styles.timerCardDescription}>로그인 없이 바로 타이머와 기록을 사용합니다.</Text>
+        </Pressable>
 
-        <View style={styles.buttonSection}>
-          <Pressable
-            onPress={handleGoogleSignIn}
-            style={({ pressed }) => [
-              styles.googleButton,
-              (!isConfigured || !requestReady || !browserReady || loading || uiLocked) && styles.googleButtonDisabled,
-              pressed && !(loading || uiLocked || !isConfigured || !requestReady || !browserReady) ? styles.googleButtonPressed : null,
-            ]}
-            disabled={!isConfigured || !requestReady || !browserReady || loading || uiLocked}
-          >
-            {loading || uiLocked ? (
-              <ActivityIndicator color="#4285F4" />
-            ) : (
-              <>
-                <View style={styles.googleIconWrapper}>
-                  <GoogleGIcon size={18} />
-                </View>
-                <Text style={styles.googleButtonText}>Google로 계속하기</Text>
-              </>
-            )}
-          </Pressable>
-          <Pressable
-            onPress={handleGuestSignIn}
-            style={({ pressed }) => [styles.guestButton, pressed ? styles.guestButtonPressed : null]}
-          >
-            <Text style={styles.guestButtonText}>게스트로 둘러보기</Text>
-          </Pressable>
+        <View style={styles.workoutCard}>
+          <View style={styles.workoutCardHeader}>
+            <Image source={heroImage} style={styles.logo} />
+            <View style={styles.workoutCardCopy}>
+              <Text style={styles.workoutCardTitle}>운동 관리</Text>
+              <Text style={styles.workoutCardDescription}>프로그램, 기록, 분석을 관리합니다.</Text>
+            </View>
+          </View>
+          <View style={styles.buttonSection}>
+            <Pressable
+              onPress={handleGoogleSignIn}
+              style={({ pressed }) => [
+                styles.googleButton,
+                (!isConfigured || !requestReady || !browserReady || loading || uiLocked) && styles.googleButtonDisabled,
+                pressed && !(loading || uiLocked || !isConfigured || !requestReady || !browserReady) ? styles.googleButtonPressed : null,
+              ]}
+              disabled={!isConfigured || !requestReady || !browserReady || loading || uiLocked}
+            >
+              {loading || uiLocked ? (
+                <ActivityIndicator color="#4285F4" />
+              ) : (
+                <>
+                  <View style={styles.googleIconWrapper}>
+                    <GoogleGIcon size={18} />
+                  </View>
+                  <Text style={styles.googleButtonText}>Google로 계속하기</Text>
+                </>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={handleGuestSignIn}
+              style={({ pressed }) => [styles.guestButton, pressed ? styles.guestButtonPressed : null]}
+            >
+              <Text style={styles.guestButtonText}>게스트로 계속하기</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -476,20 +506,59 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: '#AEB4BF',
   },
-  illustration: {
-    alignItems: 'center',
-    marginBottom: 40,
+  timerCard: {
+    backgroundColor: '#153B2C',
+    borderColor: '#27AE60',
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 16,
   },
-  illustrationHint: {
+  cardPressed: {
+    opacity: 0.82,
+  },
+  timerCardTitle: {
+    color: '#F3FFF8',
+    fontSize: 21,
+    fontWeight: '700',
+  },
+  timerCardDescription: {
     marginTop: 8,
-    color: '#8C95A7',
-    fontSize: 12,
+    color: '#C8EED8',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  workoutCard: {
+    backgroundColor: '#111827',
+    borderColor: '#263244',
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 18,
+  },
+  workoutCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 18,
   },
   logo: {
-    width: 200,
-    height: 200,
-    borderRadius: 28,
+    width: 72,
+    height: 72,
+    borderRadius: 16,
     resizeMode: 'contain',
+  },
+  workoutCardCopy: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  workoutCardTitle: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  workoutCardDescription: {
+    marginTop: 6,
+    color: '#AEB4BF',
+    fontSize: 14,
   },
   buttonSection: {
     gap: 12,

@@ -9,6 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FontAwesome5 } from '@expo/vector-icons';
 
 import { useAuthContext } from '../../../application/contexts/AuthContext';
+import { useStartModeContext } from '../../../application/contexts/StartModeContext';
 import { useProgramContext } from '../../../application/contexts/ProgramContext';
 import { useWorkoutLogContext } from '../../../application/contexts/WorkoutLogContext';
 import type { ProgramDay, ProgramExercise, WorkoutProgram } from '../../../domain/entities/program';
@@ -68,6 +69,7 @@ export const ProgramListScreen: React.FC = () => {
   const { programs, removeProgram, createProgram } = useProgramContext();
   const { sessions, completeSession } = useWorkoutLogContext();
   const { user, signOut } = useAuthContext();
+  const { selectMode } = useStartModeContext();
   const { isActivePremium, loadingPremium } = usePremiumContext();
   const { showIfEligible: showRewarded } = useNonPremiumRewarded();
   const insets = useSafeAreaInsets();
@@ -121,17 +123,38 @@ export const ProgramListScreen: React.FC = () => {
       headerRight: () => (
         <View style={styles.headerActions} ref={headerActionsRef} collapsable={false}>
           <Pressable
+            accessibilityLabel="시작 화면"
+            style={styles.headerIconButton}
+            onPress={() => navigation.navigate('StartMode')}
+            hitSlop={8}
+          >
+            <FontAwesome5 name="exchange-alt" size={16} color="#B7F7D0" />
+          </Pressable>
+          <Pressable
             style={styles.headerIconButton}
             onPress={() => navigation.navigate('ProfileSettings')}
             hitSlop={8}
           >
             <FontAwesome5 name="cog" size={16} color="#E2E8F0" />
           </Pressable>
+          <Pressable
+            accessibilityLabel="모래시계 열기"
+            style={styles.headerIconButton}
+            onPress={() => {
+              navigation.navigate('Hourglass');
+              selectMode('timer').catch((error) => {
+                console.warn('[ProgramListScreen] failed to save timer start mode', error);
+              });
+            }}
+            hitSlop={8}
+          >
+            <FontAwesome5 name="hourglass-half" size={16} color="#B7F7D0" />
+          </Pressable>
           <HeroHeaderLogout onPress={signOut} />
         </View>
       ),
     });
-  }, [navigation, signOut]);
+  }, [navigation, selectMode, signOut]);
 
   const sortedPrograms = useMemo(
     () => [...programs].sort((a, b) => b.updatedAt - a.updatedAt),

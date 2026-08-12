@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const appSource = readFileSync('App.tsx', 'utf8');
 const loginSource = readFileSync('src/presentation/screens/LoginScreen.tsx', 'utf8');
+const programListSource = readFileSync('src/presentation/screens/program-list/ProgramListScreen.tsx', 'utf8');
+const navigationTypesSource = readFileSync('src/presentation/navigation/types.ts', 'utf8');
 const appConfig = JSON.parse(readFileSync('app.json', 'utf8')) as {
   expo: {
     version: string;
@@ -32,5 +34,31 @@ describe('헬스독 빌드 뱃지', () => {
     expect(appConfig.expo.android.versionCode).toBe(16);
     expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-06' });
     expect(packageJson.dependencies['@packages/ui']).toBe('workspace:*');
+  });
+});
+
+describe('모래시계 진입 기반', () => {
+  it('공개 모래시계 라우트와 필요한 Expo 모듈을 등록한다', () => {
+    expect(navigationTypesSource).toContain('StartMode');
+    expect(navigationTypesSource).toContain('Hourglass');
+    expect(packageJson.dependencies['expo-notifications']).toBeDefined();
+    expect(packageJson.dependencies['expo-sensors']).toBeDefined();
+    expect(packageJson.dependencies['expo-secure-store']).toBeDefined();
+  });
+
+  it('Google 토큰은 일반 환경설정 대신 SecureStore로 다룬다', () => {
+    expect(loginSource).toContain("from 'expo-secure-store'");
+    expect(loginSource).toContain('SecureStore.getItemAsync');
+    expect(loginSource).toContain('SecureStore.setItemAsync');
+  });
+
+  it('게스트·로그인 상태 모두에서 즉시 모래시계와 운동 홈으로 전환할 수 있다', () => {
+    expect(loginSource).toContain("navigation.replace('Hourglass')");
+    expect(loginSource).toContain("navigation.replace('MainTabs')");
+    expect(loginSource).toContain("enterGuest('게스트')");
+    expect(programListSource).toContain("navigation.navigate('Hourglass')");
+    expect(appSource).toContain('name="Hourglass"');
+    expect(appSource).toContain('name="MainTabs"');
+    expect(appSource).not.toContain("mode === 'timer' ? (");
   });
 });

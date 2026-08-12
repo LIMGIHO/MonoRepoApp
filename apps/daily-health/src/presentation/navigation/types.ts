@@ -32,6 +32,12 @@ export type AppTabParamList = {
 };
 
 export type RootStackParamList = {
+  StartMode: undefined;
+  Hourglass: undefined;
+  HourglassHistory: undefined;
+  HourglassRunDetail: {
+    runId: string;
+  };
   Login: undefined;
   MainTabs: undefined;
   ProgramEditor: {

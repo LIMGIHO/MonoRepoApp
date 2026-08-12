@@ -35,11 +35,15 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
 
   constructor(private readonly getUser: () => AuthUser | null) {}
 
-  private async ensureAuth() {
+  /**
+   * Firebase 사용자가 준비됐는지 알려준다. 익명 인증이 콘솔에서 막혀 있으면
+   * 인증 없이 남는데, 그 상태로 Firestore를 부르면 규칙에 막혀 반드시
+   * permission-denied가 난다. 읽기 자체를 건너뛰도록 결과를 돌려준다.
+   */
+  private async ensureAuth(): Promise<boolean> {
     try {
       const auth = firebase.getFirebaseAuth();
       if (!auth.currentUser) {
-        // 익명 인증이 막혀 있다면 조용히 넘어가 Firestore 호출만 건너뜁니다.
         await firebase.firebaseSignInAnonymously().catch((err: any) => {
           if (err?.code === 'auth/admin-restricted-operation') {
             return;
@@ -47,14 +51,33 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
           throw err;
         });
       }
+      return Boolean(firebase.getFirebaseAuth().currentUser);
     } catch (error) {
       console.warn('[ProgramSharing] Failed to ensure Firebase auth', error);
+      return false;
     }
   }
 
+  /**
+   * 목록 조회는 앱이 켜지자마자 화면과 무관하게 돌기 때문에, 보안 규칙에 막히면
+   * 사용자에게 오류를 띄우는 대신 빈 목록으로 접는다. 발행·좋아요처럼 사용자가
+   * 직접 누른 동작은 그대로 오류를 올려 보낸다.
+   */
+  private isPermissionDenied(error: unknown): boolean {
+    return (error as { code?: string } | null)?.code === 'permission-denied';
+  }
+
   async listFeaturedPrograms(filter?: ProgramDiscoveryFilter): Promise<PublishedProgramSummary[]> {
-    await this.ensureAuth();
-    const snapshot = await getDocs(query(collection(this.firestore, 'programs'), orderBy('createdAt', 'desc'), limit(50)));
+    if (!(await this.ensureAuth())) return [];
+    const snapshot = await getDocs(query(collection(this.firestore, 'programs'), orderBy('createdAt', 'desc'), limit(50)))
+      .catch((error) => {
+        if (this.isPermissionDenied(error)) {
+          console.warn('[ProgramSharing] 공유 프로그램 목록 읽기가 보안 규칙에 막혔습니다. 빈 목록으로 표시합니다.');
+          return null;
+        }
+        throw error;
+      });
+    if (!snapshot) return [];
     const programs = snapshot.docs
       .map((docSnap) => this.mapDocToSummary(docSnap.id, docSnap.data() as ProgramDoc))
       .filter((p): p is PublishedProgramSummary => Boolean(p));
@@ -63,13 +86,20 @@ export class FirebaseProgramSharingGateway implements ProgramSharingGateway {
   }
 
   async listMyPrograms(): Promise<PublishedProgramSummary[]> {
-    await this.ensureAuth();
+    if (!(await this.ensureAuth())) return [];
     const user = this.getUser();
     if (!user) return [];
 
     const snapshot = await getDocs(
       query(collection(this.firestore, 'programs'), orderBy('createdAt', 'desc'), limit(50))
-    );
+    ).catch((error) => {
+      if (this.isPermissionDenied(error)) {
+        console.warn('[ProgramSharing] 내 발행 목록 읽기가 보안 규칙에 막혔습니다. 빈 목록으로 표시합니다.');
+        return null;
+      }
+      throw error;
+    });
+    if (!snapshot) return [];
 
     return snapshot.docs
       .filter((docSnap) => {

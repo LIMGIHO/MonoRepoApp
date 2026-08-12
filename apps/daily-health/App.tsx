@@ -12,6 +12,7 @@ import { SafeAreaProvider, SafeAreaView as RootSafeAreaView } from 'react-native
 import { FontAwesome5 } from '@expo/vector-icons';
 
 import { AuthProviderComponent, useAuthContext } from './src/application/contexts/AuthContext';
+import { StartModeProvider, useStartModeContext } from './src/application/contexts/StartModeContext';
 import { ProgramProvider } from './src/application/contexts/ProgramContext';
 import { ProfileProvider } from './src/application/contexts/ProfileContext';
 import { AccessibilityProvider } from './src/application/contexts/AccessibilityContext';
@@ -39,6 +40,9 @@ import { PremiumProvider } from './src/application/contexts/PremiumContext';
 import { communityTabButtonRef } from './src/presentation/navigation/tabButtonRefs';
 import { update } from '@packages/lib';
 import { BuildSeal } from '@packages/ui/native';
+import { HourglassScreen } from './src/presentation/screens/HourglassScreen';
+import { HourglassHistoryScreen } from './src/presentation/screens/HourglassHistoryScreen';
+import { HourglassRunDetailScreen } from './src/presentation/screens/HourglassRunDetailScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
@@ -177,10 +181,25 @@ const MainTabNavigator: React.FC = () => (
 );
 
 const RootNavigator: React.FC = () => {
-  const { user } = useAuthContext();
+  const { user, initializing: authInitializing } = useAuthContext();
+  const { mode, initializing: modeInitializing, selectMode } = useStartModeContext();
+
+  useEffect(() => {
+    if (!modeInitializing && mode === null && user) {
+      selectMode('workout').catch((error) => {
+        console.warn('[RootNavigator] failed to save migrated workout mode', error);
+      });
+    }
+  }, [mode, modeInitializing, selectMode, user]);
+
+  if (modeInitializing || authInitializing) {
+    return <View style={{ flex: 1, backgroundColor: '#050607' }} />;
+  }
 
   return (
     <Stack.Navigator
+      key={user ? 'authenticated' : 'anonymous'}
+      initialRouteName={mode === 'timer' ? 'Hourglass' : user ? 'MainTabs' : 'StartMode'}
       screenOptions={{
         headerStyle: { backgroundColor: '#050607' },
         headerTitleStyle: { color: '#FFFFFF' },
@@ -188,34 +207,29 @@ const RootNavigator: React.FC = () => {
         contentStyle: { backgroundColor: '#050607' },
       }}
     >
-      {user ? (
-        [
-          <Stack.Screen key="MainTabs" name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />,
-          <Stack.Screen
-            key="ProgramEditor"
-            name="ProgramEditor"
-            component={ProgramEditorScreen}
-            options={({ route }) => ({
-              title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
-            })}
-          />,
-          <Stack.Screen key="ProgramCoach" name="ProgramCoach" component={ProgramCoachScreen} options={{ title: 'AI 운동 도우미' }} />,
-          <Stack.Screen
-            key="ProfileSettings"
-            name="ProfileSettings"
-            component={ProfileSettingsScreen}
-            options={{ title: '프로필 관리' }}
-          />,
-          <Stack.Screen
-            key="AccessibilitySettings"
-            name="AccessibilitySettings"
-            component={AccessibilitySettingsScreen}
-            options={{ title: '접근성 설정' }}
-          />
-        ]
-      ) : (
-        <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
-      )}
+      <Stack.Screen name="StartMode" component={LoginScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Hourglass" component={HourglassScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="HourglassHistory" component={HourglassHistoryScreen} options={{ title: '모래시계 기록' }} />
+      <Stack.Screen name="HourglassRunDetail" component={HourglassRunDetailScreen} options={{ title: '알람 상세' }} />
+      <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="ProgramEditor"
+        component={ProgramEditorScreen}
+        options={({ route }) => ({
+          title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
+        })}
+      />
+      <Stack.Screen name="ProgramCoach" component={ProgramCoachScreen} options={{ title: 'AI 운동 도우미' }} />
+      <Stack.Screen
+        name="ProfileSettings"
+        component={ProfileSettingsScreen}
+        options={{ title: '프로필 관리' }}
+      />
+      <Stack.Screen
+        name="AccessibilitySettings"
+        component={AccessibilitySettingsScreen}
+        options={{ title: '접근성 설정' }}
+      />
     </Stack.Navigator>
   );
 };
@@ -267,6 +281,7 @@ export default function App(): React.ReactElement {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProviderComponent>
+          <StartModeProvider>
           <ProfileProvider>
             <AccessibilityProvider>
               <PremiumProvider>
@@ -285,6 +300,7 @@ export default function App(): React.ReactElement {
               </PremiumProvider>
             </AccessibilityProvider>
           </ProfileProvider>
+          </StartModeProvider>
         </AuthProviderComponent>
         <BuildSeal
           version={currentVersion}

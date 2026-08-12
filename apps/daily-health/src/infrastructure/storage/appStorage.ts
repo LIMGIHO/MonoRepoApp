@@ -4,6 +4,9 @@ import type { WorkoutProgram } from '../../domain/entities/program';
 import type { BodyProfile } from '../../domain/entities/profile';
 import type { AccessibilitySettings } from '../../domain/entities/accessibility';
 import type { WorkoutSessionLog } from '../../domain/entities/workoutLog';
+import type { HourglassEvent, HourglassRun } from '../../domain/hourglass/history';
+import type { TimerState } from '../../domain/hourglass/timerMachine';
+import { SQLiteHourglassHistoryRepository } from './hourglassHistoryRepository';
 
 const DB_NAME = 'daily-health.db';
 const PROGRAMS_TABLE = 'programs';
@@ -42,6 +45,7 @@ type WorkoutLogSyncRow = {
 };
 
 let database: SQLiteDatabase | null = null;
+let hourglassHistoryRepository: SQLiteHourglassHistoryRepository | null = null;
 
 const getDb = (): SQLiteDatabase => {
   if (database) {
@@ -109,9 +113,62 @@ const getDb = (): SQLiteDatabase => {
   return database;
 };
 
+const getHourglassHistoryRepository = (): SQLiteHourglassHistoryRepository => {
+  if (hourglassHistoryRepository) {
+    return hourglassHistoryRepository;
+  }
+
+  hourglassHistoryRepository = new SQLiteHourglassHistoryRepository(getDb());
+  hourglassHistoryRepository.initialize();
+  return hourglassHistoryRepository;
+};
+
 export const AppStorage = {
   init(): void {
     getDb();
+    getHourglassHistoryRepository();
+  },
+
+  // --- Hourglass (기기 로컬 전용) ---
+
+  async saveHourglassRun(run: HourglassRun): Promise<void> {
+    await getHourglassHistoryRepository().saveRun(run);
+  },
+
+  async saveHourglassEvent(event: HourglassEvent): Promise<void> {
+    await getHourglassHistoryRepository().saveEvent(event);
+  },
+
+  async getHourglassRunsBetween(startedAt: number, endedBefore: number): Promise<HourglassRun[]> {
+    return getHourglassHistoryRepository().getRunsBetween(startedAt, endedBefore);
+  },
+
+  async getHourglassRun(runId: string): Promise<HourglassRun | null> {
+    return getHourglassHistoryRepository().getRun(runId);
+  },
+
+  async getHourglassEvents(runId: string): Promise<HourglassEvent[]> {
+    return getHourglassHistoryRepository().getEvents(runId);
+  },
+
+  async deleteHourglassRun(runId: string): Promise<void> {
+    await getHourglassHistoryRepository().deleteRun(runId);
+  },
+
+  async clearHourglassHistory(): Promise<void> {
+    await getHourglassHistoryRepository().clear();
+  },
+
+  async saveHourglassTimerState(state: TimerState): Promise<void> {
+    await getHourglassHistoryRepository().saveTimerState(state);
+  },
+
+  async getHourglassTimerState(): Promise<TimerState | null> {
+    return getHourglassHistoryRepository().getTimerState();
+  },
+
+  async clearHourglassTimerState(): Promise<void> {
+    await getHourglassHistoryRepository().clearTimerState();
   },
 
   // --- Programs ---
