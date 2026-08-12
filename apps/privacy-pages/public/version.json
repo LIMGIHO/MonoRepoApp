@@ -11,7 +11,7 @@
     },
     "health-dog": {
       "android": {
-        "minimumVersion": "1.0.0",
+        "minimumVersion": "1.5.1",
         "latestVersion": "1.5.1",
         "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app",
         "storeUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app"
