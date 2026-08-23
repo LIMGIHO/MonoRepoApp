@@ -27,7 +27,7 @@ describe('중복 기본 프로그램 정리', () => {
 });
 
 describe('스타터 프로그램 시딩', () => {
-  it('동시에 두 번 시딩되지 않도록 막는다', () => {
-    expect(context).toContain('seedingRef');
+  it('프로그램 복원과 시딩을 직렬화해 동시에 두 번 시딩하지 않는다', () => {
+    expect(context).toContain('reloadQueueRef');
   });
 });

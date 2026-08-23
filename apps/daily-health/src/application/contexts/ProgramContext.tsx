@@ -21,6 +21,7 @@ import { refreshStrongLiftsFiveByFiveNotes } from '../../domain/constants/strong
 import { createFiveThreeOneFslStarterProgram } from '../../domain/programTemplates/fiveThreeOneFsl';
 import { refreshStrengthCyclePresentation } from '../../domain/programTemplates/strengthCycle';
 import { isDefaultProgramName, planDefaultProgramCleanup } from '../../domain/programDefaults';
+import { StorageLoadGuard, resolveStorageUserScope } from '../storage/storageScope';
 
 type ProgramContextValue = {
   programs: WorkoutProgram[];
@@ -244,69 +245,84 @@ const normalizeSettings = (settings?: ProgramSettings): ProgramSettings => ({
 });
 
 export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuthContext();
-  const storageUserId = user?.provider === 'google' ? user.id : 'local';
+  const { user, initializing } = useAuthContext();
+  const storageUserId = resolveStorageUserScope(user);
+  const activeStorageScope = initializing ? null : storageUserId;
   const [programs, setPrograms] = useState<WorkoutProgram[]>([]);
-  // 저장소가 비었을 때의 시딩이 인증 복원·동기화 콜백과 겹쳐 두 번 도는 것을 막는다.
-  // 이 경합이 기본 프로그램 사본을 계속 쌓아 온 원인이다.
-  const seedingRef = React.useRef<Promise<void> | null>(null);
+  const loadGuardRef = React.useRef<StorageLoadGuard | null>(null);
+  if (!loadGuardRef.current) {
+    loadGuardRef.current = new StorageLoadGuard();
+  }
+  const reloadQueueRef = React.useRef<Promise<void>>(Promise.resolve());
 
-  const reloadPrograms = useCallback(async () => {
-    await AppStorage.init();
-    const stored = await AppStorage.getPrograms(storageUserId);
-    if (stored.length === 0) {
-      if (seedingRef.current) {
-        await seedingRef.current;
-        setPrograms(await AppStorage.getPrograms(storageUserId));
-        return;
-      }
-      const seed = (async () => {
+  const reloadPrograms = useCallback((): Promise<void> => {
+    if (!activeStorageScope) {
+      return Promise.resolve();
+    }
+
+    const request = loadGuardRef.current!.begin(activeStorageScope);
+    const operation = reloadQueueRef.current.then(async () => {
+      if (!request.isCurrent()) return;
+      AppStorage.init();
+      const stored = await AppStorage.getPrograms(activeStorageScope);
+      if (!request.isCurrent()) return;
+
+      if (stored.length === 0) {
         const starter = createFiveThreeOneFslStarterProgram({
           now: Date.now(),
           settings: DEFAULT_SETTINGS,
           createId,
         });
-        await AppStorage.saveProgram(starter, storageUserId);
+        await AppStorage.saveProgram(starter, activeStorageScope);
+        if (!request.isCurrent()) return;
         setPrograms([starter]);
-      })();
-      seedingRef.current = seed;
-      try {
-        await seed;
-      } finally {
-        seedingRef.current = null;
+        return;
       }
-      return;
+
+      const refreshed = dedupeById(stored).map((program) =>
+        refreshStrengthCyclePresentation(refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
+      );
+      const { keep, deleteIds } = planDefaultProgramCleanup(refreshed);
+
+      for (const program of keep) {
+        const original = stored.find((candidate) => candidate.id === program.id);
+        if (original && program !== original) {
+          await AppStorage.saveProgram(program, activeStorageScope);
+          if (!request.isCurrent()) return;
+        }
+      }
+
+      for (const programId of deleteIds) {
+        await AppStorage.deleteProgram(programId, activeStorageScope);
+        if (!request.isCurrent()) return;
+      }
+
+      setPrograms(keep);
+    });
+
+    reloadQueueRef.current = operation.catch(() => undefined);
+    return operation;
+  }, [activeStorageScope]);
+
+  useEffect(() => {
+    const guard = loadGuardRef.current!;
+    guard.setScope(activeStorageScope);
+    if (!activeStorageScope) {
+      return () => guard.invalidate();
     }
-
-    const refreshed = dedupeById(stored).map((program) =>
-      refreshStrengthCyclePresentation(refreshStrongLiftsFiveByFiveNotes(withDefaultFlag(program)))
-    );
-    const { keep, deleteIds } = planDefaultProgramCleanup(refreshed);
-
-    setPrograms(keep);
-
-    keep.forEach((program) => {
-      const original = stored.find((p) => p.id === program.id);
-      if (original && program !== original) {
-        AppStorage.saveProgram(program, storageUserId).catch(console.error);
-      }
-    });
-
-    deleteIds.forEach((programId) => {
-      AppStorage.deleteProgram(programId, storageUserId).catch(console.error);
-    });
-  }, [storageUserId]);
-
-  useEffect(() => {
     reloadPrograms().catch(console.error);
-  }, [reloadPrograms]);
+    return () => guard.invalidate();
+  }, [activeStorageScope, reloadPrograms]);
 
   useEffect(() => {
+    if (!activeStorageScope) return;
     SyncService.onProgramsSynced = reloadPrograms;
     return () => {
-      SyncService.onProgramsSynced = null;
+      if (SyncService.onProgramsSynced === reloadPrograms) {
+        SyncService.onProgramsSynced = null;
+      }
     };
-  }, [reloadPrograms]);
+  }, [activeStorageScope, reloadPrograms]);
 
   const createProgram = useCallback((draft: ProgramDraft) => {
     const now = Date.now();
@@ -334,9 +350,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const next = [...current.filter((p) => p.id !== program.id), program].sort((a, b) => b.updatedAt - a.updatedAt);
       return next;
     });
-    AppStorage.saveProgram(program, storageUserId).catch(console.error);
+    if (activeStorageScope) {
+      AppStorage.saveProgram(program, activeStorageScope).catch(console.error);
+    }
     return program;
-  }, [storageUserId]);
+  }, [activeStorageScope]);
 
   const updateProgram = useCallback((programId: string, updater: (program: WorkoutProgram) => WorkoutProgram) => {
     setPrograms((current) =>
@@ -360,16 +378,20 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           isDefault: next.isDefault ?? program.isDefault ?? false,
           updatedAt: Date.now(),
         };
-        AppStorage.saveProgram(updatedProgram, storageUserId).catch(console.error);
+        if (activeStorageScope) {
+          AppStorage.saveProgram(updatedProgram, activeStorageScope).catch(console.error);
+        }
         return updatedProgram;
       })
     );
-  }, [storageUserId]);
+  }, [activeStorageScope]);
 
   const removeProgram = useCallback((programId: string) => {
     setPrograms((current) => current.filter((program) => program.id !== programId));
-    AppStorage.deleteProgram(programId, storageUserId).catch(console.error);
-  }, [storageUserId]);
+    if (activeStorageScope) {
+      AppStorage.deleteProgram(programId, activeStorageScope).catch(console.error);
+    }
+  }, [activeStorageScope]);
 
   const value = useMemo<ProgramContextValue>(
     () => ({
