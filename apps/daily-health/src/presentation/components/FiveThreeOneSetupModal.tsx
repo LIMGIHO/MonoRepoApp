@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { FiveThreeOneLift, FiveThreeOneProtocol, ProgramEquipmentSettings } from '../../domain/entities/program';
 import {
@@ -42,6 +42,7 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
   const [autoFillComplete, setAutoFillComplete] = useState(false);
   const [barbellWeightKg, setBarbellWeightKg] = useState('');
   const [minPlateWeightKg, setMinPlateWeightKg] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -100,12 +101,21 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
     Number.parseFloat(barbellWeightKg.replace(',', '.')) >= 0 &&
     Number.isFinite(Number.parseFloat(minPlateWeightKg.replace(',', '.'))) &&
     Number.parseFloat(minPlateWeightKg.replace(',', '.')) >= 0.25;
+  const scrollToEquipmentInputs = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.card}>
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
           <Text style={styles.eyebrow}>Strength Cycle 설정</Text>
           <Text style={styles.title}>Training Max 입력</Text>
           <Text style={styles.copy}>TM을 직접 입력하거나, SBD 중 하나의 1RM으로 보수적인 시작값을 자동 채울 수 있어요.</Text>
@@ -181,6 +191,7 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
                 placeholder="20"
                 placeholderTextColor="#64748B"
                 style={styles.input}
+                onFocus={scrollToEquipmentInputs}
               />
             </View>
             <View style={styles.inputRow}>
@@ -192,6 +203,7 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
                 placeholder="1.25"
                 placeholderTextColor="#64748B"
                 style={styles.input}
+                onFocus={scrollToEquipmentInputs}
               />
             </View>
           </View>
@@ -206,8 +218,9 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
               <Text style={styles.saveText}>TM 저장</Text>
             </Pressable>
           </View>
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -215,7 +228,8 @@ export const FiveThreeOneSetupModal: React.FC<Props> = ({ visible, protocol, equ
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'center', padding: 20 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(2, 6, 23, 0.78)' },
-  card: { backgroundColor: '#0B1424', borderRadius: 20, padding: 20, gap: 12, borderWidth: 1, borderColor: '#26364D' },
+  card: { maxHeight: '92%', backgroundColor: '#0B1424', borderRadius: 20, borderWidth: 1, borderColor: '#26364D' },
+  content: { padding: 20, gap: 12 },
   eyebrow: { color: '#60A5FA', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   title: { color: '#F8FAFC', fontSize: 22, fontWeight: '800' },
   copy: { color: '#CBD5E1', fontSize: 13, lineHeight: 20 },

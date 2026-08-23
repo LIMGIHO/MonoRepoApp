@@ -5,6 +5,7 @@ import {
   clearReadingList,
   createReadingListState,
   moveReadingItem,
+  normalizeReadingListState,
   removeReadingItem,
 } from './readingList';
 
@@ -50,6 +51,16 @@ describe('readingList', () => {
     expect(clearReadingList({ items: [first, second], currentIndex: 1 })).toEqual({
       items: [],
       currentIndex: -1,
+    });
+  });
+
+  it('작성자가 비어 있는 저장 글도 복원한다', () => {
+    expect(normalizeReadingListState({
+      items: [{ ...first, author: '' }],
+      currentIndex: 0,
+    })).toMatchObject({
+      items: [{ id: first.id, author: '' }],
+      currentIndex: 0,
     });
   });
 });

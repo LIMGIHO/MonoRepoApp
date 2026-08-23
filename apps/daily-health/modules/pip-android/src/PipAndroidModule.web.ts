@@ -30,7 +30,7 @@ class PipAndroidModule extends NativeModule<PipAndroidModuleEvents> {
 
   setPipActionsEnabled(_enabled: boolean): void {}
 
-  setAlarmSettings(_soundEnabled: boolean, _vibrationMs: number): void {}
+  setAlarmSettings(_soundEnabled: boolean, _vibrationMs: number, _volume: number): void {}
 
   getAndClearLastAlarmAt(): number | null {
     return null;

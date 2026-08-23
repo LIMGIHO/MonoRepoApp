@@ -946,6 +946,7 @@ export default function ReaderWebViewScreen() {
   const [headerTitle, setHeaderTitle] = React.useState<string>('');
   const [pageKind, setPageKind] = React.useState<ReaderPageKind>(() => getReaderPageKind(initialUrl));
   const [isReadingPost, setIsReadingPost] = React.useState(false);
+  const [isPlaybackPaused, setIsPlaybackPaused] = React.useState(false);
   const [playbackProgress, setPlaybackProgress] = React.useState({
     currentUtteranceIndex: 0,
     currentUtteranceCount: 0,
@@ -1182,12 +1183,14 @@ export default function ReaderWebViewScreen() {
     });
     const unsubscribe = ttsGatewayRef.current.subscribe((event) => {
       if (!active) return;
-      setIsReadingPost(event.state === 'playing');
+      const hasPlaybackSession = event.state === 'playing' || event.state === 'paused';
+      setIsReadingPost(hasPlaybackSession);
+      setIsPlaybackPaused(event.state === 'paused');
       setPlaybackProgress({
         currentUtteranceIndex: event.currentUtteranceIndex,
         currentUtteranceCount: event.currentUtteranceCount,
       });
-      if (event.state === 'playing') {
+      if (hasPlaybackSession) {
         updateReadingList(syncPlaybackPosition(readingListRef.current, event));
       }
       if (event.state === 'error' && event.error) Alert.alert('낭독 오류', event.error);
@@ -1433,6 +1436,7 @@ export default function ReaderWebViewScreen() {
   const stopSpeechPlayback = React.useCallback(() => {
     void ttsGatewayRef.current.stop();
     setIsReadingPost(false);
+    setIsPlaybackPaused(false);
   }, []);
 
   const requestPostContentExtraction = React.useCallback(() => {
@@ -1783,6 +1787,12 @@ export default function ReaderWebViewScreen() {
   const handleReadListItem = React.useCallback(
     (index: number) => {
       if (isReadingPost && readingListRef.current.currentIndex === index) {
+        if (isPlaybackPaused) {
+          void ttsGatewayRef.current.resume().catch(() => {
+            Alert.alert('낭독 오류', '낭독을 재개하지 못했어요.');
+          });
+          return;
+        }
         stopSpeechPlayback();
         return;
       }
@@ -1791,13 +1801,25 @@ export default function ReaderWebViewScreen() {
         Alert.alert('낭독 오류', '낭독을 시작하지 못했어요. 앱을 다시 설치해 주세요.');
       });
     },
-    [isReadingPost, startNativeReading, stopSpeechPlayback]
+    [isPlaybackPaused, isReadingPost, startNativeReading, stopSpeechPlayback]
   );
 
   const handleMiniPlayerToggle = React.useCallback(() => {
+    if (isPlaybackPaused) {
+      void ttsGatewayRef.current.resume().catch(() => {
+        Alert.alert('낭독 오류', '낭독을 재개하지 못했어요.');
+      });
+      return;
+    }
+    if (isReadingPost) {
+      void ttsGatewayRef.current.pause().catch(() => {
+        Alert.alert('낭독 오류', '낭독을 일시정지하지 못했어요.');
+      });
+      return;
+    }
     const currentIndex = readingListRef.current.currentIndex >= 0 ? readingListRef.current.currentIndex : 0;
     handleReadListItem(currentIndex);
-  }, [handleReadListItem]);
+  }, [handleReadListItem, isPlaybackPaused, isReadingPost]);
 
   const handleRemoveReadingListItem = React.useCallback(
     (id: string) => {
@@ -2099,6 +2121,7 @@ export default function ReaderWebViewScreen() {
           total={miniPlayer.total}
           progress={miniPlayerProgress}
           isPlaying={isReadingPost}
+          isPaused={isPlaybackPaused}
           onTogglePlayback={handleMiniPlayerToggle}
           onOpenPlaylist={() => setShowReadingList(true)}
         />
@@ -2213,7 +2236,6 @@ export default function ReaderWebViewScreen() {
             ) : (
               <ScrollView contentContainerStyle={S.readingListItems}>
                 {readingList.items.map((item, index) => {
-                  const itemActionLabels = getReadingListItemActionLabels(item.title);
                   const authorText = getPlaylistItemAuthorText(item.author);
                   const itemProgress = getReadingListItemProgress({
                     isPlaying: isReadingPost,
@@ -2221,6 +2243,10 @@ export default function ReaderWebViewScreen() {
                     currentIndex: readingList.currentIndex,
                     ...playbackProgress,
                   });
+                  const itemActionLabels = getReadingListItemActionLabels(
+                    item.title,
+                    itemProgress.isActive && isPlaybackPaused
+                  );
                   return (
                     <View
                       key={item.id}

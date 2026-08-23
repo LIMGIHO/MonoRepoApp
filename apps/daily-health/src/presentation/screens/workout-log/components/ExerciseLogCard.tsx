@@ -111,6 +111,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
   const timeDelta = (progression?.timeDelta ?? 0) || (exercise.timeIncrementSeconds ?? 0);
   const hasProgression = weightDelta > 0 || repsDelta > 0 || timeDelta > 0;
   const progressionApplied = progression?.applied ?? false;
+  // 세트 완료로 원판 안내 영역이 사라져도 원형 버튼 크기는 고정한다.
+  const circleLayout = layout;
+
   const [menuVisible, setMenuVisible] = useState(false);
   const menuActions = getExerciseCardMenuActions({
     hasProgression,
@@ -181,16 +184,31 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
             <Text style={styles.platePanelLabel}>{`세트 ${currentSet?.setNumber ?? ''} 원판`}</Text>
             {currentPlateDiff.length > 0 ? (
               currentPlateDiff.map((entry) => (
-                <Text
-                  key={entry.weight}
-                  style={[
-                    styles.setCirclePlateText,
-                    entry.status === 'added' && styles.setPlateAdded,
-                    entry.status === 'removed' && styles.setPlateRemoved,
-                  ]}
-                >
-                  {formatPlateDiffLabel(entry)}
-                </Text>
+                <View key={entry.weight} style={styles.plateDiffRow}>
+                  {entry.status !== 'same' ? (
+                    <View
+                      style={[
+                        styles.plateDiffBadge,
+                        entry.status === 'added' ? styles.plateDiffBadgeAdded : styles.plateDiffBadgeRemoved,
+                      ]}
+                    >
+                      <Text style={styles.plateDiffBadgeText}>{entry.status === 'added' ? '+' : '−'}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.plateDiffBadgeSpacer} />
+                  )}
+                  <Text
+                    style={[
+                      styles.setCirclePlateText,
+                      entry.status === 'added' && styles.setPlateAdded,
+                      entry.status === 'removed' && styles.setPlateRemoved,
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {formatPlateDiffLabel(entry)}
+                  </Text>
+                </View>
               ))
             ) : (
               <Text style={styles.setCirclePlateText}>빈 봉</Text>
@@ -217,7 +235,7 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
 
           // Gauge calculation
           const strokeWidth = 4;
-          const radius = (layout.circleSize - strokeWidth) / 2;
+          const radius = (circleLayout.circleSize - strokeWidth) / 2;
           const circumference = 2 * Math.PI * radius;
           const progress = isTimerActive && activeTimeSet.duration > 0
             ? activeTimeSet.remaining / activeTimeSet.duration
@@ -231,30 +249,30 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
               style={[
                 styles.setCircleWrapper,
                 {
-                  width: layout.circleSize + layout.gap,
-                  paddingHorizontal: layout.gap / 2,
-                  marginBottom: layout.gap,
+                  width: circleLayout.circleSize + circleLayout.gap,
+                  paddingHorizontal: circleLayout.gap / 2,
+                  marginBottom: circleLayout.gap,
                 },
               ]}
             >
               <Text style={styles.setCircleLabel}>
                 {`세트 ${set.setNumber} · ${formatSetTargetLabel({ targetReps: set.targetReps, isAmrap: set.isAmrap })}`}
               </Text>
-              <View style={{ position: 'relative', width: layout.circleSize, height: layout.circleSize }}>
+              <View style={{ position: 'relative', width: circleLayout.circleSize, height: circleLayout.circleSize }}>
                 {isTimerActive ? (
                   <View style={{ position: 'absolute', top: 0, left: 0, transform: [{ rotate: '-90deg' }] }}>
-                    <Svg width={layout.circleSize} height={layout.circleSize}>
+                    <Svg width={circleLayout.circleSize} height={circleLayout.circleSize}>
                       <Circle
-                        cx={layout.circleSize / 2}
-                        cy={layout.circleSize / 2}
+                        cx={circleLayout.circleSize / 2}
+                        cy={circleLayout.circleSize / 2}
                         r={radius}
                         stroke="#E5E7EB" // Background track color
                         strokeWidth={strokeWidth}
                         fill="transparent"
                       />
                       <Circle
-                        cx={layout.circleSize / 2}
-                        cy={layout.circleSize / 2}
+                        cx={circleLayout.circleSize / 2}
+                        cy={circleLayout.circleSize / 2}
                         r={radius}
                         stroke="#3B82F6" // Active gauge color (blue)
                         strokeWidth={strokeWidth}
@@ -272,9 +290,9 @@ export const ExerciseLogCard = React.forwardRef<View, ExerciseLogCardProps>((pro
                   style={[
                     styles.setCircleButton,
                     {
-                      width: layout.circleSize,
-                      height: layout.circleSize,
-                      borderRadius: layout.circleSize / 2,
+                      width: circleLayout.circleSize,
+                      height: circleLayout.circleSize,
+                      borderRadius: circleLayout.circleSize / 2,
                       // 타이머 동작 중일 때는 배경색을 투명하게 하거나 조정할 수 있음.
                       // 여기서는 기존 스타일 유지하되, 게이지가 위에 덮이므로 zIndex 조정 필요할 수 있음.
                       // 하지만 SVG를 absolute로 깔았으므로 버튼이 그 위에 올라오면 가려질 수 있음.

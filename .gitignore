@@ -127,6 +127,8 @@ coverage/
 tmp/
 temp/
 .worktrees/
+.claire/
+.superpowers/brainstorm/
 *.tmp
 *.bak
 *.swp

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const nativeStart = vi.fn();
 const nativeAppend = vi.fn();
 const nativeReorder = vi.fn();
+const nativePause = vi.fn();
+const nativeResume = vi.fn();
 const nativeStop = vi.fn();
 const nativeNext = vi.fn();
 const nativePrevious = vi.fn();
@@ -18,6 +20,8 @@ vi.mock('react-native', () => ({
       start: nativeStart,
       append: nativeAppend,
       reorder: nativeReorder,
+      pause: nativePause,
+      resume: nativeResume,
       stop: nativeStop,
       next: nativeNext,
       previous: nativePrevious,
@@ -69,6 +73,17 @@ describe('androidTtsGateway', () => {
     expect(nativeReorder).toHaveBeenCalledWith(
       '[{"id":"post-2","title":"둘째 글","utterances":["다음 본문"]},{"id":"post-1","title":"첫 글","utterances":["본문"]}]'
     );
+  });
+
+  it('일시정지와 재개 명령을 네이티브 모듈에 전달한다', async () => {
+    const { createAndroidTtsGateway } = await import('./androidTtsGateway');
+    const gateway = createAndroidTtsGateway();
+
+    await gateway.pause();
+    await gateway.resume();
+
+    expect(nativePause).toHaveBeenCalledOnce();
+    expect(nativeResume).toHaveBeenCalledOnce();
   });
 
   it('구독 해제 시 네이티브 이벤트 리스너를 해제한다', async () => {

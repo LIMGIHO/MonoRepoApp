@@ -28,7 +28,7 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   container: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingTop: 4,
     paddingBottom: 140,
     gap: 3,
@@ -578,6 +578,36 @@ export const styles = StyleSheet.create({
     // 직전 세트에서 빼야 하는 원판
     color: '#F87171',
     fontWeight: '800',
+  },
+  plateDiffRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  plateDiffBadge: {
+    width: 14,
+    height: 14,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // "-2.5kg×1"이 "장수를 빼라"인지 "총 무게를 빼라"인지 헷갈린다는 피드백으로,
+  // 부호는 텍스트가 아니라 이 배지가 전담한다. same 행은 빈 자리로 정렬만 맞춘다.
+  plateDiffBadgeSpacer: {
+    width: 14,
+    height: 14,
+  },
+  plateDiffBadgeAdded: {
+    backgroundColor: '#14532D',
+  },
+  plateDiffBadgeRemoved: {
+    backgroundColor: '#7F1D1D',
+  },
+  plateDiffBadgeText: {
+    color: '#F8FAFC',
+    fontSize: 11,
+    fontWeight: '800',
+    lineHeight: 12,
   },
   plateSummaryText: {
     color: '#60A5FA',

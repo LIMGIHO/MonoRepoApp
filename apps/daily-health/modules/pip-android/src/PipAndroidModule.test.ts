@@ -32,4 +32,20 @@ describe('PipAndroidModule', () => {
 
     expect(deactivation).toContain('stopActiveAlarm()');
   });
+
+  it('네이티브 휴식 알람도 미디어 볼륨 스트림을 사용한다', () => {
+    const source = readFileSync('modules/pip-android/android/src/main/java/expo/modules/pipandroid/PipOverlayController.kt', 'utf8');
+    const audioAttributes = source.slice(source.indexOf('private val alarmAudioAttributes'), source.indexOf('private fun requestTransientFocus'));
+
+    expect(audioAttributes).toContain('AudioAttributes.USAGE_MEDIA');
+    expect(audioAttributes).not.toContain('AudioAttributes.USAGE_ALARM');
+  });
+
+  it('네이티브 휴식 알람에 앱 내 볼륨 배율을 적용한다', () => {
+    const source = readFileSync('modules/pip-android/android/src/main/java/expo/modules/pipandroid/PipOverlayController.kt', 'utf8');
+    const playerSetup = source.slice(source.indexOf('private fun playAlarmIfNeeded'), source.indexOf('private fun resolveAlarmResId'));
+
+    expect(source).toContain('fun setAlarmSettings(soundEnabled: Boolean, vibrationMs: Long, volume: Double)');
+    expect(playerSetup).toContain('player.setVolume(alarmVolume, alarmVolume)');
+  });
 });

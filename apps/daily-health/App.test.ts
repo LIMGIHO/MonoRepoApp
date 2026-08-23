@@ -28,11 +28,11 @@ describe('헬스독 빌드 뱃지', () => {
     expect(loginSource).not.toContain('versionBadge');
   });
 
-  it('배포 버전과 네이티브 빌드 번호를 1.4.3으로 올린다', () => {
-    expect(appConfig.expo.version).toBe('1.4.3');
-    expect(appConfig.expo.ios.buildNumber).toBe('2');
-    expect(appConfig.expo.android.versionCode).toBe(16);
-    expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-06' });
+  it('배포 버전과 네이티브 빌드 번호를 1.5.2로 올린다', () => {
+    expect(appConfig.expo.version).toBe('1.5.2');
+    expect(appConfig.expo.ios.buildNumber).toBe('3');
+    expect(appConfig.expo.android.versionCode).toBe(19);
+    expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-12' });
     expect(packageJson.dependencies['@packages/ui']).toBe('workspace:*');
   });
 });

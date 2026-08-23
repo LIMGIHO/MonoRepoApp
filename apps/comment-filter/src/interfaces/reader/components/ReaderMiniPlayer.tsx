@@ -10,6 +10,7 @@ type Props = {
   total: number;
   progress: number;
   isPlaying: boolean;
+  isPaused: boolean;
   onTogglePlayback: () => void;
   onOpenPlaylist: () => void;
 };
@@ -20,6 +21,7 @@ export default function ReaderMiniPlayer({
   total,
   progress,
   isPlaying,
+  isPaused,
   onTogglePlayback,
   onOpenPlaylist,
 }: Props) {
@@ -41,12 +43,14 @@ export default function ReaderMiniPlayer({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isPlaying ? '낭독 중지' : '읽기 목록 재생'}
+        accessibilityLabel={isPlaying ? (isPaused ? '낭독 재개' : '낭독 일시정지') : '읽기 목록 재생'}
         onPress={onTogglePlayback}
-        style={[styles.control, isPlaying && styles.stopControl]}
+        style={[styles.control, isPlaying && !isPaused && styles.stopControl]}
         hitSlop={6}
       >
-        <Text style={[styles.controlIcon, isPlaying && styles.stopIcon]}>{isPlaying ? '■' : '▶'}</Text>
+        <Text style={[styles.controlIcon, isPlaying && !isPaused && styles.stopIcon]}>
+          {isPlaying && !isPaused ? 'Ⅱ' : '▶'}
+        </Text>
       </Pressable>
     </View>
   );

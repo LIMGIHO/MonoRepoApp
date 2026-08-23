@@ -2,9 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
-import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { update } from '@packages/lib';
+// 루트 배럴(@packages/lib)은 ads까지 함께 re-export하므로, 웹 번들에서
+// 네이티브 전용인 react-native-google-mobile-ads가 딸려 들어온다.
+// 필요한 서브패스만 직접 import해서 그 경로를 끊는다.
+import * as update from '@packages/lib/update';
+import { BuildSeal } from '@packages/ui/native';
 
 import { ActionDogGameScreen } from './src/presentation/screens/ActionDogGameScreen';
 import { ActionDogStartScreen } from './src/presentation/screens/ActionDogStartScreen';
@@ -20,19 +23,13 @@ void actionDogAudioManager.prime().catch(() => undefined);
 const DEFAULT_GAMES_UNTIL_REWARDED = 3;
 const waitForUnmount = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const VersionBadge: React.FC<{ currentVersion: string }> = ({ currentVersion }) => (
-  <View pointerEvents="none" style={styles.versionBadge}>
-    <Text style={styles.versionText}>v{currentVersion}</Text>
-  </View>
-);
-
 export default function App() {
   const [started, setStarted] = React.useState(false);
   const [gameSessionKey, setGameSessionKey] = React.useState(0);
   const [starting, setStarting] = React.useState(false);
   const [audioReady, setAudioReady] = React.useState(false);
   const [rewardedCounterReady, setRewardedCounterReady] = React.useState(false);
-  const { user, authLoading, errorMessage, login, logout } = useActionDogAuth();
+  const { user, authLoading, errorMessage, isConfigured, login, logout } = useActionDogAuth();
   const { challengeScore, clearChallenge } = useChallengeLink();
   const audioWarmupRef = React.useRef<Promise<void> | null>(null);
   const startingRef = React.useRef(false);
@@ -44,6 +41,8 @@ export default function App() {
   const policyUrl = policyUrlFromExtra.length > 0 ? policyUrlFromExtra : defaultUpdatePolicyUrl;
   const currentVersion =
     Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? Constants.manifest2?.extra?.expoClient?.version ?? '0.0.0';
+  const buildAuthor = typeof extra.buildAuthor === 'string' ? extra.buildAuthor : 'Giho';
+  const buildDate = typeof extra.buildDate === 'string' ? extra.buildDate : undefined;
 
   update.useUpdatePrompt({
     currentVersion,
@@ -230,28 +229,20 @@ export default function App() {
           authErrorMessage={errorMessage}
           onLogin={login}
           onLogout={logout}
+          loginAvailable={isConfigured}
           challengeScore={challengeScore}
           onExitChallenge={clearChallenge}
         />
       )}
-      <VersionBadge currentVersion={currentVersion} />
+      {/* 기존 자체 배지를 comment-filter / daily-health와 같은 공용 BuildSeal로 교체.
+          두 앱은 position="left"지만 여기는 원래 배지 자리를 유지해 오른쪽에 둔다. */}
+      <BuildSeal
+        version={currentVersion}
+        author={buildAuthor}
+        buildDate={buildDate}
+        position="right"
+        bottom={12}
+      />
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  versionBadge: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    backgroundColor: 'rgba(8, 12, 22, 0.66)',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  versionText: {
-    color: '#dfe8ff',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-});

@@ -92,8 +92,8 @@ android {
         applicationId 'com.healthdog.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "1.4.3"
+        versionCode 19
+        versionName "1.5.2"
     }
     signingConfigs {
         debug {

@@ -8,7 +8,7 @@ export type TtsPlaybackItem = {
 };
 
 export type TtsPlaybackEvent = {
-  state: 'idle' | 'playing' | 'stopped' | 'error';
+  state: 'idle' | 'playing' | 'paused' | 'stopped' | 'error';
   currentIndex: number;
   /** 재생 중인 글의 id. 목록 순서가 바뀔 수 있어 위치보다 이 값이 우선이다. */
   currentId: string;
@@ -22,6 +22,8 @@ type NativeTtsModule = {
   start(itemsJson: string, startIndex: number, rate: number): Promise<void>;
   append(itemsJson: string): Promise<void>;
   reorder(itemsJson: string): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -31,6 +33,8 @@ export type AndroidTtsGateway = {
   start(input: { items: TtsPlaybackItem[]; startIndex: number; rate: number }): Promise<void>;
   append(item: TtsPlaybackItem): Promise<void>;
   reorder(items: TtsPlaybackItem[]): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
   stop(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;
@@ -47,7 +51,7 @@ function getNativeModule(): NativeTtsModule {
 function parseEvent(value: unknown): TtsPlaybackEvent {
   const raw = value && typeof value === 'object' ? (value as Partial<TtsPlaybackEvent>) : {};
   const state = raw.state;
-  if (state !== 'idle' && state !== 'playing' && state !== 'stopped' && state !== 'error') {
+  if (state !== 'idle' && state !== 'playing' && state !== 'paused' && state !== 'stopped' && state !== 'error') {
     return {
       state: 'error',
       currentIndex: -1,
@@ -76,8 +80,14 @@ export function createAndroidTtsGateway(): AndroidTtsGateway {
     async append(item) {
       await getNativeModule().append(JSON.stringify([item]));
     },
-    async reorder(items) {
+  async reorder(items) {
       await getNativeModule().reorder(JSON.stringify(items));
+    },
+    async pause() {
+      await getNativeModule().pause();
+    },
+    async resume() {
+      await getNativeModule().resume();
     },
     async stop() {
       await getNativeModule().stop();

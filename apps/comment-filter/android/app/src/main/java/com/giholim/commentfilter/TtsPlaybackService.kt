@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,6 +34,28 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   private var speechRate = DEFAULT_RATE
   private var currentUtteranceCount = 0
   private var currentUtteranceIndex = 0
+  private var isUtteranceSpeaking = false
+  private var isPaused = false
+  private var pendingAdvanceOnResume = false
+  private var resumeOnFocusGain = false
+  private var audioManager: AudioManager? = null
+  private var audioFocusRequest: AudioFocusRequest? = null
+
+  private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+    handler.post {
+      when (change) {
+        AudioManager.AUDIOFOCUS_GAIN -> {
+          if (resumeOnFocusGain && isPaused) {
+            resumeOnFocusGain = false
+            resumePlayback()
+          }
+        }
+        AudioManager.AUDIOFOCUS_LOSS,
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pauseForFocusLoss()
+      }
+    }
+  }
 
   /**
    * Utterance ids are tagged with this instead of the queue position: the reading list can be
@@ -41,13 +66,15 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   override fun onCreate() {
     super.onCreate()
     createNotificationChannel()
+    audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
     textToSpeech = TextToSpeech(this, this).also { tts ->
       tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
         override fun onStart(utteranceId: String) {
           val session = utteranceSessionOf(utteranceId) ?: return
           val utteranceIndex = utteranceIndexOf(utteranceId) ?: return
           handler.post {
-            if (session == utteranceSession) {
+            if (session == utteranceSession && !isPaused) {
+              isUtteranceSpeaking = true
               currentUtteranceIndex = utteranceIndex
               emitState(STATE_PLAYING)
             }
@@ -56,10 +83,20 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
 
         override fun onDone(utteranceId: String) {
           val session = utteranceSessionOf(utteranceId) ?: return
+          if (utteranceId.endsWith(":cue")) {
+            handler.post {
+              if (session != utteranceSession) return@post
+              isUtteranceSpeaking = false
+              speakCurrentUtterance()
+            }
+            return
+          }
           val utteranceIndex = utteranceIndexOf(utteranceId) ?: return
           handler.post {
-            if (session == utteranceSession && utteranceIndex == currentUtteranceCount - 1) {
-              playNextAfterCompletion()
+            if (session != utteranceSession) return@post
+            isUtteranceSpeaking = false
+            if (utteranceIndex == currentUtteranceIndex) {
+              handleUtteranceCompleted()
             }
           }
         }
@@ -81,6 +118,8 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
       ACTION_START -> startFromIntent(intent)
       ACTION_APPEND -> appendFromIntent(intent)
       ACTION_REORDER -> reorderFromIntent(intent)
+      ACTION_PAUSE -> requestPause()
+      ACTION_RESUME -> resumePlayback()
       ACTION_STOP -> stopPlayback()
       ACTION_NEXT -> playNext()
       ACTION_PREVIOUS -> playPrevious()
@@ -95,7 +134,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     }
     isTtsReady = true
     textToSpeech?.language = Locale.KOREAN
-    if (items.isNotEmpty()) speakCurrent()
+    if (items.isNotEmpty() && !isPaused) speakCurrent()
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
@@ -105,6 +144,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   }
 
   override fun onDestroy() {
+    abandonAudioFocus()
     textToSpeech?.stop()
     textToSpeech?.shutdown()
     textToSpeech = null
@@ -122,7 +162,16 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     items = parsedItems
     currentIndex = intent.getIntExtra(EXTRA_START_INDEX, 0).coerceIn(0, items.lastIndex)
     speechRate = intent.getDoubleExtra(EXTRA_RATE, DEFAULT_RATE.toDouble()).toFloat().coerceIn(0.5f, 2.0f)
+    currentUtteranceIndex = 0
+    currentUtteranceCount = items[currentIndex].utterances.size
+    isPaused = false
+    pendingAdvanceOnResume = false
+    resumeOnFocusGain = false
     startAsForegroundService()
+    if (!requestAudioFocus()) {
+      stopPlayback("오디오를 사용할 수 없어 낭독을 시작하지 못했습니다.")
+      return
+    }
     if (isTtsReady) speakCurrent()
   }
 
@@ -153,7 +202,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
         items = reordered
         currentIndex = result.index
         updateNotification(items[currentIndex].title)
-        emitState(STATE_PLAYING)
+        emitState(if (isPaused) STATE_PAUSED else STATE_PLAYING)
       }
       QueueReorderResult.CurrentRemoved -> stopPlayback()
     }
@@ -203,28 +252,56 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
       return
     }
     currentUtteranceCount = item.utterances.size
-    currentUtteranceIndex = 0
-    utteranceSession += 1
-    val session = utteranceSession
-    textToSpeech?.stop()
-    textToSpeech?.setSpeechRate(speechRate)
+    isPaused = false
+    pendingAdvanceOnResume = false
     updateNotification(item.title)
     emitState(STATE_PLAYING)
     if (announceTransition) {
       item.transitionCue?.let { cue ->
-        textToSpeech?.speak(cue, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$session:cue")
-        textToSpeech?.playSilentUtterance(700, TextToSpeech.QUEUE_ADD, "$session:gap")
+        utteranceSession += 1
+        val session = utteranceSession
+        isUtteranceSpeaking = true
+        textToSpeech?.stop()
+        textToSpeech?.setSpeechRate(speechRate)
+        textToSpeech?.speak(cue, TextToSpeech.QUEUE_FLUSH, Bundle.EMPTY, "$session:cue")
+        return
       }
     }
-    item.utterances.forEachIndexed { utteranceIndex, text ->
-      textToSpeech?.speak(text, TextToSpeech.QUEUE_ADD, Bundle.EMPTY, "$session:$utteranceIndex")
+    speakCurrentUtterance()
+  }
+
+  private fun speakCurrentUtterance() {
+    val item = items.getOrNull(currentIndex) ?: run {
+      stopPlayback()
+      return
     }
+    val text = item.utterances.getOrNull(currentUtteranceIndex) ?: run {
+      playNextAfterCompletion()
+      return
+    }
+    utteranceSession += 1
+    val session = utteranceSession
+    isUtteranceSpeaking = true
+    textToSpeech?.stop()
+    textToSpeech?.setSpeechRate(speechRate)
+    textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle.EMPTY, "$session:$currentUtteranceIndex")
+  }
+
+  private fun handleUtteranceCompleted() {
+    if (currentUtteranceIndex >= currentUtteranceCount - 1) {
+      playNextAfterCompletion()
+      return
+    }
+
+    currentUtteranceIndex += 1
+    speakCurrentUtterance()
   }
 
   private fun playNextAfterCompletion() {
     when (val result = PlaybackCursor(currentIndex, items.size).next()) {
       is PlaybackCursorResult.At -> {
         currentIndex = result.index
+        currentUtteranceIndex = 0
         speakCurrent(announceTransition = true)
       }
       PlaybackCursorResult.Completed -> stopPlayback()
@@ -235,6 +312,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     when (val result = PlaybackCursor(currentIndex, items.size).next()) {
       is PlaybackCursorResult.At -> {
         currentIndex = result.index
+        currentUtteranceIndex = 0
         speakCurrent(announceTransition = true)
       }
       PlaybackCursorResult.Completed -> stopPlayback()
@@ -246,7 +324,43 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
       is PlaybackCursorResult.At -> result.index
       PlaybackCursorResult.Completed -> 0
     }
+    currentUtteranceIndex = 0
     speakCurrent()
+  }
+
+  private fun requestPause() {
+    if (items.isEmpty() || isPaused) return
+    resumeOnFocusGain = false
+    isPaused = true
+    isUtteranceSpeaking = false
+    utteranceSession += 1
+    textToSpeech?.stop()
+    updateCurrentNotification()
+    emitState(STATE_PAUSED)
+  }
+
+  private fun resumePlayback() {
+    if (items.isEmpty() || !isPaused) return
+    if (!requestAudioFocus()) return
+    isPaused = false
+    resumeOnFocusGain = false
+    if (pendingAdvanceOnResume) {
+      pendingAdvanceOnResume = false
+      playNextAfterCompletion()
+      return
+    }
+    speakCurrent()
+  }
+
+  private fun pauseForFocusLoss() {
+    if (items.isEmpty() || isPaused) return
+    resumeOnFocusGain = true
+    isPaused = true
+    isUtteranceSpeaking = false
+    textToSpeech?.stop()
+    utteranceSession += 1
+    updateCurrentNotification()
+    emitState(STATE_PAUSED)
   }
 
   private fun startAsForegroundService() {
@@ -262,6 +376,10 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, buildNotification(title))
   }
 
+  private fun updateCurrentNotification() {
+    items.getOrNull(currentIndex)?.title?.let(::updateNotification)
+  }
+
   private fun buildNotification(title: String) = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
     .setSmallIcon(R.mipmap.ic_launcher)
     .setContentTitle("댓글필터가 글을 읽는 중")
@@ -269,9 +387,50 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     .setOngoing(true)
     .setOnlyAlertOnce(true)
     .addAction(0, "이전", actionPendingIntent(ACTION_PREVIOUS, 1))
+    .addAction(
+      0,
+      if (isPaused) "재생" else "일시정지",
+      actionPendingIntent(if (isPaused) ACTION_RESUME else ACTION_PAUSE, 4),
+    )
     .addAction(0, "중지", actionPendingIntent(ACTION_STOP, 2))
     .addAction(0, "다음", actionPendingIntent(ACTION_NEXT, 3))
     .build()
+
+  private fun requestAudioFocus(): Boolean {
+    val manager = audioManager ?: return true
+    val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      if (audioFocusRequest == null) {
+        audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+          .setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+          .setOnAudioFocusChangeListener(audioFocusListener)
+          .build()
+      }
+      manager.requestAudioFocus(audioFocusRequest!!)
+    } else {
+      @Suppress("DEPRECATION")
+      manager.requestAudioFocus(
+        audioFocusListener,
+        AudioManager.STREAM_MUSIC,
+        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+      )
+    }
+    return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+  }
+
+  private fun abandonAudioFocus() {
+    val manager = audioManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      audioFocusRequest?.let(manager::abandonAudioFocusRequest)
+    } else {
+      @Suppress("DEPRECATION")
+      manager.abandonAudioFocus(audioFocusListener)
+    }
+  }
 
   private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
     this,
@@ -294,10 +453,15 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
   private fun stopPlayback(error: String? = null) {
     textToSpeech?.stop()
     utteranceSession += 1
+    isUtteranceSpeaking = false
+    isPaused = false
+    pendingAdvanceOnResume = false
+    resumeOnFocusGain = false
     items = emptyList()
     currentUtteranceCount = 0
     currentUtteranceIndex = 0
     emitState(if (error == null) STATE_STOPPED else STATE_ERROR, error = error)
+    abandonAudioFocus()
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -320,6 +484,8 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     const val ACTION_START = "com.giholim.commentfilter.tts.START"
     const val ACTION_APPEND = "com.giholim.commentfilter.tts.APPEND"
     const val ACTION_REORDER = "com.giholim.commentfilter.tts.REORDER"
+    const val ACTION_PAUSE = "com.giholim.commentfilter.tts.PAUSE"
+    const val ACTION_RESUME = "com.giholim.commentfilter.tts.RESUME"
     const val ACTION_STOP = "com.giholim.commentfilter.tts.STOP"
     const val ACTION_NEXT = "com.giholim.commentfilter.tts.NEXT"
     const val ACTION_PREVIOUS = "com.giholim.commentfilter.tts.PREVIOUS"
@@ -337,6 +503,7 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
     const val NOTIFICATION_CHANNEL_ID = "comment_filter_tts"
     const val NOTIFICATION_ID = 3671
     const val STATE_PLAYING = "playing"
+    const val STATE_PAUSED = "paused"
     const val STATE_STOPPED = "stopped"
     const val STATE_ERROR = "error"
     const val DEFAULT_RATE = 0.95f

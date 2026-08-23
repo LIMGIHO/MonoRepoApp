@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Modal, PanResponder, Pressable, Text, View } from 'react-native';
 
 import styles from '../styles';
 import type { RestTimerState } from '../types';
@@ -14,6 +14,8 @@ type Props = {
   onDismissMessage: () => void;
   alarmSoundEnabled: boolean;
   onToggleAlarm: () => void;
+  alarmVolume: number;
+  onSelectAlarmVolume: (value: number) => void;
   oneHandEnabled: boolean;
   preferLeftHand: boolean;
   vibrationDurationMs: number;
@@ -33,6 +35,8 @@ export const RestTimerDock: React.FC<Props> = ({
   onDismissMessage,
   alarmSoundEnabled,
   onToggleAlarm,
+  alarmVolume,
+  onSelectAlarmVolume,
   oneHandEnabled,
   preferLeftHand,
   vibrationDurationMs,
@@ -141,12 +145,71 @@ export const RestTimerDock: React.FC<Props> = ({
               </Pressable>
             </View>
 
+            {alarmSoundEnabled ? (
+              <View style={styles.timerSettingsSection}>
+                <Text style={styles.timerSettingsLabel}>알람 볼륨</Text>
+                <AlarmVolumeGauge volume={alarmVolume} onChange={onSelectAlarmVolume} />
+              </View>
+            ) : null}
+
             <Pressable style={styles.timerSettingsClose} onPress={() => setSettingsVisible(false)}>
               <Text style={styles.timerSettingsCloseText}>닫기</Text>
             </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
+    </View>
+  );
+};
+
+const AlarmVolumeGauge: React.FC<{ volume: number; onChange: (value: number) => void }> = ({ volume, onChange }) => {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const updateFromPosition = useCallback((positionX: number) => {
+    if (trackWidth <= 0) return;
+    const next = Math.round(Math.min(1, Math.max(0, positionX / trackWidth)) * 100) / 100;
+    onChange(next);
+  }, [onChange, trackWidth]);
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        // 운동 탭 전환용 상위 스와이프보다 게이지가 먼저 터치를 가져간다.
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (event) => updateFromPosition(event.nativeEvent.locationX),
+        onPanResponderMove: (event) => updateFromPosition(event.nativeEvent.locationX),
+      }),
+    [updateFromPosition]
+  );
+
+  return (
+    <View>
+      <View
+        style={{ height: 36, justifyContent: 'center' }}
+        onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+        {...panResponder.panHandlers}
+      >
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: '#263244', overflow: 'hidden' }}>
+          <View style={{ width: `${volume * 100}%`, height: '100%', backgroundColor: '#27AE60' }} />
+        </View>
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: `${volume * 100}%`,
+            marginLeft: -10,
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: '#F9FAFB',
+            borderWidth: 3,
+            borderColor: '#27AE60',
+          }}
+        />
+      </View>
+      <Text style={styles.vibrationChipLabel}>{Math.round(volume * 100)}%</Text>
     </View>
   );
 };

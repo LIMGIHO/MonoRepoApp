@@ -74,12 +74,17 @@ export function normalizeReadingListState(value: unknown): ReadingListState {
   if (!value || typeof value !== 'object') return createReadingListState();
   const raw = value as Partial<ReadingListState>;
   const items = Array.isArray(raw.items)
-    ? raw.items.filter((item): item is ReadingListItem => {
-        if (!item || typeof item !== 'object') return false;
+    ? raw.items.flatMap((item): ReadingListItem[] => {
+        if (!item || typeof item !== 'object') return [];
         const candidate = item as Partial<ReadingListItem>;
-        return [candidate.id, candidate.url, candidate.title, candidate.author, candidate.content].every(
+        const isValid = [candidate.id, candidate.url, candidate.title, candidate.content].every(
           (field) => typeof field === 'string' && field.trim().length > 0
         ) && typeof candidate.addedAt === 'number';
+        if (!isValid) return [];
+        return [{
+          ...candidate,
+          author: typeof candidate.author === 'string' ? candidate.author : '',
+        } as ReadingListItem];
       })
     : [];
   const currentIndex =

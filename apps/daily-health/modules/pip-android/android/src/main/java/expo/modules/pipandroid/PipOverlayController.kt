@@ -46,6 +46,7 @@ object PipOverlayController {
   private var lastAlarmAt: Long? = null
   private var alarmSoundEnabled: Boolean = true
   private var vibrationDurationMs: Long = 0
+  private var alarmVolume: Float = 1f
   private var audioManager: AudioManager? = null
   private var focusRequest: AudioFocusRequest? = null
   private var activeAlarmPlayer: MediaPlayer? = null
@@ -123,9 +124,10 @@ object PipOverlayController {
     }
   }
 
-  fun setAlarmSettings(soundEnabled: Boolean, vibrationMs: Long) {
+  fun setAlarmSettings(soundEnabled: Boolean, vibrationMs: Long, volume: Double) {
     alarmSoundEnabled = soundEnabled
     vibrationDurationMs = vibrationMs
+    alarmVolume = volume.toFloat().coerceIn(0f, 1f)
   }
 
   fun onUserLeaveHint(activity: Activity) {
@@ -279,7 +281,9 @@ object PipOverlayController {
 
   private val alarmAudioAttributes: AudioAttributes by lazy {
     AudioAttributes.Builder()
-      .setUsage(AudioAttributes.USAGE_ALARM)
+      // JS 휴식 알림(expo-av)과 같은 미디어 스트림을 사용해, 첫 알림과 이후
+      // 알림 모두 사용자가 설정한 미디어 볼륨을 따른다.
+      .setUsage(AudioAttributes.USAGE_MEDIA)
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
   }
@@ -296,7 +300,7 @@ object PipOverlayController {
         am.requestAudioFocus(request)
       } else {
         @Suppress("DEPRECATION")
-        am.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
       }
     } catch (_: Exception) {
       // ignore
@@ -326,7 +330,7 @@ object PipOverlayController {
     if (resId == 0) return
     try {
       // 다른 미디어 앱(예: 유튜브)이 오디오 포커스를 쥐고 있어도 들리도록
-      // 알람 스트림(USAGE_ALARM)으로 재생하고, 상대 앱이 볼륨을 낮추도록 임시 포커스를 요청한다.
+      // 미디어 스트림으로 재생하고, 상대 앱이 볼륨을 낮추도록 임시 포커스를 요청한다.
       stopActiveAlarm()
       requestTransientFocus(context)
       val player = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -339,6 +343,7 @@ object PipOverlayController {
         abandonFocus()
         return
       }
+      player.setVolume(alarmVolume, alarmVolume)
       activeAlarmPlayer = player
       player.setOnCompletionListener {
         if (activeAlarmPlayer === it) {

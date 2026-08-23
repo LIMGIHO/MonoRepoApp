@@ -53,6 +53,8 @@ import styles from './styles';
 import { INTENSITY_LABELS, INTENSITY_OPTIONS } from './utils/constants';
 import { makeSetKey, formatDisplayDate, formatCountdown, formatDurationLabel, formatTimeHM } from './utils/helpers';
 import type { EditingSetState, SetCircleLayout } from './types';
+import { FALLBACK_SET_CIRCLE_LAYOUT } from './setCircleLayout';
+import { getWorkoutCardMargins } from './workoutCardLayout';
 import SwipeableTabContainer from '../../components/SwipeableTabContainer';
 import { resolveImageKeyFromPreset } from '../../../domain/exerciseImageKeys';
 import CoachMarksOverlay, { type CoachMarkStep } from '../../components/CoachMarksOverlay';
@@ -76,6 +78,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutLog'>;
 const REST_VIBRATION_OPTIONS = [3000, 5000, 10000] as const;
 const VIBRATION_STORAGE_KEY = 'daily-health/rest-vibration-duration';
 const ALARM_SOUND_STORAGE_KEY = 'daily-health/alarm-sound-enabled';
+const ALARM_VOLUME_STORAGE_KEY = 'daily-health/alarm-volume';
 const WORKOUT_COACH_KEY = 'daily-health/workout-coach-seen';
 const WORKOUT_COACH_IN_SESSION_KEY = 'daily-health/workout-coach-in-session-seen';
 const ACTIVE_TIME_SET_STORAGE_KEY = 'daily-health/active-time-set';
@@ -108,16 +111,6 @@ const CHIP_OPTIONS = {
   reps: [10, 12, 15, 30, 60],
   time: [10, 20, 30, 45, 60],
   weight: [0, 10, 20, 30, 40],
-};
-
-const computeSetCircleLayout = (windowWidth: number): SetCircleLayout => {
-  const columns = 5;
-  const gap = 8;
-  const totalHorizontalPadding = (16 + 16) * 2;
-  const usableWidth = windowWidth - totalHorizontalPadding;
-  const approximateSize = (usableWidth - gap * (columns - 1)) / columns;
-  const circleSize = Math.max(42, Math.min(approximateSize, 64));
-  return { columns, gap, circleSize };
 };
 
 const resolveRemainingSeconds = (phaseEndsAt: number): number =>
@@ -258,15 +251,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     return nav;
   };
   const tabNavigation = resolveTabNavigation(navigation as any);
-  const setCircleLayout = useMemo<SetCircleLayout>(
-    () => ({
-      columns: 5,
-      gap: 4,
-      // 48dp는 안드로이드 최소 터치 크기와 같아 오탭이 잦다. 여유를 둔다.
-      circleSize: Math.max(52, Math.min((windowWidth - 64) / 6, 62)),
-    }),
-    [windowWidth]
-  );
+  const setCircleLayout: SetCircleLayout = FALLBACK_SET_CIRCLE_LAYOUT;
 
   const allExerciseNames = useMemo(() => {
     const names = new Set<string>(['런닝']);
@@ -289,6 +274,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const [isScrolling, setIsScrolling] = useState(false);
   const [pendingCoachIndex, setPendingCoachIndex] = useState<number | null>(null);
   const [alarmSoundEnabled, setAlarmSoundEnabled] = useState(true);
+  const [alarmVolume, setAlarmVolume] = useState(1);
   const [editingSet, setEditingSet] = useState<EditingSetState>(null);
   const [selectedIntensity, setSelectedIntensity] = useState<PerceivedIntensity | null>(null);
   const [isCompletingSession, setIsCompletingSession] = useState(false);
@@ -326,7 +312,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     }
     return false;
   }, []);
-  const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration, {
+  const restTimer = useRestTimer(alarmSoundEnabled, restVibrationDuration, alarmVolume, {
     consumeExternalAlarm: consumeRecentPipAlarm,
   });
   const completionPromptShownRef = useRef(false);
@@ -779,6 +765,15 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
         }
       })
       .catch(console.error);
+
+    AsyncStorage.getItem(ALARM_VOLUME_STORAGE_KEY)
+      .then((stored) => {
+        const parsed = Number.parseFloat(stored ?? '');
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
+          setAlarmVolume(parsed);
+        }
+      })
+      .catch(console.error);
   }, []);
 
   const hasPendingSets = useMemo(() => {
@@ -805,6 +800,14 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const oneHandSettings = selectedProgram?.settings.oneHand ?? null;
   const oneHandEnabled = oneHandSettings?.enabled ?? false;
   const preferLeftHand = oneHandEnabled && oneHandSettings?.primaryHand === 'left';
+  const workoutCardMargins = useMemo(
+    () =>
+      getWorkoutCardMargins({
+        oneHandEnabled,
+        primaryHand: preferLeftHand ? 'left' : 'right',
+      }),
+    [oneHandEnabled, preferLeftHand]
+  );
 
   const registerSetRef = useCallback((key: string, node: View | null) => {
     if (node) {
@@ -892,6 +895,11 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleSelectVibrationDuration = useCallback((value: number) => {
     setRestVibrationDuration(value);
     AsyncStorage.setItem(VIBRATION_STORAGE_KEY, String(value)).catch(console.error);
+  }, []);
+
+  const handleSelectAlarmVolume = useCallback((value: number) => {
+    setAlarmVolume(value);
+    AsyncStorage.setItem(ALARM_VOLUME_STORAGE_KEY, String(value)).catch(console.error);
   }, []);
 
   const handleAdjustDefaultRestSeconds = useCallback((delta: number) => {
@@ -1787,8 +1795,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     if (Platform.OS !== 'android') {
       return;
     }
-    PipAndroid.setAlarmSettings(alarmSoundEnabled, restVibrationDuration);
-  }, [alarmSoundEnabled, restVibrationDuration]);
+    PipAndroid.setAlarmSettings(alarmSoundEnabled, restVibrationDuration, alarmVolume);
+  }, [alarmSoundEnabled, alarmVolume, restVibrationDuration]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -2482,10 +2490,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
     [dayChangeLocked, deleteSessionById, sessionForSelectedDate, setSelectedDayId]
   );
 
-  const scrollContentStyle = useMemo(
-    () => [styles.container, oneHandEnabled && (preferLeftHand ? styles.oneHandPaddingLeft : styles.oneHandPaddingRight)],
-    [oneHandEnabled, preferLeftHand]
-  );
+  const scrollContentStyle = useMemo(() => [styles.container], []);
 
   const intensityHelperText = activeSession
     ? activeSession.status === 'completed'
@@ -2593,7 +2598,7 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
                   </Pressable>
                 </View>
                 {activeSession.exerciseLogs.map((exercise, index) => (
-                  <View key={exercise.id} collapsable={false}>
+                  <View key={exercise.id} collapsable={false} style={workoutCardMargins}>
                     <ExerciseLogCard
                       exercise={exercise}
                       layout={setCircleLayout}
@@ -2705,6 +2710,8 @@ export const WorkoutLogScreen: React.FC<Props> = ({ route, navigation }) => {
               return next;
             });
           }}
+          alarmVolume={alarmVolume}
+          onSelectAlarmVolume={handleSelectAlarmVolume}
           oneHandEnabled={oneHandEnabled}
           preferLeftHand={preferLeftHand}
           vibrationDurationMs={restVibrationDuration}

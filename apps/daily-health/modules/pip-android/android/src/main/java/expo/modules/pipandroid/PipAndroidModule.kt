@@ -121,8 +121,8 @@ class PipAndroidModule : Module() {
       true
     }
 
-    Function("setAlarmSettings") { soundEnabled: Boolean, vibrationMs: Double ->
-      PipOverlayController.setAlarmSettings(soundEnabled, vibrationMs.toLong())
+    Function("setAlarmSettings") { soundEnabled: Boolean, vibrationMs: Double, volume: Double ->
+      PipOverlayController.setAlarmSettings(soundEnabled, vibrationMs.toLong(), volume)
       true
     }
 

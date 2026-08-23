@@ -476,7 +476,12 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
           protocol: {
             kind: 'five-three-one',
             trainingMaxKg,
-            configuredAt: Date.now(),
+            configuredAt:
+              program.protocol?.kind === 'five-three-one' ? program.protocol.configuredAt : Date.now(),
+            assistanceProgressionByExerciseId:
+              program.protocol?.kind === 'five-three-one'
+                ? program.protocol.assistanceProgressionByExerciseId
+                : undefined,
           },
         })
       );
@@ -1245,8 +1250,8 @@ export const ProgramEditorScreen: React.FC<Props> = ({ navigation, route }) => {
 
     try {
       if (existingProgram) {
-        updateProgram(existingProgram.id, () => ({
-          ...existingProgram,
+        updateProgram(existingProgram.id, (program) => ({
+          ...program,
           name: sanitizedName,
           splitCount,
           days,

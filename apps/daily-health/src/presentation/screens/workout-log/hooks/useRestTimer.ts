@@ -66,6 +66,7 @@ const buildVibrationPattern = (durationMs: number): number[] => {
 export const useRestTimer = (
   alarmSoundEnabled: boolean,
   vibrationDurationMs: number,
+  alarmVolume: number,
   options: UseRestTimerOptions = {}
 ) => {
   const { consumeExternalAlarm } = options;
@@ -150,7 +151,7 @@ export const useRestTimer = (
       const { sound } = await Audio.Sound.createAsync(REST_ALARM_ASSET, {
         shouldPlay: true,
         isLooping: true,
-        volume: 0.95,
+        volume: alarmVolume,
       });
       activeAlarmSoundRef.current = sound;
 
@@ -166,7 +167,7 @@ export const useRestTimer = (
     } finally {
       isCreatingAlarmRef.current = false;
     }
-  }, [stopActiveAlarmSound, vibrationDurationMs]);
+  }, [alarmVolume, stopActiveAlarmSound, vibrationDurationMs]);
 
   const clearPendingAlarmRetry = useCallback(() => {
     pendingAlarmDeadlineRef.current = null;

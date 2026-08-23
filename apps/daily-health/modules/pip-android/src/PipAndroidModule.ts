@@ -15,7 +15,7 @@ declare class PipAndroidModule extends NativeModule<PipAndroidModuleEvents> {
     timerToken: string | null
   ): void;
   setPipActionsEnabled(enabled: boolean): void;
-  setAlarmSettings(soundEnabled: boolean, vibrationMs: number): void;
+  setAlarmSettings(soundEnabled: boolean, vibrationMs: number, volume: number): void;
   getAndClearLastAlarmAt(): number | null;
   consumeQueuedNextSetTaps(): number;
 }
@@ -48,8 +48,8 @@ export default {
   setPipActionsEnabled(enabled: boolean): void {
     PipAndroid?.setPipActionsEnabled(enabled);
   },
-  setAlarmSettings(soundEnabled: boolean, vibrationMs: number): void {
-    PipAndroid?.setAlarmSettings(soundEnabled, vibrationMs);
+  setAlarmSettings(soundEnabled: boolean, vibrationMs: number, volume: number): void {
+    PipAndroid?.setAlarmSettings(soundEnabled, vibrationMs, volume);
   },
   getAndClearLastAlarmAt(): number | null {
     return PipAndroid?.getAndClearLastAlarmAt() ?? null;

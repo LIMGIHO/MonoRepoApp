@@ -1,10 +1,13 @@
 import React from 'react';
-import { Alert, Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Animated, BackHandler, Easing, Image, Platform, Pressable, SafeAreaView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { resolveChallengeResult } from '../../application/challengeLink';
+import { formatGameOverHighlight, resolveGameOverHighlight } from '../../application/gameOverSummary';
 import { resolveGameBackAction } from '../../application/navigationGuard';
+import { buildResultShareText, formatShareDateLabel } from '../../application/resultShareText';
+import { PLAY_STORE_URL } from '../../application/scoreShare';
 import { actionDogAudioManager } from '../../infrastructure/audio/ActionDogAudioManager';
 import { shareScoreCard } from '../../infrastructure/share/scoreCardShare';
 import { GameBoard } from '../components/GameBoard';
@@ -75,6 +78,7 @@ export function ActionDogGameScreen({
   const {
     state,
     bestScore,
+    bestScoreBeforeRun,
     selectedLane,
     touchLane,
     elapsedSeconds,
@@ -101,6 +105,7 @@ export function ActionDogGameScreen({
   const boardWidthRef = React.useRef(0);
   const scoreCardRef = React.useRef<View | null>(null);
   const [sharing, setSharing] = React.useState(false);
+  const [sharingText, setSharingText] = React.useState(false);
   const [specialItemEffect, setSpecialItemEffect] = React.useState<SpecialItemEffectKind | null>(null);
   const [celebrationPopups, setCelebrationPopups] = React.useState<CelebrationPopup[]>([]);
   const effectOpacity = React.useRef(new Animated.Value(0)).current;
@@ -109,7 +114,9 @@ export function ActionDogGameScreen({
   const comboPopupIdRef = React.useRef(0);
   const announcedMillionUnitRef = React.useRef(0);
   const hasAnnouncedNewRecordRef = React.useRef(false);
-  const gameOverMessage = '바닥선에 블록이 닿아 종료되었습니다.';
+  // 종료 사유("바닥선에 닿았다")는 화면을 보면 자명하므로 문구로 반복하지 않는다.
+  // 대신 "직전 기록과의 거리"를 앞세워 재시작 동기를 만든다.
+  const gameOverHighlight = resolveGameOverHighlight(state.score, bestScoreBeforeRun);
   const challengeOutcome =
     challengeScore != null
       ? { kind: resolveChallengeResult(state.score, challengeScore), target: challengeScore }
@@ -240,6 +247,38 @@ export function ActionDogGameScreen({
     }
   }, [sharing, state.score]);
 
+  // 텍스트 결과 공유. 이미지 공유와 별개의 경로다.
+  //
+  // expo-sharing은 파일을 넘기는 API라 텍스트만 보낼 수 없다. 그래서 RN 기본 Share를 쓴다.
+  // 카카오톡·디스코드는 이미지를 첨부로 취급해 대화에서 눌러야 열리지만, 텍스트는
+  // 말풍선에 그대로 펼쳐지므로 스크롤만으로 읽히고 어디든 붙여넣을 수 있다.
+  const handleShareText = React.useCallback(async () => {
+    if (sharingText) {
+      return;
+    }
+    setSharingText(true);
+    try {
+      const message = buildResultShareText({
+        score: state.score,
+        bestCombo: state.bestCombo,
+        board: state.board,
+        dateLabel: formatShareDateLabel(new Date()),
+        // 웹 빌드를 배포하면 이 값을 웹 주소로 바꾼다. 그래야 받는 사람이 설치 없이
+        // 링크만 눌러 바로 플레이할 수 있고, 공유 루프의 전환율이 올라간다.
+        playUrl: PLAY_STORE_URL,
+      });
+
+      await Share.share({ message });
+    } catch (error) {
+      if (__DEV__) {
+        console.warn('[ActionDog] result text share failed', error);
+      }
+      Alert.alert('공유 실패', '공유하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setSharingText(false);
+    }
+  }, [sharingText, state.bestCombo, state.board, state.score]);
+
   React.useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') {
       return;
@@ -345,6 +384,36 @@ export function ActionDogGameScreen({
     swipeMovedRef.current = false;
     swipeTriggeredRef.current = false;
   }, [endLaneTouch]);
+
+  // 보드 입력을 플랫폼별로 나눈다.
+  //
+  // 네이티브는 기존과 동일하게 원시 터치 이벤트를 쓴다.
+  //
+  // 웹에서는 onTouch*가 터치 지원 입력에서만 발생하므로 데스크톱 마우스로는
+  // 보드를 아예 조작할 수 없다(시간은 흐르지만 레인 선택이 안 된다). react-native-web은
+  // RN 리스폰더 시스템을 마우스·터치 양쪽 위에 구현해두었으므로 웹에서는 그쪽을 쓴다.
+  //
+  // 두 방식을 동시에 걸지 않는 이유: 모바일 웹에서는 둘 다 발화해 handleSwipeGrant가
+  // 두 번 실행되고, 그러면 한 번의 탭이 "열 선택 + 이동"으로 처리돼 버린다.
+  //
+  // 핸들러들은 이미 nativeEvent.pageX/pageY를 폴백으로 읽고 있어 리스폰더 이벤트
+  // 형태를 그대로 받을 수 있다.
+  const boardInputHandlers =
+    Platform.OS === 'web'
+      ? {
+          onStartShouldSetResponder: () => true,
+          onMoveShouldSetResponder: () => true,
+          onResponderGrant: handleSwipeGrant,
+          onResponderMove: handleSwipeMove,
+          onResponderRelease: handleSwipeEnd,
+          onResponderTerminate: handleSwipeEnd,
+        }
+      : {
+          onTouchStart: handleSwipeGrant,
+          onTouchMove: handleSwipeMove,
+          onTouchEnd: handleSwipeEnd,
+          onTouchCancel: handleSwipeEnd,
+        };
 
   React.useEffect(() => {
     if (Platform.OS !== 'android') {
@@ -663,10 +732,7 @@ export function ActionDogGameScreen({
               boardLeftRef.current = x;
             });
           }}
-          onTouchStart={handleSwipeGrant}
-          onTouchMove={handleSwipeMove}
-          onTouchEnd={handleSwipeEnd}
-          onTouchCancel={handleSwipeEnd}
+          {...boardInputHandlers}
         >
           <GameBoard
             board={state.board}
@@ -773,9 +839,20 @@ export function ActionDogGameScreen({
           <View style={styles.gameOverOverlay}>
             <View style={styles.gameOverCard}>
               <Text style={styles.gameOverTitle}>GAME OVER</Text>
-              <Text style={styles.gameOverScore}>최종 점수 {state.score}</Text>
+              <Text style={styles.gameOverScore}>최종 점수 {state.score.toLocaleString('ko-KR')}</Text>
+              {/* 도전 링크로 들어온 판은 그 도전 결과가 가장 중요한 정보이므로 우선 노출하고,
+                  일반 판에서는 직전 최고 기록과의 거리를 보여준다. */}
               {challengeOutcome === null ? (
-                <Text style={styles.gameOverSub}>{gameOverMessage}</Text>
+                <Text
+                  style={[
+                    styles.gameOverHighlight,
+                    gameOverHighlight.kind === 'near_miss'
+                      ? styles.gameOverHighlightNearMiss
+                      : styles.gameOverHighlightRecord,
+                  ]}
+                >
+                  {formatGameOverHighlight(gameOverHighlight)}
+                </Text>
               ) : challengeOutcome.kind === 'success' ? (
                 <Text style={[styles.challengeResultText, styles.challengeSuccess]}>
                   도전 성공! ({challengeOutcome.target.toLocaleString('ko-KR')}점 돌파)
@@ -785,30 +862,47 @@ export function ActionDogGameScreen({
                   조금만 더! (-{(challengeOutcome.target - state.score).toLocaleString('ko-KR')}점)
                 </Text>
               )}
+              {/* 재시작이 이 화면의 단일 주행동이므로 전체 폭 버튼 하나로 크게 둔다.
+                  메인화면·공유는 그 아래 보조 줄로 내린다. */}
+              <Pressable
+                style={[styles.gameOverPrimaryButton, restartLoading ? styles.disabledActionButton : null]}
+                disabled={restartLoading}
+                onPress={onRestartRun ?? restart}
+              >
+                <Text style={styles.gameOverPrimaryButtonText}>
+                  {restartLoading ? '준비 중...' : challengeOutcome !== null ? '다시 도전' : '바로 다시'}
+                </Text>
+              </Pressable>
+              {/* 공유 두 갈래를 나란히 둔다. 텍스트는 붙여넣기가 자유롭고 대화창에 바로 펼쳐지며,
+                  이미지는 결과 카드로서 시각적 임팩트가 크다. 쓰임이 달라 하나로 합치지 않는다. */}
               <View style={styles.gameOverButtonRow}>
-                <Pressable style={[styles.gameOverActionButton, styles.gameOverSecondaryButton]} onPress={onGoHome}>
-                  <Text style={styles.secondaryButtonText}>메인화면</Text>
+                <Pressable
+                  style={[
+                    styles.gameOverActionButton,
+                    styles.gameOverShareTextButton,
+                    sharingText ? styles.disabledActionButton : null,
+                  ]}
+                  disabled={sharingText}
+                  onPress={handleShareText}
+                >
+                  <Text style={styles.gameOverShareTextButtonText}>
+                    {sharingText ? '준비 중...' : '텍스트 공유'}
+                  </Text>
                 </Pressable>
                 <Pressable
                   style={[
                     styles.gameOverActionButton,
-                    styles.gameOverRestartButton,
-                    restartLoading ? styles.disabledActionButton : null,
+                    styles.gameOverSecondaryButton,
+                    sharing ? styles.disabledActionButton : null,
                   ]}
-                  disabled={restartLoading}
-                  onPress={onRestartRun ?? restart}
+                  disabled={sharing}
+                  onPress={handleShareResult}
                 >
-                  <Text style={styles.primaryButtonText}>
-                    {restartLoading ? '준비 중...' : challengeOutcome !== null ? '다시 도전' : '다시 시작'}
-                  </Text>
+                  <Text style={styles.secondaryButtonText}>{sharing ? '준비 중...' : '이미지 공유'}</Text>
                 </Pressable>
               </View>
-              <Pressable
-                style={[styles.gameOverShareButton, sharing ? styles.disabledActionButton : null]}
-                disabled={sharing}
-                onPress={handleShareResult}
-              >
-                <Text style={styles.shareButtonText}>{sharing ? '준비 중...' : '결과 공유'}</Text>
+              <Pressable style={styles.gameOverHomeButton} onPress={onGoHome}>
+                <Text style={styles.gameOverHomeButtonText}>메인화면</Text>
               </Pressable>
             </View>
           </View>
@@ -1064,18 +1158,48 @@ const styles = StyleSheet.create({
   disabledActionButton: {
     opacity: 0.58,
   },
-  gameOverRestartButton: {
+  // 재시작은 이 화면의 단일 주행동이라 전체 폭 + 큰 글씨로 시각적 무게를 몰아준다.
+  gameOverPrimaryButton: {
+    width: '100%',
+    height: 56,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
     backgroundColor: '#4d72f8',
     borderColor: '#92abff',
+  },
+  gameOverPrimaryButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0.5,
   },
   gameOverSecondaryButton: {
     backgroundColor: '#212948',
     borderColor: '#5c6b9c',
   },
-  primaryButtonText: {
-    color: '#ffffff',
+  // 성장 루프의 핵심 행동이라 이미지 공유보다 눈에 띄게 둔다.
+  gameOverShareTextButton: {
+    backgroundColor: '#f4c64d',
+    borderColor: '#ffd84d',
+  },
+  gameOverShareTextButtonText: {
+    color: '#241a00',
     fontSize: 14,
     fontWeight: '900',
+  },
+  // 이 화면에서 가장 약한 행동. 눌러야 할 이유가 있는 사람만 찾도록 테두리 없이 둔다.
+  gameOverHomeButton: {
+    width: '100%',
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gameOverHomeButtonText: {
+    color: '#8ea0d0',
+    fontSize: 13,
+    fontWeight: '700',
   },
   secondaryButtonText: {
     color: '#dbe5ff',
@@ -1109,10 +1233,18 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
   },
-  gameOverSub: {
-    color: '#a8b3de',
-    fontSize: 13,
-    fontWeight: '600',
+  // "최고 기록까지 N점"은 재시작을 만드는 핵심 문구라 최종 점수보다 크게 둔다.
+  gameOverHighlight: {
+    fontSize: 22,
+    fontWeight: '900',
+    textAlign: 'center',
+    letterSpacing: 0.3,
+  },
+  gameOverHighlightNearMiss: {
+    color: '#ffd84d',
+  },
+  gameOverHighlightRecord: {
+    color: '#7ce7a8',
   },
   offscreenCardHost: {
     position: 'absolute',
@@ -1120,21 +1252,6 @@ const styles = StyleSheet.create({
     top: 0,
     width: SCORE_CARD_SIZE,
     height: SCORE_CARD_SIZE,
-  },
-  gameOverShareButton: {
-    width: '100%',
-    height: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    backgroundColor: '#f4c64d',
-    borderColor: '#ffd84d',
-  },
-  shareButtonText: {
-    color: '#241a00',
-    fontSize: 14,
-    fontWeight: '900',
   },
   challengeResultText: {
     fontSize: 16,

@@ -24,4 +24,11 @@ describe('5/3/1 TM 설정 모달', () => {
     expect(source).toContain('최소 원판 무게(kg)');
     expect(source).toContain('onSave(trainingMaxKg, nextEquipment)');
   });
+
+  it('키보드가 열려도 장비 기준 입력을 스크롤해 볼 수 있다', () => {
+    expect(source).toContain('KeyboardAvoidingView');
+    expect(source).toContain('ScrollView');
+    expect(source).toContain('keyboardShouldPersistTaps="handled"');
+    expect(source).toContain('scrollToEquipmentInputs');
+  });
 });

@@ -12,7 +12,8 @@ describe('프로그램 목록', () => {
     expect(source).not.toMatch(/styles\.premiumBanner(?!Inset)[^\n]*paddingTop/);
   });
 
-  it('상태바 높이는 프리미엄 배너를 감싸는 바깥 여백으로 준다', () => {
-    expect(source).toMatch(/premiumBannerInset[^\n]*insets\.top|insets\.top[^\n]*premiumBannerInset/);
+  it('프리미엄 배너 위에 별도 상태바 여백을 추가하지 않는다', () => {
+    expect(source).not.toContain('premiumBannerInset');
+    expect(source).not.toContain('useSafeAreaInsets');
   });
 });

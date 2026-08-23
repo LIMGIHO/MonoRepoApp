@@ -19,7 +19,7 @@ export function getReaderActionLayout(input: {
 
   return {
     showHeaderSearch: input.canUsePostListActions,
-    showHeaderReadingList: false,
+    showHeaderReadingList: true,
     showHeaderPlaylistCapture: input.canUsePostListActions,
     showHeaderFilter: true,
     showReadingListCapture: input.canUsePostListActions,

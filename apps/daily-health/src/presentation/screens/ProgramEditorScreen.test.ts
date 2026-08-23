@@ -12,6 +12,26 @@ describe('5/3/1 보조운동 설정', () => {
     expect(source).toContain('applyFiveThreeOneAssistancePrescriptions');
   });
 
+  it('TM을 저장한 직후 일반 저장해도 최신 프로토콜을 덮어쓰지 않는다', () => {
+    const saveProgram = source.slice(
+      source.indexOf('const handleSaveProgram'),
+      source.indexOf('if (isNewProgram && !loadingPremium', source.indexOf('const handleSaveProgram'))
+    );
+
+    expect(saveProgram).toContain('updateProgram(existingProgram.id, (program) => ({');
+    expect(saveProgram).toContain('...program,');
+  });
+
+  it('이미 진행 중인 5/3/1에서 TM을 수정해도 시작 시각과 보조운동 증량 정책을 보존한다', () => {
+    const saveTrainingMax = source.slice(
+      source.indexOf('const saveFiveThreeOneTrainingMax'),
+      source.indexOf('const saveStrongLiftsStartingWeights', source.indexOf('const saveFiveThreeOneTrainingMax'))
+    );
+
+    expect(saveTrainingMax).toContain("program.protocol?.kind === 'five-three-one' ? program.protocol.configuredAt : Date.now()");
+    expect(saveTrainingMax).toContain('assistanceProgressionByExerciseId:');
+  });
+
   it('바벨 무게는 최소 원판 무게와 독립된 0.5kg 단위로 조정한다', () => {
     expect(source).toContain('step={BARBELL_WEIGHT_STEP_KG}');
     expect(source).toContain('roundToStep(value, BARBELL_WEIGHT_STEP_KG)');

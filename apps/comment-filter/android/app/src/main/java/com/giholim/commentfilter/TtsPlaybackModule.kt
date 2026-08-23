@@ -90,6 +90,12 @@ class TtsPlaybackModule(
   fun stop(promise: Promise) = dispatch(TtsPlaybackService.ACTION_STOP, promise)
 
   @ReactMethod
+  fun pause(promise: Promise) = dispatch(TtsPlaybackService.ACTION_PAUSE, promise)
+
+  @ReactMethod
+  fun resume(promise: Promise) = dispatch(TtsPlaybackService.ACTION_RESUME, promise)
+
+  @ReactMethod
   fun next(promise: Promise) = dispatch(TtsPlaybackService.ACTION_NEXT, promise)
 
   @ReactMethod

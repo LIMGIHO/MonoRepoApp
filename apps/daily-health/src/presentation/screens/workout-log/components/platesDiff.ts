@@ -52,13 +52,9 @@ export const diffPlateCounts = (
 /**
  * 원판 한 줄의 표시 문자열.
  *
- * 변화가 없는 원판은 지금 끼울 장수를, 바뀐 원판은 "몇 장을 더 끼우고 빼야 하는지"를
- * 부호와 함께 쓴다. 헬스장에서 실제로 하는 동작이 장수 증감이기 때문이다.
+ * 변화가 없는 원판은 지금 끼울 장수를, 바뀐 원판은 "몇 장을 더 끼우고 빼야 하는지"를 쓴다.
+ * 증감 여부를 텍스트 부호(+/-)로 넣으면 "장수 증감"인지 "총 무게 증감"인지 헷갈린다는
+ * 피드백이 있어, 부호는 넣지 않는다 — 호출부에서 상태별 아이콘 배지로 표시한다.
  */
-export const formatPlateDiffLabel = (entry: PlateDiffEntry): string => {
-  if (entry.status === 'same') {
-    return `${entry.weight}kg×${entry.count}`;
-  }
-  const sign = entry.delta > 0 ? '+' : '-';
-  return `${sign}${entry.weight}kg×${Math.abs(entry.delta)}`;
-};
+export const formatPlateDiffLabel = (entry: PlateDiffEntry): string =>
+  `${entry.weight}kg×${Math.abs(entry.status === 'same' ? entry.count : entry.delta)}`;
