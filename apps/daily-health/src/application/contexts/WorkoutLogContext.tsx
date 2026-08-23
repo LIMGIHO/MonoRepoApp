@@ -28,6 +28,7 @@ import {
   applyStrongLiftsFiveByFivePlanToDay,
   buildStrongLiftsFiveByFivePlan,
 } from '../../domain/programProtocols/strongLiftsFiveByFive';
+import { StorageLoadGuard, resolveStorageUserScope } from '../storage/storageScope';
 
 type StartSessionOptions = {
   program: WorkoutProgram;
@@ -241,25 +242,41 @@ const normalizeSession = (session: WorkoutSessionLog): WorkoutSessionLog => ({
 });
 
 export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuthContext();
-  const userId = user?.id ?? 'local';
+  const { user, initializing } = useAuthContext();
+  const storageUserId = resolveStorageUserScope(user);
+  const activeStorageScope = initializing ? null : storageUserId;
   const [sessions, setSessions] = useState<WorkoutSessionLog[]>([]);
   const [syncRevision, setSyncRevision] = useState(0);
+  const loadGuardRef = React.useRef<StorageLoadGuard | null>(null);
+  if (!loadGuardRef.current) {
+    loadGuardRef.current = new StorageLoadGuard();
+  }
 
   const reloadSessions = useCallback(async () => {
-    await AppStorage.init();
-    const stored = await AppStorage.getWorkoutSessions(userId);
+    if (!activeStorageScope) return;
+    const request = loadGuardRef.current!.begin(activeStorageScope);
+    AppStorage.init();
+    if (!request.isCurrent()) return;
+    const stored = await AppStorage.getWorkoutSessions(activeStorageScope);
+    if (!request.isCurrent()) return;
     const normalized = stored.map(normalizeSession);
     setSessions(sortSessionsByStartedAt(normalized));
-  }, [userId]);
+  }, [activeStorageScope]);
 
   useEffect(() => {
+    const guard = loadGuardRef.current!;
+    guard.setScope(activeStorageScope);
+    if (!activeStorageScope) {
+      return () => guard.invalidate();
+    }
     reloadSessions().catch(console.error);
-  }, [reloadSessions]);
+    return () => guard.invalidate();
+  }, [activeStorageScope, reloadSessions]);
 
   const saveSession = useCallback(async (session: WorkoutSessionLog) => {
-    await AppStorage.saveWorkoutSession(session, userId).catch(console.error);
-  }, [userId]);
+    if (!activeStorageScope) return;
+    await AppStorage.saveWorkoutSession(session, activeStorageScope).catch(console.error);
+  }, [activeStorageScope]);
 
   const upsertSession = useCallback(async (updated: WorkoutSessionLog) => {
     const normalized = normalizeSession(updated);
@@ -642,21 +659,24 @@ export const WorkoutLogProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const clearSessions = useCallback(() => {
     setSessions([]);
-    AppStorage.clearWorkoutSessions(userId).catch(console.error);
-  }, [userId]);
+    if (activeStorageScope) {
+      AppStorage.clearWorkoutSessions(activeStorageScope).catch(console.error);
+    }
+  }, [activeStorageScope]);
 
   const deleteSessionById = useCallback((sessionId: string) => {
     setSessions((current) => current.filter((session) => session.id !== sessionId));
+    if (!activeStorageScope) return;
     (async () => {
       try {
-        await AppStorage.deleteWorkoutSession(sessionId, userId);
+        await AppStorage.deleteWorkoutSession(sessionId, activeStorageScope);
         // 프리미엄 유저면 삭제도 클라우드에 전파 (fire-and-forget).
         await syncWorkoutLogs();
       } catch (error) {
         console.error('[WorkoutLog] Failed to delete/sync workout session:', error);
       }
     })();
-  }, [syncWorkoutLogs, userId]);
+  }, [activeStorageScope, syncWorkoutLogs]);
 
   const value = useMemo(
     () => ({
