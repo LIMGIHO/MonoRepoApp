@@ -24,4 +24,16 @@ describe('GuestIdentityStore', () => {
     await expect(new GuestIdentityStore(storage, generator).get()).resolves.toBe('guest-uuid-1');
     expect(generator).not.toHaveBeenCalled();
   });
+
+  it('clears the saved ID when the guest signs out', async () => {
+    const storage = {
+      getPreference: vi.fn().mockResolvedValue('guest-uuid-1'),
+      setPreference: vi.fn().mockResolvedValue(undefined),
+    };
+    const store = new GuestIdentityStore(storage, () => 'uuid-2');
+
+    await store.clear();
+
+    expect(storage.setPreference).toHaveBeenCalledWith('guest_identity_id', '');
+  });
 });

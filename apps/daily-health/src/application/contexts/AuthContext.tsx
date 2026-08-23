@@ -107,6 +107,7 @@ export const AuthProviderComponent: React.FC<{ children: React.ReactNode }> = ({
 
     // 로그인 정보 및 토큰 초기화
     AppStorage.setPreference('last_login_email', '').catch(() => { });
+    guestIdentityStore.clear().catch(() => { });
     SecureStore.deleteItemAsync('google_refresh_token').catch(() => { });
     SecureStore.deleteItemAsync('google_id_token').catch(() => { });
   };

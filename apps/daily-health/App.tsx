@@ -198,7 +198,6 @@ const RootNavigator: React.FC = () => {
 
   return (
     <Stack.Navigator
-      key={user ? 'authenticated' : 'anonymous'}
       initialRouteName={mode === 'timer' ? 'Hourglass' : user ? 'MainTabs' : 'StartMode'}
       screenOptions={{
         headerStyle: { backgroundColor: '#050607' },
@@ -207,29 +206,35 @@ const RootNavigator: React.FC = () => {
         contentStyle: { backgroundColor: '#050607' },
       }}
     >
-      <Stack.Screen name="StartMode" component={LoginScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Hourglass" component={HourglassScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="HourglassHistory" component={HourglassHistoryScreen} options={{ title: '모래시계 기록' }} />
-      <Stack.Screen name="HourglassRunDetail" component={HourglassRunDetailScreen} options={{ title: '알람 상세' }} />
-      <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="ProgramEditor"
-        component={ProgramEditorScreen}
-        options={({ route }) => ({
-          title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
-        })}
-      />
-      <Stack.Screen name="ProgramCoach" component={ProgramCoachScreen} options={{ title: 'AI 운동 도우미' }} />
-      <Stack.Screen
-        name="ProfileSettings"
-        component={ProfileSettingsScreen}
-        options={{ title: '프로필 관리' }}
-      />
-      <Stack.Screen
-        name="AccessibilitySettings"
-        component={AccessibilitySettingsScreen}
-        options={{ title: '접근성 설정' }}
-      />
+      <Stack.Group navigationKey={user ? 'authenticated' : 'anonymous'}>
+        <Stack.Screen name="StartMode" component={LoginScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Hourglass" component={HourglassScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="HourglassHistory" component={HourglassHistoryScreen} options={{ title: '모래시계 기록' }} />
+        <Stack.Screen name="HourglassRunDetail" component={HourglassRunDetailScreen} options={{ title: '알람 상세' }} />
+        {user ? (
+          <>
+            <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ headerShown: false }} />
+            <Stack.Screen
+              name="ProgramEditor"
+              component={ProgramEditorScreen}
+              options={({ route }) => ({
+                title: route.params?.programId ? '프로그램 편집' : '새 프로그램',
+              })}
+            />
+            <Stack.Screen name="ProgramCoach" component={ProgramCoachScreen} options={{ title: 'AI 운동 도우미' }} />
+            <Stack.Screen
+              name="ProfileSettings"
+              component={ProfileSettingsScreen}
+              options={{ title: '프로필 관리' }}
+            />
+            <Stack.Screen
+              name="AccessibilitySettings"
+              component={AccessibilitySettingsScreen}
+              options={{ title: '접근성 설정' }}
+            />
+          </>
+        ) : null}
+      </Stack.Group>
     </Stack.Navigator>
   );
 };

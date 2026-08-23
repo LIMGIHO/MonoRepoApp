@@ -15,6 +15,10 @@ export class GuestIdentityStore {
     return this.storage.getPreference(GUEST_ID_KEY);
   }
 
+  async clear(): Promise<void> {
+    await this.storage.setPreference(GUEST_ID_KEY, '');
+  }
+
   async getOrCreate(): Promise<string> {
     const existing = await this.get();
     if (existing) {

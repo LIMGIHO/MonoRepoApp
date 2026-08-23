@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -14,7 +14,7 @@ import { SyncService } from '../../infrastructure/sync/SyncService';
 import { AppStorage } from '../../infrastructure/storage/appStorage';
 import { usePremiumContext } from '../../application/contexts/PremiumContext';
 import { useAuthContext } from '../../application/contexts/AuthContext';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 type CalendarViewMode = 'month' | 'week';
 
@@ -116,7 +116,6 @@ export const RecordHistoryScreen: React.FC = () => {
   const { programs, reloadPrograms } = useProgramContext();
   const { sessions, deleteSessionById, reloadSessions, syncRevision } = useWorkoutLogContext();
   const { isActivePremium } = usePremiumContext();
-  const insets = useSafeAreaInsets();
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [calendarMode, setCalendarMode] = useState<CalendarViewMode>('month');
   const [focusedMonth, setFocusedMonth] = useState<Date>(() => startOfMonth(todayUtc()));
@@ -366,10 +365,10 @@ export const RecordHistoryScreen: React.FC = () => {
 
   return (
     <SwipeableTabContainer currentTab="Calendar" navigation={tabNavigation}>
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={['left', 'right']} style={styles.container}>
         {/* Premium Status Banner */}
         {isActivePremiumMemo && (
-          <View style={[styles.premiumBanner, { paddingTop: Math.max(8, insets.top) }]}>
+          <View style={styles.premiumBanner}>
             <Text style={styles.premiumBannerText}>✨ 프리미엄 회원</Text>
             <Text style={styles.premiumBannerSubtext}>클라우드 백업 활성화</Text>
           </View>

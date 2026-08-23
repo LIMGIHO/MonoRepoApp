@@ -28,11 +28,11 @@ describe('헬스독 빌드 뱃지', () => {
     expect(loginSource).not.toContain('versionBadge');
   });
 
-  it('배포 버전과 네이티브 빌드 번호를 1.5.2로 올린다', () => {
-    expect(appConfig.expo.version).toBe('1.5.2');
+  it('배포 버전과 네이티브 빌드 번호를 1.5.3으로 올린다', () => {
+    expect(appConfig.expo.version).toBe('1.5.3');
     expect(appConfig.expo.ios.buildNumber).toBe('3');
-    expect(appConfig.expo.android.versionCode).toBe(19);
-    expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-12' });
+    expect(appConfig.expo.android.versionCode).toBe(20);
+    expect(appConfig.expo.extra).toMatchObject({ buildAuthor: 'Giho', buildDate: '2026-08-24' });
     expect(packageJson.dependencies['@packages/ui']).toBe('workspace:*');
   });
 });
@@ -60,5 +60,13 @@ describe('모래시계 진입 기반', () => {
     expect(appSource).toContain('name="Hourglass"');
     expect(appSource).toContain('name="MainTabs"');
     expect(appSource).not.toContain("mode === 'timer' ? (");
+  });
+});
+
+describe('로그아웃 내비게이션', () => {
+  it('인증 상태가 바뀌면 인증 화면 그룹을 교체한다', () => {
+    expect(appSource).toMatch(
+      /<Stack\.Group navigationKey=\{user \? 'authenticated' : 'anonymous'\}>[\s\S]*\{user \? \([\s\S]*name="MainTabs"/,
+    );
   });
 });
