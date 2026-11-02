@@ -1,6 +1,6 @@
 import type { TxDirection } from './transaction';
 
-// 가계부 카테고리 키 (고정 셋). DB에는 transactions.category 에 이 key 문자열을 저장.
+// 기본 카테고리와 사용자가 추가한 카테고리의 키. DB 문자열을 그대로 보존한다.
 export type CategoryKey =
   | 'salary'
   | 'transfer'
@@ -18,7 +18,8 @@ export type CategoryKey =
   | 'allowance'
   | 'donation'
   | 'puppy_allowance'
-  | 'etc';
+  | 'etc'
+  | (string & {});
 
 export interface CategoryMeta {
   key: CategoryKey;
@@ -360,7 +361,7 @@ export function findMatchedRule(
  *          어떤 규칙보다도 우선한다 (개별 거래 override가 항상 이긴다).
  *   2순위: 개별 규칙 (counterparty / memo 기반) — 가장 구체적인 자동 규칙
  *   3순위: 카드/계좌별 기본 분류 (bank 기반 규칙) — 폴백 기본값
- *   4순위: 키워드 자동분류
+ *   4순위: 미분류(etc)
  */
 export function resolveCategory(
   tx: ClassifyInput,
@@ -371,7 +372,7 @@ export function resolveCategory(
   const bankRules    = rules.filter((r) => r.matchField === 'bank');
 
   // 1순위: 트랜잭션별 수동 수정 (규칙이 걸려 있어도 개별 변경이 이긴다)
-  if (manualCategory && manualCategory in CATEGORY_INDEX) {
+  if (manualCategory) {
     return manualCategory as CategoryKey;
   }
 
@@ -387,11 +388,3 @@ export function resolveCategory(
   // 규칙·수동에 걸리지 않은 거래는 모두 미분류(etc)로 남는다.
   return 'etc';
 }
-
-const CATEGORY_INDEX: Record<string, true> = CATEGORIES.reduce(
-  (acc, c) => {
-    acc[c.key] = true;
-    return acc;
-  },
-  {} as Record<string, true>,
-);

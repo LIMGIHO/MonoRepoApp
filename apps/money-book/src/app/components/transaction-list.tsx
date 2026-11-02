@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   resolveCategory,
@@ -9,6 +9,8 @@ import {
   type CategoryKey,
   type UserCategoryRule,
 } from '@packages/money/domain';
+import { toUserRule } from '@/lib/category-rule';
+import { useCategorySelection } from '@/lib/use-category-selection';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { kstDateInput } from '@/lib/period';
 import { buildBankAutoConfig, bankAutoCategory, type BankDefaultRow, type BankToggleRow } from '@/lib/bank-auto';
@@ -65,20 +67,6 @@ function compactOccurredAt(input: string): string {
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(input));
 }
-function toUserRule(r: RuleRow): UserCategoryRule {
-  return {
-    id: r.id,
-    pattern: r.pattern,
-    matchField: r.match_field,
-    matchType: r.match_type,
-    categoryKey: (r.category_key ?? 'etc') as CategoryKey,
-    enabled: r.enabled,
-    priority: r.priority,
-    amountMin: r.amount_min ?? null,
-    amountMax: r.amount_max ?? null,
-    excludeFromTotal: !!r.exclude_from_total,
-  };
-}
 
 export function TransactionList({
   txs,
@@ -101,19 +89,15 @@ export function TransactionList({
 }) {
   const supabase = useMemo(() => createSupabaseBrowser(), []);
   const router = useRouter();
+  const { manual, setManual, savingIds, setCategory } = useCategorySelection(txs, ledgerId, supabase, () => router.refresh());
   const cats = useCategories();
   const bankAutoCfg = useMemo(() => buildBankAutoConfig(bankDefaults, bankToggles), [bankDefaults, bankToggles]);
   const internalIds = useMemo(
     () => (autoInternalTransfer ? detectInternalTransferIds(txs) : new Set<string>()),
     [txs, autoInternalTransfer],
   );
-  // 수동 override 맵 (transactions.category 의 non-null 값)
-  const [manual, setManual] = useState<Record<string, string | null>>(() => {
-    const m: Record<string, string | null> = {};
-    for (const t of txs) m[t.id] = t.category;
-    return m;
-  });
   const [rules, setRules] = useState<RuleRow[]>(initialRules);
+  useEffect(() => { setRules(initialRules); }, [initialRules]);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryKey | ''>('');
@@ -193,10 +177,8 @@ export function TransactionList({
     router.refresh();
   }
 
-  // 월 필터 등 같은 라우트 내 네비게이션은 TransactionList를 remount하지 않고
-  // 새 txs props만 전달한다. 그런데 manual state는 첫 마운트 때만 시드되므로
-  // 새로 들어온 행 id는 manual에 없다(undefined) → 서버 prop(t.category)으로 폴백해야
-  // stale 분류(기타) 표시를 막는다. (대시보드 dashboard-client와 동일한 폴백)
+  // 서버 갱신은 useCategorySelection에서 동기화한다.
+  // 새로 유입된 거래는 동기화 전 렌더에서도 서버 분류를 사용한다.
   const effManual = useMemo(() => {
     const m: Record<string, string | null> = {};
     for (const t of txs) m[t.id] = manual[t.id] !== undefined ? manual[t.id] : t.category;
@@ -293,36 +275,7 @@ export function TransactionList({
     return { byCat, inTotal, outTotal, excludedTotal };
   }, [txs, effective, cats, displayRule]);
 
-  // ---- 수동 override ----
-  const setCategory = async (id: string, next: CategoryKey) => {
-    const prev = manual[id];
-    setManual((m) => ({ ...m, [id]: next }));
-    const { error } = await supabase
-      .from('transactions')
-      .update({ category: next })
-      .eq('id', id);
-    if (error) {
-      setManual((m) => ({ ...m, [id]: prev }));
-      alert(`카테고리 저장 실패: ${error.message}`);
-    } else {
-      // 대시보드 등 다른 페이지의 Router Cache 무효화.
-      router.refresh();
-    }
-  };
-  const clearOverride = async (id: string) => {
-    const prev = manual[id];
-    setManual((m) => ({ ...m, [id]: null }));
-    const { error } = await supabase
-      .from('transactions')
-      .update({ category: null })
-      .eq('id', id);
-    if (error) {
-      setManual((m) => ({ ...m, [id]: prev }));
-      alert(`초기화 실패: ${error.message}`);
-    } else {
-      router.refresh();
-    }
-  };
+  const clearOverride = (id: string) => setCategory(id, null);
 
   // ---- 항목별 메모 ----
   const saveNote = async (id: string) => {
@@ -683,6 +636,7 @@ export function TransactionList({
                     <Dot color={meta.color} />
                     <select
                       value={cat}
+                      disabled={savingIds.has(t.id)}
                       onChange={(e) => setCategory(t.id, e.target.value as CategoryKey)}
                       style={{ ...sel, minWidth: 0, maxWidth: 112, overflow: 'hidden', textOverflow: 'ellipsis' }}
                     >
@@ -691,7 +645,7 @@ export function TransactionList({
                       ))}
                     </select>
                     {overridden && (
-                      <button onClick={() => clearOverride(t.id)} style={linkBtn} title="수동 분류 해제">↩︎</button>
+                      <button disabled={savingIds.has(t.id)} onClick={() => clearOverride(t.id)} style={linkBtn} title="수동 분류 해제">↩︎</button>
                     )}
                     {activeRule && (
                       <span

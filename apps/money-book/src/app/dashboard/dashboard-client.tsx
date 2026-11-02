@@ -10,6 +10,8 @@ import {
   type CategoryKey,
   type UserCategoryRule,
 } from '@packages/money/domain';
+import { toUserRule } from '@/lib/category-rule';
+import { useCategorySelection } from '@/lib/use-category-selection';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { kstDateInput, periodKey, periodKeyOf, periodLabelOf, periodMonthText, periodRange, recentPeriods, type PeriodLabel } from '@/lib/period';
 import {
@@ -24,17 +26,6 @@ import type { TxRow, RuleRow } from '../components/transaction-list';
 
 // ── 유틸 ────────────────────────────────────────────────────
 
-function toUserRule(r: RuleRow): UserCategoryRule {
-  return {
-    id: r.id,
-    pattern: r.pattern,
-    matchField: r.match_field,
-    matchType: r.match_type,
-    categoryKey: (r.category_key ?? 'etc') as CategoryKey,
-    enabled: r.enabled,
-    priority: r.priority,
-  };
-}
 function rowBank(t: TxRow): string | null {
   if (!t.accounts) return null;
   const a = Array.isArray(t.accounts) ? t.accounts[0] : t.accounts;
@@ -109,6 +100,7 @@ export function DashboardClient({
   const bankAutoCfg = useMemo(() => buildBankAutoConfig(bankDefaults, bankToggles), [bankDefaults, bankToggles]);
   // 거래 목록은 서버 prop을 초기값으로 한 로컬 상태 — 수동 추가 시 즉시 반영하기 위함.
   const [txs, setTxs] = useState<TxRow[]>(initialTxs);
+  useEffect(() => { setTxs(initialTxs); }, [initialTxs]);
   const [period, setPeriod] = useState(6);
   const [selectedCat, setSelectedCat] = useState<CategoryKey | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
@@ -120,18 +112,13 @@ export function DashboardClient({
   const [detailSearch, setDetailSearch] = useState('');
   // 규칙: 표시(분류)용 + 상대처 드래그로 새 규칙 생성 시 추가.
   const [localRules, setLocalRules] = useState<RuleRow[]>(initialRules);
+  useEffect(() => { setLocalRules(initialRules); }, [initialRules]);
   const [busy, setBusy] = useState(false);
 
   // 드래그 → 룰 만들기 팝업 상태
   const [dragSel, setDragSel] = useState<{ text: string; amount: number; x: number; y: number } | null>(null);
   const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
   const [ruleDialogInit, setRuleDialogInit] = useState({ pattern: '', amount: 0 });
-  // 카테고리 수동 override (dashboard 내에서 변경한 것 추적)
-  const [manual, setManual] = useState<Record<string, string | null>>(() => {
-    const m: Record<string, string | null> = {};
-    for (const t of txs) m[t.id] = t.category;
-    return m;
-  });
   // 항목별 사용자 메모 (transactions.user_note)
   const [notes, setNotes] = useState<Record<string, string>>(() => {
     const m: Record<string, string> = {};
@@ -150,6 +137,7 @@ export function DashboardClient({
 
   const supabase = useMemo(() => createSupabaseBrowser(), []);
   const router = useRouter();
+  const { manual, setManual, savingIds, setCategory } = useCategorySelection(initialTxs, ledgerId, supabase, () => router.refresh());
 
   // 카테고리별 월 배정(예산). user_categories.monthly_budget 시드 + 인라인 편집.
   const [budgets, setBudgets] = useState<Record<string, number | null>>(() => {
@@ -291,20 +279,6 @@ export function DashboardClient({
     }
     return m;
   }, [txs, manual, userRules, matchedRules, internalIds, bankAutoCfg, cats, anchorDay]);
-
-  // 카테고리 변경 (DB 저장 + 로컬 반영)
-  const setCategory = useCallback(async (id: string, next: CategoryKey) => {
-    const prev = manual[id];
-    setManual((m) => ({ ...m, [id]: next }));
-    const { error } = await supabase.from('transactions').update({ category: next }).eq('id', id);
-    if (error) {
-      setManual((m) => ({ ...m, [id]: prev }));
-      alert(`카테고리 저장 실패: ${error.message}`);
-    } else {
-      // 다른 페이지(내역수집 등)의 Router Cache를 무효화해 최신 분류를 반영.
-      router.refresh();
-    }
-  }, [supabase, manual, router]);
 
   // 항목별 메모 저장 (transactions.user_note)
   const saveNote = useCallback(async (id: string) => {
@@ -1036,6 +1010,7 @@ export function DashboardClient({
                     <td data-label="카테고리" style={{ ...td, whiteSpace: 'nowrap' }}>
                       <select
                         value={curCat}
+                        disabled={savingIds.has(t.id)}
                         onChange={(e) => {
                           const nextCat = e.target.value as CategoryKey;
                           if (nextCat !== effectiveCat[t.id]) {
