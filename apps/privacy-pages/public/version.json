@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-08-12",
+  "updatedAt": "2026-11-28",
   "apps": {
     "action-dog": {
       "android": {
@@ -11,8 +11,8 @@
     },
     "health-dog": {
       "android": {
-        "minimumVersion": "1.5.1",
-        "latestVersion": "1.5.1",
+        "minimumVersion": "1.5.5",
+        "latestVersion": "1.5.5",
         "androidStoreUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app",
         "storeUrl": "https://play.google.com/store/apps/details?id=com.healthdog.app"
       }
