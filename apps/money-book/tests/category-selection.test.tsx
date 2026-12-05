@@ -40,7 +40,7 @@ const rowSelect = async () => {
 it('적용일과 한국 시간 기준 거래일로 묶어 간단히 표시하고 선택한 거래만 펼친다', async () => {
   await act(() => {
     renderer = create(view(TransactionList, [
-      { ...tx, id: 'first', occurred_at: '2026-11-02T15:10:00Z', counterparty: '첫 거래' },
+      { ...tx, id: 'first', category: 'allowance', occurred_at: '2026-11-02T15:10:00Z', counterparty: '첫 거래' },
       { ...tx, id: 'second', occurred_at: '2026-11-02T15:05:00Z', counterparty: '둘째 거래' },
       { ...tx, id: 'third', occurred_at: '2026-11-02T15:00:00Z', applied_at: '2026-11-01', counterparty: '셋째 거래' },
     ]));
@@ -49,8 +49,31 @@ it('적용일과 한국 시간 기준 거래일로 묶어 간단히 표시하고
   expect(groupHeadings.map(heading => heading.props['data-day'])).toEqual(['2026-11-03', '2026-11-01']);
   const summaries = renderer!.root.findAllByProps({ className: 'mb-transaction-summary' });
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, false, false]);
+  expect(summaries[0].findByProps({ className: 'mb-transaction-source' }).children).toEqual(['우리은행']);
+  expect(summaries[0].findByProps({ className: 'mb-transaction-category' }).children).toEqual(['용돈']);
   await act(() => summaries[1].props.onClick());
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, true, false]);
+});
+
+it('대시보드에서 거래의 카테고리를 바꿀 때 상세 내역으로 다시 스크롤하지 않는다', async () => {
+  const scrollIntoView = vi.fn();
+  vi.useFakeTimers();
+  try {
+    await act(() => {
+      renderer = create(view(DashboardClient, [tx, { ...tx, id: 'other' }]), {
+        createNodeMock: () => ({ scrollIntoView }),
+      });
+    });
+    const select = await rowSelect();
+    await act(() => { vi.runAllTimers(); });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    await act(async () => { await select!.props.onChange({ target: { value: 'food' } }); });
+    await act(() => renderer!.update(view(DashboardClient, [{ ...tx, category: 'food' }, { ...tx, id: 'other' }])));
+    await act(() => { vi.runAllTimers(); });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe('수동 분류 우선순위', () => {

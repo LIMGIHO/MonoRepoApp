@@ -381,10 +381,27 @@ th {
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  .mb-transaction-name {
+  .mb-transaction-description {
+    min-width: 0;
+    display: grid;
+    row-gap: 1px;
+    line-height: 1.15;
+  }
+  .mb-transaction-name,
+  .mb-transaction-category {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .mb-transaction-meta {
+    display: flex;
+    gap: 4px;
+    color: #4b5563;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .mb-transaction-category {
+    min-width: 0;
   }
   .mb-transaction-amount {
     color: #b91c1c;

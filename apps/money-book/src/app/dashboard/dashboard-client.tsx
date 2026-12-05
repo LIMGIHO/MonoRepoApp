@@ -523,16 +523,16 @@ export function DashboardClient({
   const selectedPoint =
     catData.find((c) => c.key === selectedCat) ??
     (selectedCat === 'salary' ? incomePoint : null) ??
-    null;
+    (selectedCat ? { ...cats.getMeta(selectedCat), key: selectedCat, amount: 0, count: 0, txList: [] } : null);
 
   // 카테고리를 누르면 화면 아래의 상세 내역으로 바로 이동해 선택 결과가 명확히 보이게 한다.
   useEffect(() => {
-    if (!selectedPoint) return;
+    if (!selectedCat) return;
     const timer = window.setTimeout(() => {
       detailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [selectedPoint]);
+  }, [selectedCat]);
 
   // 히어로: 이번 달 배정 대비 남은 예산
   const hero = useMemo(() => {
@@ -968,6 +968,10 @@ export function DashboardClient({
                 (t.counterparty ?? '').toLowerCase().includes(detailSearch.trim().toLowerCase()),
               )}
               appliedDates={appliedDates}
+              describe={(t) => ({
+                source: t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t)),
+                category: cats.getMeta(effectiveCat[t.id]).label,
+              })}
               renderCells={(t) => {
                 const curCat = effectiveCat[t.id];
                 const meta = cats.getMeta(curCat);

@@ -590,6 +590,10 @@ export function TransactionList({
         <TransactionTableRows
           transactions={filteredTxs}
           appliedDates={appliedDates}
+          describe={(t) => ({
+            source: t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t)),
+            category: cats.getMeta(effective[t.id]).label,
+          })}
           isExcluded={(t) => cats.isExcluded(effective[t.id]) || !!displayRule[t.id]?.excludeFromTotal}
           renderCells={(t) => {
             const cat = effective[t.id];

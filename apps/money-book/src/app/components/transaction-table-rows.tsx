@@ -14,11 +14,13 @@ const dayFormat = new Intl.DateTimeFormat('ko-KR', {
 export function TransactionTableRows({
   transactions,
   appliedDates,
+  describe,
   isExcluded,
   renderCells,
 }: {
   transactions: TxRow[];
   appliedDates: Record<string, string>;
+  describe: (transaction: TxRow) => { source: string; category: string };
   isExcluded?: (transaction: TxRow) => boolean;
   renderCells: (transaction: TxRow) => ReactNode;
 }) {
@@ -44,6 +46,7 @@ export function TransactionTableRows({
           {rows.map((transaction) => {
             const expanded = expandedId === transaction.id;
             const time = timeFormat.format(new Date(transaction.occurred_at));
+            const { source, category } = describe(transaction);
             return (
               <tr key={transaction.id} className="mb-transaction-row" data-expanded={expanded}>
                 <td className="mb-transaction-overview">
@@ -54,7 +57,14 @@ export function TransactionTableRows({
                     onClick={() => setExpandedId(expanded ? null : transaction.id)}
                   >
                     <span className="mb-transaction-time">{time}</span>
-                    <span className="mb-transaction-name">{transaction.counterparty || '거래'}</span>
+                    <span className="mb-transaction-description">
+                      <span className="mb-transaction-name">{transaction.counterparty || '거래'}</span>
+                      <span className="mb-transaction-meta">
+                        <span className="mb-transaction-source">{source}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="mb-transaction-category">{category}</span>
+                      </span>
+                    </span>
                     <span className="mb-transaction-amount" data-direction={transaction.direction} data-excluded={isExcluded?.(transaction)}>
                       {transaction.direction === 'out' ? '−' : '+'}{Number(transaction.amount).toLocaleString('ko-KR')}원
                     </span>
