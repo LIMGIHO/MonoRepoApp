@@ -4,7 +4,7 @@
 // 사용자 access_token 을 Bearer 로 전달 → PostgREST 가 해당 사용자로 RLS 적용,
 // set_default_ledger_id 트리거가 ledger_id 를 채운다(확장과 동일).
 
-import { buildRawHash } from '@packages/money/domain';
+import { buildCollectedTransactionHash } from '@packages/money/domain';
 import type { RawTransaction } from '@packages/money/domain';
 import { getJob, patchJob } from './job';
 
@@ -160,6 +160,7 @@ async function attemptSave(
       user_id: userId,
       account_id: accountId,
       occurred_at: t.occurredAt,
+      ...(bank === 'woori' ? { woori_has_seconds: t.occurredAtHasSeconds ?? null } : {}),
       amount: t.amount,
       direction: t.direction,
       counterparty: t.counterparty,
@@ -168,14 +169,7 @@ async function attemptSave(
       branch: t.branch,
       // category 는 null — 화면에서 규칙/자동분류로 결정(확장과 동일).
       source: 'scrape' as const,
-      raw_hash: await buildRawHash({
-        bank,
-        account: 'main',
-        occurredAt: t.occurredAt,
-        amount: t.amount,
-        direction: t.direction,
-        counterparty: t.counterparty ?? '',
-      }),
+      raw_hash: await buildCollectedTransactionHash(bank, 'main', t),
     })),
   );
 

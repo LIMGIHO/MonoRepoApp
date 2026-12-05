@@ -327,3 +327,85 @@ th {
     font-size: 15px !important;
   }
 }
+
+.mb-transaction-rows :is(.mb-day-heading, .mb-transaction-overview) {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mb-transaction-rows colgroup {
+    display: none;
+  }
+  .mb-transaction-rows .mb-day-heading {
+    display: block;
+    margin: 14px 0 2px;
+    padding: 0;
+    border: 0 !important;
+    background: transparent;
+  }
+  .mb-day-heading th {
+    padding: 4px 8px;
+    border: 0;
+    background: transparent;
+    color: #4b5563;
+    font-size: 14px;
+  }
+  .mb-transaction-rows .mb-transaction-row {
+    margin: 0;
+    padding: 0 8px;
+    border: 0 !important;
+    border-bottom: 1px solid #eee !important;
+    border-radius: 0;
+  }
+  .mb-transaction-rows .mb-transaction-overview {
+    display: block;
+    padding: 0 !important;
+  }
+  .mb-transaction-row[data-expanded="false"] > td:not(.mb-transaction-overview) {
+    display: none;
+  }
+  .mb-transaction-summary {
+    width: 100%;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content 8px;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: #111827;
+    text-align: left;
+    padding: 0;
+  }
+  .mb-transaction-time {
+    color: #6b7280;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mb-transaction-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mb-transaction-amount {
+    color: #b91c1c;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .mb-transaction-amount[data-direction="in"] {
+    color: #047857;
+  }
+  .mb-transaction-amount[data-excluded="true"] {
+    color: #6b7280;
+    text-decoration: line-through;
+  }
+  .mb-transaction-chevron {
+    width: 6px;
+    height: 6px;
+    border: solid #6b7280;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+  }
+  .mb-transaction-summary[aria-expanded="true"] .mb-transaction-chevron {
+    transform: rotate(225deg);
+  }
+}

@@ -17,6 +17,7 @@ import { buildBankAutoConfig, bankAutoCategory, type BankDefaultRow, type BankTo
 import { detectInternalTransferIds } from '@/lib/internal-transfer';
 import { useCategories } from './categories-context';
 import { RuleDialog, type RuleDraft } from './rule-dialog';
+import { TransactionTableRows } from './transaction-table-rows';
 
 export type TxRow = {
   id: string;
@@ -243,7 +244,6 @@ export function TransactionList({
     () => txs.filter((t) => matchesSearch(t) && (!categoryFilter || effective[t.id] === categoryFilter)),
     [txs, matchesSearch, categoryFilter, effective],
   );
-  const visibleTxs = filteredTxs;
 
   // 요약: 제외 카테고리(내계좌이체 등)는 합산에서 뺀다
   const summary = useMemo(() => {
@@ -568,7 +568,7 @@ export function TransactionList({
           </span>
         </div>
 
-      <table className="mb-table-card" style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table className="mb-table-card mb-transaction-rows" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <colgroup>
           <col style={{ width: 188 }} />
           <col style={{ width: '20%' }} />
@@ -587,8 +587,11 @@ export function TransactionList({
             <th style={th}>출처</th>
           </tr>
         </thead>
-        <tbody>
-          {visibleTxs.map((t) => {
+        <TransactionTableRows
+          transactions={filteredTxs}
+          appliedDates={appliedDates}
+          isExcluded={(t) => cats.isExcluded(effective[t.id]) || !!displayRule[t.id]?.excludeFromTotal}
+          renderCells={(t) => {
             const cat = effective[t.id];
             const meta = cats.getMeta(cat);
             const overridden = effManual[t.id] != null;
@@ -598,7 +601,7 @@ export function TransactionList({
               ? { textDecoration: 'line-through', color: '#bbb' }
               : {};
             return (
-              <tr key={t.id} style={{ borderBottom: '1px solid #f2f2f2' }}>
+              <>
                 <td data-label="일시" style={{ ...td, ...strike, whiteSpace: 'nowrap' }}>
                   <div>{compactOccurredAt(t.occurred_at)}</div>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 11, color: '#6b7280', textDecoration: 'none' }}>
@@ -720,10 +723,10 @@ export function TransactionList({
                     </span>
                   )}
                 </td>
-              </tr>
+              </>
             );
-          })}
-        </tbody>
+          }}
+        />
       </table>
       </div>
 

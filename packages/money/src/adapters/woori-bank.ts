@@ -39,17 +39,20 @@ function normalize(headers: string[], cells: string[]): RawTransaction {
   };
 
   const datetime = get('거래일시');
+  const { occurredAt, occurredAtHasSeconds } = parseDateTime(datetime);
   const summary = get('적요');
   const detail = get('기재내용');
   const out = parseMoney(get('찾으신금액'));
   const inn = parseMoney(get('맡기신금액'));
-  const balanceAfter = parseMoney(get('거래후잔액'));
+  const balanceText = get('거래후잔액').replace(/[^0-9.-]/g, '');
+  const balanceAfter = balanceText ? Number(balanceText) : NaN;
   const branch = get('취급기관');
   const memo = get('메모');
 
   const isOut = out > 0;
   return {
-    occurredAt: parseDateTime(datetime),
+    occurredAt,
+    occurredAtHasSeconds,
     amount: isOut ? out : inn,
     direction: isOut ? 'out' : 'in',
     counterparty: detail || summary || null,
@@ -67,9 +70,12 @@ function parseMoney(s: string): number {
 }
 
 // "2026.05.31 10:14" → ISO (KST 기준)
-function parseDateTime(s: string): string {
+function parseDateTime(s: string): Pick<RawTransaction, 'occurredAt' | 'occurredAtHasSeconds'> {
   const m = s.match(/(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
-  if (!m) return new Date(s).toISOString();
+  if (!m) return { occurredAt: new Date(s).toISOString() };
   const [, y, mo, d, h, mi, se] = m;
-  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${se ?? '00'}+09:00`).toISOString();
+  return {
+    occurredAt: new Date(`${y}-${mo}-${d}T${h}:${mi}:${se ?? '00'}+09:00`).toISOString(),
+    occurredAtHasSeconds: se !== undefined,
+  };
 }

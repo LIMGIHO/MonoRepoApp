@@ -22,6 +22,7 @@ import { detectInternalTransferIds } from '@/lib/internal-transfer';
 import { useCategories } from '../components/categories-context';
 import { RuleDialog, type RuleDraft } from '../components/rule-dialog';
 import { AddTxDialog, type ManualTxDraft } from '../components/add-tx-dialog';
+import { TransactionTableRows } from '../components/transaction-table-rows';
 import type { TxRow, RuleRow } from '../components/transaction-list';
 
 // ── 유틸 ────────────────────────────────────────────────────
@@ -951,7 +952,7 @@ export function DashboardClient({
             );
           })()}
 
-          <table className="mb-table-card" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <table className="mb-table-card mb-transaction-rows" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #f3f4f6', color: '#6b7280' }}>
                 <th style={th}>일시</th>
@@ -962,23 +963,16 @@ export function DashboardClient({
                 <th style={th}>메모</th>
               </tr>
             </thead>
-            <tbody>
-              {selectedPoint.txList
-                .filter((t) => {
-                  const q = detailSearch.trim().toLowerCase();
-                  return !q || (t.counterparty ?? '').toLowerCase().includes(q);
-                })
-                .map((t) => {
+            <TransactionTableRows
+              transactions={selectedPoint.txList.filter((t) =>
+                (t.counterparty ?? '').toLowerCase().includes(detailSearch.trim().toLowerCase()),
+              )}
+              appliedDates={appliedDates}
+              renderCells={(t) => {
                 const curCat = effectiveCat[t.id];
                 const meta = cats.getMeta(curCat);
                 return (
-                  <tr
-                    key={t.id}
-                    style={{
-                      borderBottom: '1px solid #f9fafb',
-                      background: 'transparent',
-                    }}
-                  >
+                  <>
                     <td data-label="일시" style={{ ...td, color: '#6b7280', whiteSpace: 'nowrap' }}>
                       <div>{compactAppliedDateTime(t)}</div>
                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 11, color: '#6b7280' }}>
@@ -1070,10 +1064,10 @@ export function DashboardClient({
                         </button>
                       )}
                     </td>
-                  </tr>
+                  </>
                 );
-              })}
-            </tbody>
+              }}
+            />
           </table>
         </section>
       )}

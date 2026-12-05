@@ -37,6 +37,22 @@ const rowSelect = async () => {
   return cell?.findByType('select');
 };
 
+it('적용일과 한국 시간 기준 거래일로 묶어 간단히 표시하고 선택한 거래만 펼친다', async () => {
+  await act(() => {
+    renderer = create(view(TransactionList, [
+      { ...tx, id: 'first', occurred_at: '2026-11-02T15:10:00Z', counterparty: '첫 거래' },
+      { ...tx, id: 'second', occurred_at: '2026-11-02T15:05:00Z', counterparty: '둘째 거래' },
+      { ...tx, id: 'third', occurred_at: '2026-11-02T15:00:00Z', applied_at: '2026-11-01', counterparty: '셋째 거래' },
+    ]));
+  });
+  const groupHeadings = renderer!.root.findAllByProps({ className: 'mb-day-heading' });
+  expect(groupHeadings.map(heading => heading.props['data-day'])).toEqual(['2026-11-03', '2026-11-01']);
+  const summaries = renderer!.root.findAllByProps({ className: 'mb-transaction-summary' });
+  expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, false, false]);
+  await act(() => summaries[1].props.onClick());
+  expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, true, false]);
+});
+
 describe('수동 분류 우선순위', () => {
   it.each(CATEGORIES.map(c => c.key))('기본 키 %s 선택을 규칙보다 우선한다', key => {
     expect(resolveCategory(input, key, [domainRule])).toBe(key);

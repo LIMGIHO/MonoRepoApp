@@ -3,6 +3,7 @@ export type TxSource = 'scrape' | 'upload' | 'manual';
 
 export interface RawTransaction {
   occurredAt: string;
+  occurredAtHasSeconds?: boolean;
   amount: number;
   direction: TxDirection;
   counterparty: string | null;

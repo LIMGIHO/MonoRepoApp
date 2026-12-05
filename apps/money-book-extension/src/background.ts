@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { buildRawHash } from '@packages/money/domain';
+import { buildCollectedTransactionHash } from '@packages/money/domain';
 import type { RawTransaction } from '@packages/money/domain';
 import type {
   BgToContent,
@@ -384,18 +384,12 @@ async function saveTransactions(
 
   const rows = await Promise.all(
     transactions.map(async (t) => {
-      const raw_hash = await buildRawHash({
-        bank,
-        account: 'main',
-        occurredAt: t.occurredAt,
-        amount: t.amount,
-        direction: t.direction,
-        counterparty: t.counterparty ?? '',
-      });
+      const raw_hash = await buildCollectedTransactionHash(bank, 'main', t);
       return {
         user_id: user.id,
         account_id: accountId,
         occurred_at: t.occurredAt,
+        ...(bank === 'woori' ? { woori_has_seconds: t.occurredAtHasSeconds ?? null } : {}),
         amount: t.amount,
         direction: t.direction,
         counterparty: t.counterparty,
