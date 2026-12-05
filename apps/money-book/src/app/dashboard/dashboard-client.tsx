@@ -556,7 +556,7 @@ export function DashboardClient({
   }, [txs, effectiveCat, isTxExcluded, budgets, anchorDay]);
 
   return (
-    <div style={{ display: 'grid', gap: 20 }}>
+    <div className="mb-dashboard" style={{ display: 'grid', gap: 20 }}>
 
       {/* 임시 숨김: 상단 남은 예산 히어로 카드
       <section
@@ -601,7 +601,7 @@ export function DashboardClient({
       */}
 
       {/* ── 기간 탭 ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div className="mb-dashboard-period" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 13, color: '#6b7280', marginRight: 4 }}>조회 기간</span>
         {[3, 6, 12].map((m) => (
           <button
@@ -765,7 +765,7 @@ export function DashboardClient({
               onSelect={toggleCat}
             />
             {/* 카테고리 목록 */}
-            <div style={{ flex: 1, minWidth: 260, display: 'grid', gap: 6 }}>
+            <div className="mb-category-breakdown" style={{ flex: 1, minWidth: 260, display: 'grid', gap: 6 }}>
               {/* 급여/수입 행 — 도넛 차트와 별개로 맨 위에 표시 */}
               {incomePoint && (
                 <div

@@ -65,6 +65,7 @@ export function FilterBar({
 
   return (
     <div
+      className="mb-filter-bar"
       style={{
         display: 'flex',
         alignItems: 'center',

@@ -191,10 +191,13 @@ th {
     flex-wrap: nowrap;
   }
   .mb-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     flex-shrink: 0;
     white-space: nowrap;
-    padding: 5px 8px !important;
-    font-size: 12px !important;
+    padding: 5px 6px !important;
+    font-size: 14px !important;
   }
   .mb-nav-full {
     display: none;
@@ -259,16 +262,68 @@ th {
     text-align: right;
     white-space: normal !important;
     min-width: 0 !important;
+    font-size: 16px !important;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
   .mb-table-card td::before {
     content: attr(data-label);
     font-weight: 600;
-    color: #6b7280;
+    color: #4b5563;
+    font-size: 14px;
     text-align: left;
     flex-shrink: 0;
   }
   /* 라벨 없는 셀(data-label 미지정)은 ::before 숨김 */
   .mb-table-card td:not([data-label])::before {
     content: none;
+  }
+
+  .mb-table-card td[data-label="일시"] {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+  .mb-table-card td[data-label="일시"] label {
+    margin-left: auto;
+    font-size: 14px !important;
+  }
+  .mb-table-card td[data-label="금액"] {
+    font-size: 18px !important;
+    font-weight: 700;
+  }
+
+  .mb-main :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+  .mb-filter-bar button,
+  .mb-dashboard-period button {
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 16px !important;
+  }
+  .mb-table-card td[data-label="카테고리"] select {
+    max-width: min(48vw, 208px) !important;
+  }
+  .mb-table-card button {
+    min-height: 44px;
+    font-size: 14px !important;
+  }
+  .mb-filter-bar > span,
+  .mb-dashboard-period > span {
+    font-size: 15px !important;
+  }
+  .mb-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mb-dashboard-period {
+    flex-wrap: wrap;
+  }
+  .mb-category-breakdown {
+    min-width: min(100%, 260px) !important;
+  }
+  .mb-category-breakdown > div {
+    flex-wrap: wrap;
+  }
+  .mb-category-breakdown span {
+    font-size: 15px !important;
   }
 }
