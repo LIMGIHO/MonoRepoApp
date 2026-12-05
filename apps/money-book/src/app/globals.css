@@ -426,3 +426,49 @@ th {
     transform: rotate(225deg);
   }
 }
+
+.mb-dashboard-link-label,
+.mb-dashboard-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mb-loading-indicator {
+  width: 0.85em;
+  height: 0.85em;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mb-loading-spin 0.75s linear infinite;
+}
+
+@keyframes mb-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-loading-indicator { animation: none; }
+}
+
+.mb-dashboard-loading {
+  padding: 28px;
+}
+
+.mb-dashboard-loading h1 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.mb-dashboard-loading-status {
+  color: #4b5563;
+}
+
+.mb-dashboard-loading-preview {
+  height: 180px;
+  margin-top: 20px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f3f4f6;
+}

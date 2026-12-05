@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { DashboardLinkLabel } from '../components/dashboard-link-label';
 import { CollectSection } from '../components/collect-section';
 import { FilterBar } from '../components/filter-bar';
 import { CategoriesProvider, type UserCategory } from '../components/categories-context';
@@ -230,7 +231,7 @@ export default async function Home(props: {
               </span>
             </Link>
             <nav className="mb-nav" style={{ display: 'flex', gap: 2 }}>
-              <Link href={`/dashboard?ledger=${currentLedgerId}`} prefetch={false} style={navLink}>대시보드</Link>
+              <Link href={`/dashboard?ledger=${currentLedgerId}`} style={navLink}><DashboardLinkLabel /></Link>
               <Link href={`/transactions?ledger=${currentLedgerId}`} prefetch={false} style={{ ...navLink, ...navLinkActive }}><span className="mb-nav-full">거래내역수집</span><span className="mb-nav-compact">거래내역</span></Link>
             </nav>
           </div>

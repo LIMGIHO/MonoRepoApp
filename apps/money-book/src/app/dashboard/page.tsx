@@ -67,36 +67,26 @@ export default async function DashboardPage(props: {
   // 현재 선택 가계부: URL 파라미터 > 저장된 쿠키 > 내 가계부(또는 첫 번째)
   const savedLedger = (await cookies()).get(LEDGER_COOKIE)?.value;
 
-  // 가계부별 거래 건수 집계 → 비어있는 내 가계부 대신 데이터 있는 가계부를 기본으로.
-  const ledgerCounts = new Map<string, number>();
-  if (myLedgers.length > 1) {
+  // 유효한 URL·쿠키 선택이 있으면 기본 가계부를 고르기 위한 조회가 필요 없다.
+  let currentLedger =
+    myLedgers.find((l) => l.id === ledger) ??
+    myLedgers.find((l) => l.id === savedLedger);
+
+  if (!currentLedger && myLedgers.length > 1) {
     const { data: countRows } = await supabase
       .from('transactions')
       .select('ledger_id')
       .in('ledger_id', myLedgers.map((l) => l.id));
-    for (const r of countRows ?? []) {
-      const id = (r as { ledger_id: string }).ledger_id;
+    const ledgerCounts = new Map<string, number>();
+    for (const { ledger_id: id } of countRows ?? []) {
       ledgerCounts.set(id, (ledgerCounts.get(id) ?? 0) + 1);
     }
+    currentLedger = myLedgers.reduce<LedgerInfo | undefined>((best, candidate) =>
+      (ledgerCounts.get(candidate.id) ?? 0) > (ledgerCounts.get(best?.id ?? '') ?? 0)
+        ? candidate
+        : best, undefined);
   }
-  // 기본 가계부: 거래 가장 많은 가계부 → 없으면 내 소유 → 첫 번째
-  const defaultLedger =
-    (myLedgers.length > 1 &&
-      [...myLedgers]
-        .map((l) => ({ l, n: ledgerCounts.get(l.id) ?? 0 }))
-        .sort((a, b) => b.n - a.n)
-        .find((x) => x.n > 0)?.l) ||
-    myLedgers.find((l) => l.isOwn) ||
-    myLedgers[0];
-  // 사용자가 선택한 가계부는 거래가 아직 없어도 유지한다.
-  const savedValid =
-    savedLedger &&
-    myLedgers.some((l) => l.id === savedLedger) &&
-    true;
-  const currentLedger =
-    (ledger && myLedgers.find((l) => l.id === ledger)) ||
-    (savedValid && myLedgers.find((l) => l.id === savedLedger)) ||
-    defaultLedger;
+  currentLedger ??= myLedgers.find((l) => l.isOwn) ?? myLedgers[0];
   const currentLedgerId = currentLedger?.id ?? '';
 
   const anchorDay = currentLedger?.anchorDay ?? 1;
