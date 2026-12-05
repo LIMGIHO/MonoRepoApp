@@ -63,6 +63,7 @@ export function TransactionTableRows({
           {rows.map((transaction) => {
             const expanded = expandedId === transaction.id;
             const time = timeFormat.format(new Date(transaction.occurred_at));
+            const category = categoryOf(transaction);
             return (
               <tr key={transaction.id} className="mb-transaction-row" data-expanded={expanded}>
                 <td className="mb-transaction-overview">
@@ -73,27 +74,34 @@ export function TransactionTableRows({
                       aria-expanded={expanded}
                       onClick={() => setExpandedId(expanded ? null : transaction.id)}
                     >
-                      <span className="mb-transaction-time">{time}</span>
                       <span className="mb-transaction-name">{transaction.counterparty || '거래'}</span>
-                      <span className="mb-transaction-source">{sourceLabel(transaction)}</span>
                       <span className="mb-transaction-amount" data-direction={transaction.direction} data-excluded={isExcluded?.(transaction)}>
                         {transaction.direction === 'out' ? '−' : '+'}{Number(transaction.amount).toLocaleString('ko-KR')}원
                       </span>
                       <span className="mb-transaction-chevron" aria-hidden="true" />
                     </button>
-                    <select
-                      className="mb-transaction-category-picker"
-                      aria-label={`${transaction.counterparty || '거래'} 카테고리`}
-                      value={categoryOf(transaction)}
-                      disabled={savingIds.has(transaction.id)}
-                      onChange={(event) => {
-                        const next = event.currentTarget.value;
-                        setEditedRows((rows) => new Map(rows).set(transaction.id, transaction));
-                        return onChangeCategory(transaction.id, next);
-                      }}
-                    >
-                      {categories.list.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-                    </select>
+                    <div className="mb-transaction-meta">
+                      <span className="mb-transaction-time">{time}</span>
+                      <span className="mb-transaction-source">{sourceLabel(transaction)}</span>
+                      <label className="mb-transaction-category-control">
+                        <span className="mb-transaction-category-label" aria-hidden="true">
+                          {categories.getMeta(category).label}
+                        </span>
+                        <select
+                          className="mb-transaction-category-picker"
+                          aria-label={`${transaction.counterparty || '거래'} 카테고리`}
+                          value={category}
+                          disabled={savingIds.has(transaction.id)}
+                          onChange={(event) => {
+                            const next = event.currentTarget.value;
+                            setEditedRows((rows) => new Map(rows).set(transaction.id, transaction));
+                            return onChangeCategory(transaction.id, next);
+                          }}
+                        >
+                          {categories.list.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 </td>
                 {renderCells(transaction)}

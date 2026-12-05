@@ -49,7 +49,8 @@ it('적용일과 한국 시간 기준 거래일로 묶어 간단히 표시하고
   expect(groupHeadings.map(heading => heading.props['data-day'])).toEqual(['2026-11-03', '2026-11-01']);
   const summaries = renderer!.root.findAllByProps({ className: 'mb-transaction-summary' });
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, false, false]);
-  expect(summaries[0].findByProps({ className: 'mb-transaction-source' }).children).toEqual(['우리은행']);
+  expect(renderer!.root.findAllByProps({ className: 'mb-transaction-source' })[0].children).toEqual(['우리은행']);
+  expect(renderer!.root.findAllByProps({ className: 'mb-transaction-category-label' })[0].children).toEqual(['용돈']);
   expect(renderer!.root.findAllByProps({ className: 'mb-transaction-category-picker' })[0].props.value).toBe('allowance');
   await act(() => summaries[1].props.onClick());
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, true, false]);
