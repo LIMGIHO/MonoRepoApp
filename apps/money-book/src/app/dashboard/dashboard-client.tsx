@@ -964,14 +964,15 @@ export function DashboardClient({
               </tr>
             </thead>
             <TransactionTableRows
+              key={JSON.stringify([ledgerId, selectedCat, selectedMonth, period, detailSearch])}
               transactions={selectedPoint.txList.filter((t) =>
                 (t.counterparty ?? '').toLowerCase().includes(detailSearch.trim().toLowerCase()),
               )}
               appliedDates={appliedDates}
-              describe={(t) => ({
-                source: t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t)),
-                category: cats.getMeta(effectiveCat[t.id]).label,
-              })}
+              sourceLabel={(t) => t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t))}
+              categoryOf={(t) => effectiveCat[t.id]}
+              onChangeCategory={setCategory}
+              savingIds={savingIds}
               renderCells={(t) => {
                 const curCat = effectiveCat[t.id];
                 const meta = cats.getMeta(curCat);

@@ -364,12 +364,21 @@ th {
   .mb-transaction-row[data-expanded="false"] > td:not(.mb-transaction-overview) {
     display: none;
   }
+  .mb-transaction-overview-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(64px, 22vw, 120px);
+    gap: 6px;
+    align-items: center;
+  }
   .mb-transaction-summary {
     width: 100%;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr) max-content 8px;
+    grid-template-areas: "time name amount arrow" "source source amount arrow";
     align-items: center;
-    gap: 8px;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 2px;
     border: 0;
     background: transparent;
     color: #111827;
@@ -377,33 +386,34 @@ th {
     padding: 0;
   }
   .mb-transaction-time {
+    grid-area: time;
     color: #6b7280;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  .mb-transaction-description {
-    min-width: 0;
-    display: grid;
-    row-gap: 1px;
-    line-height: 1.15;
-  }
-  .mb-transaction-name,
-  .mb-transaction-category {
+  .mb-transaction-name {
+    grid-area: name;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .mb-transaction-meta {
-    display: flex;
-    gap: 4px;
+  .mb-transaction-source {
+    grid-area: source;
     color: #4b5563;
     font-size: 12px;
     white-space: nowrap;
   }
-  .mb-transaction-category {
-    min-width: 0;
+  .mb-transaction-category-picker {
+    width: 100%;
+    padding: 0 4px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    color: #374151;
+    background: #fff;
+    text-overflow: ellipsis;
   }
   .mb-transaction-amount {
+    grid-area: amount;
     color: #b91c1c;
     font-weight: 700;
     white-space: nowrap;
@@ -416,6 +426,7 @@ th {
     text-decoration: line-through;
   }
   .mb-transaction-chevron {
+    grid-area: arrow;
     width: 6px;
     height: 6px;
     border: solid #6b7280;

@@ -588,12 +588,13 @@ export function TransactionList({
           </tr>
         </thead>
         <TransactionTableRows
+          key={JSON.stringify([ledgerId, categoryFilter, search, txs[0]?.id, txs.at(-1)?.id])}
           transactions={filteredTxs}
           appliedDates={appliedDates}
-          describe={(t) => ({
-            source: t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t)),
-            category: cats.getMeta(effective[t.id]).label,
-          })}
+          sourceLabel={(t) => t.source === 'manual' ? '직접입력' : bankLabel(rowBank(t))}
+          categoryOf={(t) => effective[t.id]}
+          onChangeCategory={setCategory}
+          savingIds={savingIds}
           isExcluded={(t) => cats.isExcluded(effective[t.id]) || !!displayRule[t.id]?.excludeFromTotal}
           renderCells={(t) => {
             const cat = effective[t.id];

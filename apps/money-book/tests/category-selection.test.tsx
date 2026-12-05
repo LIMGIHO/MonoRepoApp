@@ -50,9 +50,23 @@ it('적용일과 한국 시간 기준 거래일로 묶어 간단히 표시하고
   const summaries = renderer!.root.findAllByProps({ className: 'mb-transaction-summary' });
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, false, false]);
   expect(summaries[0].findByProps({ className: 'mb-transaction-source' }).children).toEqual(['우리은행']);
-  expect(summaries[0].findByProps({ className: 'mb-transaction-category' }).children).toEqual(['용돈']);
+  expect(renderer!.root.findAllByProps({ className: 'mb-transaction-category-picker' })[0].props.value).toBe('allowance');
   await act(() => summaries[1].props.onClick());
   expect(summaries.map(summary => summary.props['aria-expanded'])).toEqual([false, true, false]);
+});
+
+it('접힌 거래 행에서 분류를 바꿔도 현재 필터 목록에서 편집하던 행을 유지한다', async () => {
+  await act(() => { renderer = create(view(TransactionList, [{ ...tx, category: 'allowance' }])); });
+  const filter = renderer!.root.findByProps({ 'aria-label': '카테고리 필터' });
+  await act(() => filter.props.onChange({ target: { value: 'allowance' } }));
+  const picker = () => renderer!.root.findByProps({ className: 'mb-transaction-category-picker' });
+  expect(renderer!.root.findByProps({ className: 'mb-transaction-summary' }).props['aria-expanded']).toBe(false);
+  await act(async () => { await picker().props.onChange({ currentTarget: { value: 'food' } }); });
+  expect(picker().props.value).toBe('food');
+  await act(() => renderer!.update(view(TransactionList, [{ ...tx, category: 'food' }])));
+  expect(picker().props.value).toBe('food');
+  await act(() => filter.props.onChange({ target: { value: 'culture' } }));
+  expect(renderer!.root.findAllByProps({ className: 'mb-transaction-category-picker' })).toHaveLength(0);
 });
 
 it('대시보드에서 거래의 카테고리를 바꿀 때 상세 내역으로 다시 스크롤하지 않는다', async () => {
